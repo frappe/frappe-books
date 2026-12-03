@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import now_datetime
 
 from frappe_books.frappe_books.doctype.books_delivery_note.books_delivery_note import (
 	make_return as make_delivery_note_return,
@@ -42,6 +43,7 @@ from frappe_books.tests.accounting import (
 	make_number_series,
 	make_supplier,
 	make_warehouse,
+	posting_values,
 	set_company_value,
 	set_inventory_accounts,
 	stock_quantity,
@@ -351,6 +353,40 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			returned = make_delivery_note(credit_note.name)
 			self.assertEqual((returned.return_against, [row.qty for row in returned.items]), (shipment, [-1]))
 			returned.insert().submit()
+
+	def test_return_takes_back_the_serial_numbers_its_delivery_note_picked(self):
+		invoice, item = self._sales_invoice(make_auto_stock_transfer=1)
+		frappe.db.set_value("Books Item", item, "has_serial_no", 1)
+		serials = "\n".join(unique_name("SN") for _ in range(2))
+		row = {"item_code": item, "t_warehouse": "Stores", "qty": 2, "basic_rate": 10, "serial_no": serials}
+		make_movement("Material Receipt", [row]).submit()
+		# The sale ships after the serial numbers arrive.
+		invoice.update(posting_values(now_datetime())).save().submit()
+		shipped = made_transfer(invoice).items[0].serial_no.splitlines()
+
+		first = make_sales_return(invoice.name)
+		first.items[0].update({"qty": -1, "stock_qty": -1})
+		first.insert().submit()
+		self.assertEqual(made_transfer(first).items[0].serial_no, shipped[0])
+
+		second = make_sales_return(invoice.name)
+		second.items[0].serial_no = unique_name("SN")
+		self.assertRaisesRegex(frappe.ValidationError, "is not in", second.insert)
+		second.items[0].serial_no = shipped[1]
+		second.insert().submit()
+		self.assertEqual(made_transfer(second).items[0].serial_no, shipped[1])
+
+	def test_purchase_return_takes_back_the_serial_numbers_its_receipt_made(self):
+		invoice, item = self._purchase_invoice(make_auto_stock_transfer=1)
+		frappe.db.set_value("Books Item", item, {"has_serial_no": 1, "serial_no_series": unique_name("PSN")})
+		invoice.submit()
+		received = made_transfer(invoice).items[0].serial_no.splitlines()
+
+		purchase_return = make_purchase_return(invoice.name)
+		purchase_return.items[0].update({"qty": -1, "stock_qty": -1})
+		purchase_return.insert().submit()
+
+		self.assertEqual(made_transfer(purchase_return).items[0].serial_no, received[0])
 
 	def _ship_one_at_a_time(self, invoice):
 		"""Submit the invoice and ship each unit of its two on its own delivery note."""

@@ -146,6 +146,7 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
 
 
+INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 INVOICE_FEATURES = {
 	"return_against": "enable_invoice_returns",
 	"coupon_code": "enable_coupon_code",
@@ -257,6 +258,7 @@ class PostingInvoiceController(InvoiceController):
 		self.reload()
 
 	def before_cancel(self):
+		returns.validate_no_submitted_returns(self.doctype, self.name)
 		invoice_transfer.before_invoice_cancel(self)
 		settlement.clear_balance(self)
 
@@ -285,12 +287,21 @@ class PostingInvoiceController(InvoiceController):
 
 @frappe.whitelist()
 def get_payments_to_cancel(doctype: str, name: str) -> list[dict]:
-	"""Return the submitted payments that cancelling an invoice also cancels.
+	"""Return the submitted payments of an invoice, which cancelling it also cancels.
 
-	Other submitted documents that link to the invoice, like returns, still block its cancellation.
+	A submitted return blocks the cancellation, so it is reported before the user confirms.
 	"""
-	linked = linked_with.get_submitted_linked_docs(doctype, name)
-	return [doc for doc in linked["docs"] if doc["doctype"] == "Books Payment Entry"]
+	if doctype not in INVOICE_DOCTYPES:
+		frappe.throw(_("Only invoices list the payments their cancellation cancels."))
+	frappe.has_permission(doctype, "cancel", doc=name, throw=True)
+	returns.validate_no_submitted_returns(doctype, name)
+	payments = frappe.get_all(
+		"Books Payment Entry Reference",
+		filters={"reference_doctype": doctype, "reference_name": name, "docstatus": 1},
+		pluck="parent",
+		distinct=True,
+	)
+	return [{"doctype": "Books Payment Entry", "name": payment, "docstatus": 1} for payment in payments]
 
 
 def calculate_invoice(invoice):

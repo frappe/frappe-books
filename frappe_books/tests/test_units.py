@@ -156,6 +156,26 @@ class IntegrationTestUnits(IntegrationTestCase):
 		saved = frappe.get_doc("Books Sales Invoice", invoice["name"]).items[0]
 		self.assertEqual((saved.price_list_rate, saved.stock_uom_rate), (40, 3.33))
 
+	def test_a_rate_per_unit_below_a_cent_is_not_rounded_away(self):
+		customer = make_customer(make_account("Unit Receivable", account_type="Receivable").name).name
+		payable = make_account("Unit Payable", root_type="Liability", account_type="Payable").name
+		gram = make_uom("Gram")
+		item = make_item(
+			self.income.name,
+			self.expense.name,
+			stock_uom=make_uom("Kilogram"),
+			standard_rate=2,
+			uoms=[{"uom": gram, "conversion_factor": 0.001}],
+		)
+		row = {"item_code": item.name, "uom": gram, "qty": 750}
+		for doctype, values in (
+			("Books Sales Invoice", {"customer": customer}),
+			("Books Purchase Invoice", {"supplier": make_supplier(payable).name, "credit_to": payable}),
+		):
+			with self.subTest(doctype=doctype):
+				saved = insert({"doctype": doctype, "items": [row], **values})
+				self.assertEqual((saved["items"][0]["price_list_rate"], saved["grand_total"]), (0.002, 1.5))
+
 	def test_a_manual_rate_per_box_is_kept(self):
 		party = make_customer(make_account("Unit Receivable", account_type="Receivable").name).name
 		row = {"item_code": self.item.name, "uom": self.box, "qty": 2, "is_manual_rate": 1}

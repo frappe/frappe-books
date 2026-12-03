@@ -281,6 +281,7 @@ import {
   getPOSProfile,
   posPermissionsKey,
   validateIsPosSettingsSet,
+  type POSPermissions,
 } from 'src/utils/posSetup';
 import { usePOSShift } from 'src/utils/posShift';
 import { getFrappeDoc, getMappedDoc, newFrappeDoc } from 'src/frappe/documents';
@@ -325,9 +326,7 @@ export default defineComponent({
       sinvDoc: computed(() => this.sinvDoc),
       appliedCoupon: computed(() => this.sinvDoc.coupon_code),
       isDiscountingEnabled: computed(() => this.isDiscountingEnabled),
-      [posPermissionsKey]: computed(() =>
-        getPOSPermissions(this.posProfile as POSProfile | null)
-      ),
+      [posPermissionsKey]: computed(() => this.permissions),
       [posCheckoutKey]: this.posCheckout,
     };
   },
@@ -380,6 +379,9 @@ export default defineComponent({
     };
   },
   computed: {
+    permissions(): POSPermissions {
+      return getPOSPermissions(this.posProfile as POSProfile | null);
+    },
     isDiscountingEnabled(): boolean {
       return fyo.isFeatureOn('enable_discounts_and_margin');
     },
@@ -617,12 +619,12 @@ export default defineComponent({
 
       this.shortcuts?.shift.set(COMPONENT_NAME, ['KeyP'], () => {
         if (isPriceListOffered(this.sinvDoc)) {
-          this.toggleModal('PriceList', true);
+          this.openModalFromShortcut('PriceList');
         }
       });
 
       this.shortcuts?.pmodShift.set(COMPONENT_NAME, ['KeyH'], () => {
-        this.toggleModal('SavedInvoice', true);
+        this.openModalFromShortcut('SavedInvoice');
       });
 
       this.shortcuts?.pmodShift.set(COMPONENT_NAME, ['Backspace'], async () => {
@@ -633,7 +635,7 @@ export default defineComponent({
 
       this.shortcuts?.pmodShift.set(COMPONENT_NAME, ['KeyP'], () => {
         if (!this.disablePayButton) {
-          this.toggleModal('Payment', true);
+          this.openModalFromShortcut('Payment');
         }
       });
 
@@ -650,15 +652,21 @@ export default defineComponent({
 
       this.shortcuts?.shift.set(COMPONENT_NAME, ['KeyL'], () => {
         if (canRedeemLoyalty(this.sinvDoc)) {
-          this.toggleModal('LoyaltyProgram', true);
+          this.openModalFromShortcut('LoyaltyProgram');
         }
       });
 
       this.shortcuts?.shift.set(COMPONENT_NAME, ['KeyC'], () => {
-        if (canApplyCoupon(this.sinvDoc)) {
-          this.toggleModal('CouponCode', true);
+        if (canApplyCoupon(this.sinvDoc, this.permissions)) {
+          this.openModalFromShortcut('CouponCode');
         }
       });
+    },
+    /** Opens a dialog from a shortcut, unless one is open, so dialogs do not stack. */
+    openModalFromShortcut(modal: ModalName) {
+      if (!this.hasAnyOpenModal()) {
+        this.toggleModal(modal, true);
+      }
     },
     async saveOrder() {
       try {
@@ -1037,7 +1045,7 @@ export default defineComponent({
       });
     },
     openCouponCode() {
-      if (!canApplyCoupon(this.sinvDoc)) {
+      if (!canApplyCoupon(this.sinvDoc, this.permissions)) {
         return this.showValidationToast('applying coupon');
       }
 

@@ -137,6 +137,15 @@ class IntegrationTestBooksPOSClosingEntry(IntegrationTestCase):
 
 		self.assertRaises(frappe.LinkExistsError, frappe.get_doc(opening.doctype, opening.name).cancel)
 
+	def test_an_open_shift_that_took_payments_cannot_be_cancelled(self):
+		opening = open_shift(100)
+		invoice = self._pos_invoice()
+		pay_pos_invoice(invoice.name, [{"mode_of_payment": "Cash", "amount": invoice.base_grand_total}])
+
+		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.cancel)
+		close_shift(opening, 100 + invoice.base_grand_total).cancel()
+		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.reload().cancel)
+
 	def test_preview_fills_the_open_shift_amounts_without_saving(self):
 		opening = open_shift(100)
 		invoice = self._pos_invoice()
@@ -321,6 +330,26 @@ class IntegrationTestBooksPOSClosingEntry(IntegrationTestCase):
 		self.assertEqual([row.difference for row in closing.payment_reconciliation], [0, 0])
 		entries = frappe.get_all(
 			"Books GL Entry", filters={"account": self.counter}, fields=["debit", "credit"]
+		)
+		self.assertEqual(sum(row.debit - row.credit for row in entries), 0)
+
+	def test_a_method_the_shift_did_not_open_with_is_closed_too(self):
+		opening = open_shift(0)
+		petty = make_mode_of_payment("Petty Cash", "Cash")
+		invoice = self._pos_invoice()
+		pay_pos_invoice(invoice.name, [{"mode_of_payment": petty.name, "amount": invoice.base_grand_total}])
+
+		closing = make_closing_shift(opening, 0)
+		closing.append("payment_reconciliation", {"mode_of_payment": petty.name, "closing_amount": 180})
+		closing.insert().submit()
+
+		amounts = [
+			(row.mode_of_payment, row.opening_amount, row.expected_amount, row.difference)
+			for row in closing.payment_reconciliation
+		]
+		self.assertEqual(amounts, [("Cash", 0, 0, 0), ("Bank", 0, 0, 0), (petty.name, 0, 180, 0)])
+		entries = frappe.get_all(
+			"Books GL Entry", filters={"account": self.counter, "is_cancelled": 0}, fields=["debit", "credit"]
 		)
 		self.assertEqual(sum(row.debit - row.credit for row in entries), 0)
 

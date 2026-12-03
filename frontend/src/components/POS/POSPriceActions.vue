@@ -34,6 +34,7 @@ import {
   isLoyaltyOffered,
   isPriceListOffered,
 } from 'src/utils/posDiscounts';
+import { posPermissionsKey } from 'src/utils/posSetup';
 import { computed, inject, type Ref } from 'vue';
 
 /** Coupon, loyalty and price list actions, each shown when the POS offers it on the sale. */
@@ -45,8 +46,11 @@ defineEmits<{
 }>();
 
 const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
+const permissions = inject(posPermissionsKey)!;
 
-const showCoupon = computed(() => isCouponOffered(sinvDoc.value));
+const showCoupon = computed(() =>
+  isCouponOffered(sinvDoc.value, permissions.value)
+);
 const showLoyalty = computed(() => isLoyaltyOffered(sinvDoc.value));
 const showPriceList = computed(() => isPriceListOffered(sinvDoc.value));
 

@@ -368,10 +368,8 @@ export function getCostLines(invoice: SalesInvoice): CostLine[] {
     },
   ].filter((line): line is CostLine => !!line.value && !line.value.isZero());
 
-  return [
-    { label: getLabel('net_total'), value: getGrossTotal(invoice) },
-    ...changes,
-  ];
+  // Not Net Total, which is after discounts; the receipt calls it Subtotal too.
+  return [{ label: t`Subtotal`, value: getGrossTotal(invoice) }, ...changes];
 }
 
 /** Titles of the pricing rules cart rows got, by rule name; see `loadPricingRuleTitles`. */

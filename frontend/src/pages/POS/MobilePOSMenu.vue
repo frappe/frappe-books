@@ -30,6 +30,7 @@ import {
   isLoyaltyOffered,
   isPriceListOffered,
 } from 'src/utils/posDiscounts';
+import { posPermissionsKey } from 'src/utils/posSetup';
 import { computed, inject, ref, watch, type Ref } from 'vue';
 
 type MenuAction = {
@@ -50,6 +51,7 @@ const emit = defineEmits<{ select: [name: ModalName] }>();
 const open = defineModel<boolean>('open', { required: true });
 
 const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
+const permissions = inject(posPermissionsKey)!;
 const savedCount = ref(0);
 
 watch(open, async (isOpen) => {
@@ -87,7 +89,7 @@ const actions = computed(() => {
       label: t`Coupon code`,
       icon: 'lucide-ticket-percent',
       count: props.appliedCouponsCount,
-      hidden: !isCouponOffered(sinvDoc.value),
+      hidden: !isCouponOffered(sinvDoc.value, permissions.value),
     },
     {
       name: 'PriceList',

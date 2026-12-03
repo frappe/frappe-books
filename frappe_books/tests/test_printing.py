@@ -148,6 +148,14 @@ class IntegrationTestPrinting(IntegrationTestCase):
 		self.assertIn(f"Batch: {batch}", html)
 		self.assertIn(f"Serial No: {', '.join(serials)}", html)
 
+	def test_receipt_prints_redeemed_points_below_the_grand_total_they_pay(self):
+		invoice = self.make_invoice()
+		frappe.db.set_value(invoice.doctype, invoice.name, "loyalty_amount", 20)
+
+		html = get_print(invoice.doctype, invoice.name, print_format="Business-POS - Sales Invoice")
+
+		self.assertLess(html.index("Grand Total"), html.index("Loyalty Amount"))
+
 	def test_built_in_formats_set_their_borderless_pdf_page(self):
 		invoice = self.make_invoice()
 

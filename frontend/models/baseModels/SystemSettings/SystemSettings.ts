@@ -4,8 +4,8 @@ import { ValidationError } from 'fyo/utils/errors';
 import { hasDocTypePermission } from 'fyo/utils/permissions';
 import { t } from 'fyo/utils/translation';
 import { SelectOption } from 'schemas/types';
+import { syncThenSet } from 'models/helpers';
 import { FrappeDoc } from 'src/frappe/document';
-import { call } from 'src/web/api';
 import { getCountryInfo } from 'utils/misc';
 
 const SET_DISPLAY_PRECISION =
@@ -78,15 +78,18 @@ export class SystemSettings extends FrappeDoc {
     );
   }
 
-  /** The display precision is Frappe's; a save that changes it sets it first. */
-  override async beforeSync() {
-    await super.beforeSync();
+  /** The display precision is Frappe's; a save that changes it sets it after. */
+  override async sync(): Promise<FrappeDoc> {
     // Only a change goes, so a stale copy neither sets it back nor needs the right to.
-    if (this.isChanged('display_precision')) {
-      await call(SET_DISPLAY_PRECISION, {
-        display_precision: this.display_precision,
-      });
-    }
+    const args = this.isChanged('display_precision')
+      ? { display_precision: this.display_precision }
+      : null;
+    return await syncThenSet(
+      this,
+      () => super.sync(),
+      SET_DISPLAY_PRECISION,
+      args
+    );
   }
 
   static lists: ListsMap = {

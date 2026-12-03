@@ -13,6 +13,7 @@ from frappe_books.tests.accounting import (
 	make_invoice,
 	make_item,
 	make_party,
+	root_group,
 	unique_name,
 )
 
@@ -269,6 +270,16 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 			loyalty_program=program.name,
 			**values,
 		)
+
+	def test_expense_account_is_an_expense_ledger(self):
+		for account, message in (
+			(root_group("Expense"), "group account"),
+			(self.income.name, "of type Expense"),
+		):
+			with self.subTest(account=account):
+				self.assertRaisesRegex(
+					frappe.ValidationError, message, self._loyalty_program, expense_account=account
+				)
 
 	def _point_entry(self, program, invoice, points, expiry_date):
 		frappe.get_doc(

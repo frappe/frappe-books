@@ -37,7 +37,9 @@ class BooksPriceList(Document):
 			row.get_invalid_links()
 
 	def validate(self):
-		"""One price per item and unit, so the rate an invoice gets is never ambiguous."""
+		if not self.is_sales and not self.is_purchase:
+			frappe.throw(_("Price List must be applicable for Buying or Selling"))
+		# One price per item and unit, so the rate an invoice gets is never ambiguous.
 		priced = set()
 		for row in self.price_list_item:
 			if (row.item, row.unit) in priced:

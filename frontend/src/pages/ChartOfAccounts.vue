@@ -172,7 +172,8 @@ const ACCOUNT_FIELDS = [
 
 const rootAccountIcons: Record<string, string> = {
   'Application of Funds (Assets)': 'lucide-landmark',
-  Expenses: 'lucide-receipt-indian-rupee',
+  Equity: 'lucide-piggy-bank',
+  Expenses: 'lucide-receipt',
   Income: 'lucide-coins',
   'Source of Funds (Liabilities)': 'lucide-hand-coins',
 };

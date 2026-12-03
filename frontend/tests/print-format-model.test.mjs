@@ -118,7 +118,7 @@ test('print template pickers offer the Print Formats of the doctype they print',
   );
 });
 
-test("a settings save first sets the doctypes' print formats through their method", async () => {
+test("a settings save then sets the doctypes' print formats through their method", async () => {
   respond = ({ method }) =>
     method === 'GET'
       ? {
@@ -136,7 +136,7 @@ test("a settings save first sets the doctypes' print formats through their metho
 
   requests.length = 0;
   await defaults.sync();
-  const [setFormats, save] = requests;
+  const [save, setFormats] = requests;
 
   assert.equal(
     setFormats.path,

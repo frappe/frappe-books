@@ -56,9 +56,19 @@ class IntegrationTestBooksNumberSeries(IntegrationTestCase):
 	def test_rejects_unsafe_prefix(self):
 		self.assertRaisesRegex(
 			frappe.ValidationError,
-			"cannot be used /, \\?, &, =, % in a Number Series name",
+			"cannot be used /, \\?, &, =, %",
 			make_series,
 			"BAD/",
+		)
+
+	def test_rejects_prefix_with_naming_pattern_characters(self):
+		for prefix in ("UI.2026-", "INV.YY.-", "INV#-", "INV{customer}-"):
+			with self.subTest(prefix=prefix):
+				self.assertRaisesRegex(frappe.ValidationError, "cannot be used", make_series, prefix)
+
+	def test_names_must_fit_the_name_column(self):
+		self.assertRaisesRegex(
+			frappe.ValidationError, "cannot be longer than 140", make_series, "LONG-", pad_zeros=200
 		)
 
 	def test_rejects_prefix_frappe_cannot_name_with(self):

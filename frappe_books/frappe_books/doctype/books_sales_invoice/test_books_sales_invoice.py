@@ -132,6 +132,7 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 
 	def test_item_discount_stays_within_the_row(self):
 		for values, message in (
+			({"price_list_rate": -1}, "Item rate cannot be negative."),
 			({"discount_percentage": 101}, "between 0 and 100"),
 			({"discount_percentage": 0, "discount_amount": 101}, "cannot exceed the row rate"),
 			({"discount_percentage": 0, "discount_amount": -1}, "cannot exceed the row rate"),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AutoComplete, Color, Select } from './helpers/ui.mjs';
+import { AutoComplete, Color, Paginator, Select } from './helpers/ui.mjs';
 
 /** A control's script, without its template or its Base parent. */
 function getControl(Component, values) {
@@ -84,4 +84,22 @@ test('a Color takes a hex value, and an emptied one clears it, as Frappe desk do
   color.setColorValue('#12');
   color.setColorValue('');
   assert.deepEqual(changes, ['#ff0000', null]);
+});
+
+test('the page number box shows the page a typed number lands on', () => {
+  const paginator = getControl(Paginator, {
+    pageNo: 1,
+    count: 50,
+    itemCount: 120,
+    $emit: () => {},
+  });
+  const commit = (value) => {
+    const target = { value };
+    paginator.commitPageNo({ target });
+    return target.value;
+  };
+
+  assert.equal(commit('-3'), '1');
+  assert.equal(commit('9'), '3');
+  assert.equal(paginator.pageNo, 3);
 });

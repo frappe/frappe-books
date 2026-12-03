@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import NamingSeries
@@ -50,6 +51,16 @@ class BooksNumberSeries(Document):
 	def validate(self):
 		message = _("The following characters cannot be used {0} in a Number Series name.")
 		validate_prefix(self.name, message.format(INVALID_SERIES_PREFIX_CHARACTERS), INVALID_SERIES_PREFIX)
+		self.validate_name_length()
+
+	def validate_name_length(self):
+		"""The names it gives must fit Frappe's name column."""
+		if len(self.name) + self.pad_zeros > frappe.db.VARCHAR_LEN:
+			frappe.throw(
+				_("Prefix and Digits together cannot be longer than {0} characters.").format(
+					frappe.db.VARCHAR_LEN
+				)
+			)
 
 	def after_insert(self):
 		start_series(self.pattern, self.start)

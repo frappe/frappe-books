@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import frappe
 from frappe.client import insert
 from frappe.tests import IntegrationTestCase
@@ -155,6 +157,16 @@ class IntegrationTestUnits(IntegrationTestCase):
 
 		saved = frappe.get_doc("Books Sales Invoice", invoice["name"]).items[0]
 		self.assertEqual((saved.price_list_rate, saved.stock_uom_rate), (40, 3.333333333))
+
+	def test_invoice_row_rates_round_to_their_field_precision_before_they_are_stored(self):
+		party = make_customer(make_account("Unit Receivable", account_type="Receivable").name).name
+		row = {"item_code": self.item.name, "uom": self.box, "qty": 1, "price_list_rate": 40}
+		invoice = frappe.get_doc({"doctype": "Books Sales Invoice", "customer": party, "items": [row]})
+
+		invoice.calculate()
+
+		# Every database then stores the same value, SQLite's floats too.
+		self.assertEqual(invoice.items[0].stock_uom_rate, Decimal("3.333333333"))
 
 	def test_a_rate_per_unit_below_a_cent_is_not_rounded_away(self):
 		customer = make_customer(make_account("Unit Receivable", account_type="Receivable").name).name

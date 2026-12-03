@@ -425,6 +425,15 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 		self.assertTrue(all(row["invoice_value"] == Decimal(459) for row in rows))
 
+	def test_tax_amounts_match_the_posted_tax(self):
+		gst_5 = _tax(("CGST", 2.5), ("SGST", 2.5))
+		invoice = self._invoice(*[(gst_5, "60.10", 1)] * 3)
+
+		(row,) = self._rows(invoice)
+
+		self.assertEqual([tax.tax_amount for tax in invoice.taxes], [*_decimals("4.51", "4.51")])
+		self.assertEqual((row["cgst_amount"], row["sgst_amount"]), _decimals("4.51", "4.51"))
+
 	def test_invoice_dates_are_dates(self):
 		invoice = self._invoice((_tax(("IGST", 18)), 100, 1))
 

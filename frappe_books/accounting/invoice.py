@@ -92,10 +92,16 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		"""Fill the rows' units, item details, accounts and standard rates."""
 		populate_units(rows)
 		items = _item_details({row.item for row in rows if row.item})
-		rates = pricing.standard_rates(self) if items else {}
+		rates = self.row_rates() if items else {}
 		for row in rows:
 			if row.item in items:
 				_populate_row(self, row, items[row.item], rates)
+
+	def row_rates(self):
+		"""The rates rows without one take: a return's are those its original sold at."""
+		if self.get("return_against"):
+			return returns.sold_rates(self)
+		return pricing.standard_rates(self)
 
 	def deduct_redemption(self, total):
 		"""Return the total less what redeemed loyalty points pay; only sales redeem them."""
@@ -499,11 +505,18 @@ def _populate_row(invoice, row, item, rates):
 		row.tax = item.tax
 	_populate_rate_from_transfer_rate(row)
 	if not row.rate and not (row.is_manual_rate or row.get("is_free_item")):
-		row.rate = pricing.standard_rate(invoice, row, rates)
+		row.rate = _row_rate(invoice, row, rates)
 	if not row.account:
 		row.account = item.get(invoice.item_account_field)
 	# The Qty column shows the quantity in the transfer unit.
 	row.qty = row.transfer_quantity
+
+
+def _row_rate(invoice, row, rates):
+	"""A sold rate is already per stock unit in the invoice currency; a standard rate is converted."""
+	if invoice.get("return_against"):
+		return rates.get(row.item)
+	return pricing.standard_rate(invoice, row, rates)
 
 
 def _populate_rate_from_transfer_rate(row):

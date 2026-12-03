@@ -447,6 +447,12 @@ class IntegrationTestPricing(IntegrationTestCase):
 				invoice.save()
 				self.assertEqual(invoice.items[0].rate, rate)
 
+	def test_price_list_is_for_selling_or_buying(self):
+		price_list = frappe.get_doc(
+			{"doctype": "Books Price List", "name": unique_name("Price List"), "is_sales": 0}
+		)
+		self.assertRaisesRegex(frappe.ValidationError, "Buying or Selling", price_list.insert)
+
 	def test_invoice_takes_only_an_enabled_price_list_for_its_side(self):
 		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")
 		supplier = make_party(payable.name, role="Supplier")

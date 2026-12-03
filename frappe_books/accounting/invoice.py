@@ -227,7 +227,10 @@ class PostingInvoiceController(InvoiceController):
 		settlement.open_balance(self)
 
 	def on_submit(self):
-		self.get_ledger_posting().post()
+		posting = self.get_ledger_posting()
+		# A zero-value invoice posts nothing, as in ERPNext; its stock still moves.
+		if not posting.is_empty():
+			posting.post()
 		settlement.refresh_party(self.party_type, self.party)
 		invoice_transfer.on_invoice_submit(self)
 		if self.return_against:

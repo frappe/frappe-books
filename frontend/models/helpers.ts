@@ -16,6 +16,7 @@ import { Money } from 'pesa';
 import { Router } from 'vue-router';
 import { getDocType } from 'src/frappe/doctypes';
 import { getMappedDoc } from 'src/frappe/documents';
+import { handleErrorWithDialog } from 'src/errorHandling';
 import { toFrappeValue } from 'src/frappe/values';
 import { DateTime } from 'luxon';
 import { reports } from 'reports';
@@ -47,7 +48,12 @@ export function getMappedDocAction(
       (action.condition?.(doc) ?? true) && fyo.can(target(doc)[0], 'create'),
     action: async (doc: FrappeDoc, router: Router) => {
       const [schemaName, mapper] = target(doc);
-      await open(await getMappedDoc(doc, schemaName, mapper), router, doc);
+      try {
+        await open(await getMappedDoc(doc, schemaName, mapper), router, doc);
+      } catch (error) {
+        // The mapper refuses what the source cannot make, such as a return of a fully returned one.
+        await handleErrorWithDialog(error, doc, true);
+      }
     },
   };
 }

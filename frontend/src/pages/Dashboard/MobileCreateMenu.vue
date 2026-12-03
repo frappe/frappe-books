@@ -39,7 +39,7 @@ const options = (
     },
     {
       label: t`Purchase Invoice`,
-      icon: 'lucide-receipt-indian-rupee',
+      icon: 'lucide-receipt',
       schemaName: ModelNameEnum.PurchaseInvoice,
     },
     {

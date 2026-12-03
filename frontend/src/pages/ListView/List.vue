@@ -1,6 +1,12 @@
 <template>
+  <EmptyState
+    v-if="!canRead"
+    class="my-auto py-16"
+    icon="lucide-lock"
+    :title="t`You don't have access to ${schemaLabel}`"
+  />
   <MobileList
-    v-if="isMobile"
+    v-else-if="isMobile"
     :schema-name="schemaName"
     :rows="data as RenderData[]"
     :columns="columns"
@@ -152,6 +158,7 @@ import { t } from 'fyo';
 import EmptyState from 'src/components/EmptyState.vue';
 import Paginator from 'src/components/Paginator.vue';
 import { isSortableField, type ListSort } from 'src/frappe/list';
+import { getSchema } from 'src/frappe/registry';
 import { fyo } from 'src/initFyo';
 import { isNumeric } from 'src/utils';
 import { loadListData, onListChange } from 'src/utils/listData';
@@ -227,6 +234,12 @@ export default defineComponent({
     };
   },
   computed: {
+    canRead(): boolean {
+      return fyo.can(this.schemaName, 'read');
+    },
+    schemaLabel(): string {
+      return getSchema(this.schemaName)?.label ?? this.schemaName;
+    },
     listColumns(): string[] {
       return ['2rem', ...this.columns.map(getColumnTrack)];
     },
@@ -296,6 +309,10 @@ export default defineComponent({
       }
     },
     async updateData(filters?: Filter[], orFilters?: Filter[]) {
+      if (!this.canRead) {
+        return;
+      }
+
       if (filters !== undefined) {
         this.isLoading = true;
         if (isMobile.value) this.pageLength = mobilePageLength;

@@ -15,7 +15,7 @@ class IntegrationTestBooksModeofPayment(IntegrationTestCase):
 		bank = make_account("Method Bank", account_type="Bank").name
 		income = make_account("Method Income", root_type="Income", account_type="Income Account").name
 		for mode_type, account, message in (
-			("Cash", bank, "must be of type Cash, but"),
+			("Cash", bank, "^Default Account must be of type Cash, but"),
 			("Bank", income, "must be of type Cash or Bank"),
 			("Cash", cash, None),
 			("Bank", bank, None),

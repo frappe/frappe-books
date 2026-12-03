@@ -6,6 +6,10 @@ from frappe import _
 from frappe.model.document import Document
 
 from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_followers
+
+# A new item gives its unit again.
+ITEM_FOLLOWS = {"item_code": ("uom",)}
 
 
 class BooksItemPrice(Document):
@@ -31,9 +35,13 @@ class BooksItemPrice(Document):
 	_DOCTYPE_NAME = "Books Item Price"
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill the unit a save would fetch from the item, without saving, for the form to show it."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill the unit a save would fetch from the item, without saving, for the form to show it.
+
+		A new item gives its unit again.
+		"""
 		check_preview_permission(self)
+		clear_followers(self, Edits(changed).fields, ITEM_FOLLOWS)
 		self.get_invalid_links()
 
 	def validate(self):

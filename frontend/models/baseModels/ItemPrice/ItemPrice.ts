@@ -27,8 +27,6 @@ export class ItemPrice extends FrappeDoc {
     fields: { uom: { create: false } },
   };
   static override previewMethod = 'preview';
-  // The server fetches an empty unit from the item.
-  static override refills = { item_code: ['uom'] };
 
   static getListViewSettings(): ListViewSettings {
     return {

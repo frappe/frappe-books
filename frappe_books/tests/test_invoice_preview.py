@@ -4,10 +4,13 @@ from frappe.permissions import add_permission, update_permission_property
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate, set_request
 
+from frappe_books.accounting.money import company_currency
 from frappe_books.tests.accounting import (
 	ensure_user,
+	foreign_currency,
 	make_account,
 	make_customer,
+	make_invoice,
 	make_item,
 	make_price_list,
 	make_tax,
@@ -154,9 +157,70 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		resaved = frappe.get_doc("Books Sales Invoice", saved["name"]).save()
 		self.assertFalse(resaved.items[0].item_tax_template)
 
+	def test_an_edit_that_rates_follow_prices_rows_again_except_manual_ones(self):
+		price_list = make_price_list((self.item.name, "Unit", 80))
+		rows = [
+			{"item_code": self.item.name, "qty": 1, "price_list_rate": 100},
+			{"item_code": self.item.name, "qty": 1, "price_list_rate": 90, "is_manual_rate": 1},
+		]
+		values = {**self._draft(rows), "selling_price_list": price_list.name}
+
+		# The client sends the rates it shows; only an edit they follow prices them again.
+		self.assertEqual(_rates(_preview(values)), [100, 90])
+		for field in ("selling_price_list", "posting_date", "conversion_rate", "customer"):
+			self.assertEqual(_rates(_preview(values, changed=[field])), [80, 90], field)
+
+	def test_a_new_party_fills_its_account_currency_and_rate_again(self):
+		other = make_account("Preview Other Receivable", account_type="Receivable")
+		values = {
+			**self._draft(),
+			"debit_to": other.name,
+			"currency": foreign_currency(),
+			"conversion_rate": 80,
+		}
+
+		self.assertEqual(_preview(values)["debit_to"], other.name)
+		preview = _preview(values, changed=["customer"])
+		self.assertEqual(
+			(preview["debit_to"], preview["currency"], preview["conversion_rate"]),
+			(self.receivable.name, company_currency(), 1),
+		)
+		# An account the user picked after the party stays.
+		self.assertEqual(_preview(values, changed=["customer", "debit_to"])["debit_to"], other.name)
+
+	def test_a_new_template_replaces_the_tax_rows(self):
+		freight = make_account("Preview Freight", root_type="Liability", account_type="Tax").name
+		template = frappe.get_doc(
+			{
+				"doctype": "Books Sales Taxes and Charges Template",
+				"title": unique_name("Preview Taxes"),
+				"taxes": [{"charge_type": "Actual", "account_head": freight, "tax_amount": 25}],
+			}
+		).insert()
+		stale = {"charge_type": "Actual", "account_head": freight, "tax_amount": 5}
+		values = {**self._draft(), "taxes_and_charges": template.name, "taxes": [stale]}
+
+		self.assertEqual(_tax_amounts(_preview(values)), [5])
+		self.assertEqual(_tax_amounts(_preview(values, changed=["taxes_and_charges"])), [25])
+
+	def test_a_return_keeps_its_rates_when_its_date_changes(self):
+		original = make_invoice(
+			"Books Sales Invoice", self.party.name, self.receivable.name, self.item.name, self.income.name
+		).submit()
+		values = {
+			**self._draft([{"item_code": self.item.name, "qty": -1, "price_list_rate": 95}]),
+			"return_against": original.name,
+		}
+
+		self.assertEqual(_rates(_preview(values, changed=["posting_date"])), [95])
+
 	def test_only_whitelisted_methods_run(self):
 		with self.assertRaisesRegex(frappe.PermissionError, "not whitelisted"):
 			run_doc_method("calculate", _new_document(self.values))
+
+	def _draft(self, rows=None):
+		rows = rows or [{"item_code": self.item.name, "qty": 1}]
+		return {"customer": self.party.name, "posting_date": nowdate(), "items": rows}
 
 	def _invoice_values(self):
 		free_item = make_item(self.income.name, self.expense.name)
@@ -205,11 +269,11 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		).insert()
 
 
-def _preview(document):
+def _preview(document, **kwargs):
 	"""Preview the client's copy of an invoice, as /books does through run_doc_method."""
 	if "name" not in document:
 		document = _new_document(document)
-	run_doc_method("preview", document)
+	run_doc_method("preview", document, kwargs)
 	return frappe.response.docs.pop().as_dict(convert_dates_to_str=True)
 
 
@@ -222,6 +286,15 @@ def _insert(values):
 	rows = [{key: value for key, value in row.items() if key != "name"} for row in values["items"]]
 	invoice = frappe.get_doc({"doctype": "Books Sales Invoice", **values, "items": rows}).insert()
 	return invoice.as_dict(convert_dates_to_str=True)
+
+
+def _rates(invoice):
+	return [row["price_list_rate"] for row in invoice["items"]]
+
+
+def _tax_amounts(invoice):
+	"""The amounts of the rows not added for the items' tax templates."""
+	return [row["tax_amount"] for row in invoice["taxes"] if not row.get("set_by_item_tax_template")]
 
 
 def _rows(rows, fields):

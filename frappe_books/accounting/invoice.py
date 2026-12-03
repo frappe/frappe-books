@@ -555,7 +555,8 @@ def _party_defaults(invoice):
 
 
 def _populate_currency(invoice, party_currency):
-	"""Bill in the party's currency; the company currency needs no exchange rate.
+	"""Bill in the party's currency at an exchange rate rounded to its field; the company currency needs
+	no exchange rate.
 
 	A saved draft that a new party moves to another currency takes that currency's exchange rate and
 	standard rates.
@@ -571,6 +572,8 @@ def _populate_currency(invoice, party_currency):
 		invoice.conversion_rate = 1
 	elif not invoice.get("conversion_rate"):
 		invoice.conversion_rate = exchange_rate(invoice.currency, company, invoice.document_date)
+	if invoice.conversion_rate:
+		invoice.conversion_rate = field_rounded(invoice, "conversion_rate", invoice.conversion_rate)
 
 
 def _clear_standard_rates(rows):

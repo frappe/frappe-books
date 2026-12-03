@@ -768,6 +768,7 @@ class IntegrationTestReportPeriods(IntegrationTestCase):
 		self.assertEqual([period.label for period in periods], ["30/09/2026", "31/08/2026", "31/07/2026"])
 		(consolidated,) = get_periods(frappe._dict(until, consolidate_columns=1))
 		self.assertEqual((consolidated.from_date, consolidated.to_date), _dates("2026-07-01", "2026-09-30"))
+		self.assertEqual(consolidated.label, "01/07/2026 to 30/09/2026")
 
 	def test_expense_only_profit_and_loss_shows_the_loss(self):
 		rent = make_account("Period Rent", root_type="Expense")

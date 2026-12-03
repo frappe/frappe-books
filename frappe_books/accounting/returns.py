@@ -51,12 +51,10 @@ def _prepare_return(invoice, credit_note):
 def return_unreturned_rows(original, return_doc):
 	"""Negate each row, limited to what earlier returns have not taken back."""
 	# Imported here: inventory.returns imports this module.
-	from frappe_books.inventory.returns import batch_quantities
+	from frappe_books.inventory.returns import batch_quantities, remaining_quantities
 
 	returned_rows = _submitted_returns(original)[1]
-	remaining = batch_quantities(original.items)
-	for key, quantity in batch_quantities(returned_rows).items():
-		remaining[key] -= quantity
+	remaining = remaining_quantities(batch_quantities(original.items), returned_rows)
 	returned_serials = {serial for row in returned_rows for serial in parse_serial_numbers(row.serial_number)}
 	rows = []
 	for row in return_doc.items:

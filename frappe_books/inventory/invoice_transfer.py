@@ -6,7 +6,12 @@ from frappe.model.mapper import get_mapped_doc
 
 from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.commerce.pos import pos_profile
-from frappe_books.inventory.returns import batch_quantities, validate_moved_quantities
+from frappe_books.inventory.returns import (
+	batch_quantities,
+	remaining_quantities,
+	returned_rows,
+	validate_moved_quantities,
+)
 from frappe_books.inventory.stock import format_quantity
 
 # Fields an invoice and its transfer do not share when one is mapped from the other.
@@ -21,7 +26,7 @@ def default_location(invoice) -> str | None:
 
 
 def validate_invoice(invoice):
-	"""Stop an invoice and the others made from its transfer from billing more than the transfer moved."""
+	"""Stop an invoice and the others made from its transfer from billing more than the transfer kept."""
 	transfer = billed_transfer(invoice, for_update=True)
 	if not transfer:
 		return
@@ -30,6 +35,7 @@ def validate_invoice(invoice):
 		transfer,
 		_billing_rows(transfer, [*_billed_rows(transfer), *invoice.items]),
 		_("Invoices of {0} exceed the quantity of {1} in {2}."),
+		moved=_kept_quantities(transfer),
 	)
 
 
@@ -247,12 +253,26 @@ def _transferred_quantities(invoice, exclude):
 	return quantities
 
 
+def update_original_billed_status(transfer):
+	"""A return changes what its original has left to bill, unless the original was made from an invoice."""
+	if not transfer.return_against:
+		return
+	original = frappe.get_doc(transfer.doctype, transfer.return_against)
+	if not original.back_reference:
+		_store_billed_status(original)
+
+
 def _update_billed_status(invoice):
-	"""Flag the transfer an invoice bills as fully billed while its invoices bill all it moved."""
 	transfer = billed_transfer(invoice)
 	if transfer:
-		is_fully_billed = not any(_unbilled_quantities(transfer).values())
-		transfer.db_set("is_fully_billed", int(is_fully_billed), update_modified=False)
+		_store_billed_status(transfer)
+
+
+def _store_billed_status(transfer):
+	"""Flag the transfer as fully billed while its invoices bill all it kept, net of its returns."""
+	left = _unbilled_quantities(transfer, _kept_quantities(transfer))
+	is_fully_billed = not any(quantity > 0 for quantity in left.values())
+	transfer.db_set("is_fully_billed", int(is_fully_billed), update_modified=False)
 
 
 def _validate_billable(transfer):
@@ -268,7 +288,7 @@ def _validate_billable(transfer):
 def _bill_transfer(transfer, invoice):
 	"""Keep on an invoice mapped from the transfer only what its invoices have not billed yet."""
 	_validate_billable(transfer)
-	left = _unbilled_quantities(transfer)
+	left = _unbilled_quantities(transfer, _kept_quantities(transfer))
 	rows = []
 	for row in invoice.items:
 		key = (row.item, row.batch or "")
@@ -284,12 +304,14 @@ def _bill_transfer(transfer, invoice):
 	invoice.fill_mapped_values()
 
 
-def _unbilled_quantities(transfer):
-	"""Return what the transfer moved and its invoices have not billed yet, per item and batch."""
-	left = batch_quantities(transfer.items)
-	for key, quantity in batch_quantities(_billing_rows(transfer, _billed_rows(transfer))).items():
-		left[key] -= quantity
-	return left
+def _kept_quantities(transfer):
+	"""Return what the transfer moved less what its returns took back, per item and batch, as ERPNext bills."""
+	return remaining_quantities(batch_quantities(transfer.items), returned_rows(transfer))
+
+
+def _unbilled_quantities(transfer, kept):
+	"""Return what the transfer kept and its invoices have not billed yet, per item and batch."""
+	return remaining_quantities(kept, _billing_rows(transfer, _billed_rows(transfer)))
 
 
 def _billing_rows(transfer, rows):

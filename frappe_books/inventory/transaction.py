@@ -124,11 +124,13 @@ class StockTransferController(StockTransactionController):
 		super().on_submit()
 		invoice_transfer.update_invoice_balance(self)
 		self.update_returned_status()
+		invoice_transfer.update_original_billed_status(self)
 
 	def on_cancel(self):
 		super().on_cancel()
 		invoice_transfer.update_invoice_balance(self)
 		self.update_returned_status()
+		invoice_transfer.update_original_billed_status(self)
 
 	def transfer_rows(self):
 		rows = []

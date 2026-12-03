@@ -49,20 +49,19 @@ def validate_transfer_return(transfer):
 	# A sales return is valued at its shipment's cost, which must not depend on the return.
 	if get_datetime(transfer.date) < get_datetime(original.date):
 		frappe.throw(_("A return cannot be dated before its original {0}.").format(original.name))
-	returned = _returned_rows(original, exclude=transfer.name)
+	returned = returned_rows(original, exclude=transfer.name)
 	validate_moved_quantities(
 		original, [*returned, *transfer.items], _("Returns of {0} exceed the quantity of {1} in {2}.")
 	)
 	_validate_serial_numbers(original, returned, transfer.items)
 
 
-def _returned_rows(original, exclude):
-	"""Return the item rows of the other submitted returns against a transfer."""
-	names = frappe.get_all(
-		original.doctype,
-		filters={"return_against": original.name, "docstatus": 1, "name": ["!=", exclude]},
-		pluck="name",
-	)
+def returned_rows(original, exclude=None):
+	"""Return the item rows of the submitted returns against a transfer, but the excluded one."""
+	filters = {"return_against": original.name, "docstatus": 1}
+	if exclude:
+		filters["name"] = ["!=", exclude]
+	names = frappe.get_all(original.doctype, filters=filters, pluck="name")
 	if not names:
 		return []
 	return frappe.get_all(
@@ -72,9 +71,10 @@ def _returned_rows(original, exclude):
 	)
 
 
-def validate_moved_quantities(transfer, rows, message):
-	"""Throw `message` when the rows hold more of an item and batch than the transfer moved."""
-	moved = batch_quantities(transfer.items)
+def validate_moved_quantities(transfer, rows, message, moved=None):
+	"""Throw `message` when the rows hold more of an item and batch than the transfer moved, or `moved`."""
+	if moved is None:
+		moved = batch_quantities(transfer.items)
 	for (item, batch), quantity in batch_quantities(rows).items():
 		if quantity > moved[(item, batch)]:
 			label = f"{item} ({batch})" if batch else item
@@ -96,6 +96,14 @@ def batch_quantities(rows):
 	for row in rows:
 		quantities[(row.item, row.batch or "")] += abs(as_decimal(row.quantity))
 	return quantities
+
+
+def remaining_quantities(quantities, taken_rows):
+	"""Return the quantities by item and batch, less the taken rows' quantities."""
+	remaining = defaultdict(as_decimal, quantities)
+	for key, quantity in batch_quantities(taken_rows).items():
+		remaining[key] -= quantity
+	return remaining
 
 
 def _serial_numbers(rows):

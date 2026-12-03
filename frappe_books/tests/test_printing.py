@@ -15,6 +15,7 @@ from frappe_books.frappe_books.doctype.books_defaults.books_defaults import (
 	PRINT_FORMAT_FIELDS,
 	set_print_formats,
 )
+from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import make_batch
 from frappe_books.frappe_books.doctype.books_print_settings.books_print_settings import set_font
 from frappe_books.printing import (
 	books_format,
@@ -82,6 +83,29 @@ class IntegrationTestPrinting(IntegrationTestCase):
 			with self.subTest(print_format=print_format):
 				html = get_print(invoice.doctype, invoice.name, print_format=print_format)
 				self.assertIn("Printed Item Name", html)
+
+	def test_delivery_note_prints_each_row_batch_and_serial_numbers(self):
+		received = make_account("Print Received", root_type="Liability").name
+		batch_item = make_item(self.income.name, received, is_stock_item=1, has_batch_no=1).name
+		serial_item = make_item(self.income.name, received, is_stock_item=1, has_serial_no=1).name
+		batch = make_batch(batch_item)
+		serials = [unique_name("PSN") for _ in range(2)]
+		row = {"warehouse": "Stores", "rate": 10}
+		shipment = frappe.get_doc(
+			{
+				"doctype": "Books Delivery Note",
+				"customer": self.party.name,
+				"items": [
+					{**row, "item_code": batch_item, "qty": 1, "batch_no": batch},
+					{**row, "item_code": serial_item, "qty": 2, "serial_no": "\n".join(serials)},
+				],
+			}
+		).insert()
+
+		html = get_print(shipment.doctype, shipment.name, print_format="Business - Delivery Note")
+
+		self.assertIn(f"Batch: {batch}", html)
+		self.assertIn(f"Serial No: {', '.join(serials)}", html)
 
 	def test_built_in_formats_set_their_borderless_pdf_page(self):
 		invoice = self.make_invoice()

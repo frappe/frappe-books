@@ -165,7 +165,7 @@
 import { getOptionList } from 'fyo/utils';
 import { Button as FrappeButton, Combobox as FrappeCombobox } from 'frappe-ui';
 import { FieldTypeEnum } from 'schemas/types';
-import { fuzzyMatch } from 'src/utils';
+import { fuzzyMatch, sortByFuzzyMatch } from 'src/utils';
 import { getModel, getSchema, toSchemaName } from 'src/frappe/registry';
 import { fyo } from 'src/initFyo';
 import { h } from 'vue';
@@ -316,16 +316,12 @@ export default {
       }
     },
     async getSuggestions(keyword = '') {
-      const normalizedKeyword = keyword.toLowerCase();
-      if (!normalizedKeyword) {
-        return this.options;
-      }
-
-      return this.options
-        .map((item) => ({ ...fuzzyMatch(normalizedKeyword, item.label), item }))
-        .filter(({ isMatch }) => isMatch)
-        .sort((left, right) => left.distance - right.distance)
-        .map(({ item }) => item);
+      return sortByFuzzyMatch(
+        keyword.toLowerCase(),
+        this.options,
+        (item) => [item.label],
+        true
+      );
     },
     /**
      * Lists the unlisted value so the field can show it. While typing, it goes

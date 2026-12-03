@@ -42,7 +42,7 @@ Python tests check server rules. Node tests check client logic. Playwright specs
 | Ledger Closing adds a hidden opening | 269349a1 | `py/tests/test_reports.py::test_general_ledger_groups_by_reference_only_the_periods_documents` |
 | Saved record is not in search right after the save | 1832ba22 | `py/tests/test_search.py::test_a_save_starts_the_index_queue_job_after_its_commit` |
 | GSTR-2 has no section for unregistered suppliers | f41b2f7a | `py/tests/test_reports.py::test_purchases_from_unregistered_suppliers_show_as_b2bur`, `js/gstr.test.mjs::GSTR-1 lists exports and GSTR-2 unregistered suppliers as their own sections` |
-| Invoice cancel names the delivery note, not the return | 0bf5eac6 | None that can fail. 0d0c1575 makes the same check first. `py/tests/test_auto_transfer.py::test_invoice_cancel_names_its_return_before_the_return_delivery_note` keeps the behaviour. |
+| Invoice cancel names the delivery note, not the return | 0bf5eac6 | `py/tests/test_auto_transfer.py::test_invoice_cancel_names_its_return_before_the_return_delivery_note`. The check of 0d0c1575 now does this. A later refactor removed the check of 0bf5eac6, because it could not run. |
 | Print has no place of supply or tax rate | 871d50df | `py/tests/test_printing.py::test_gst_invoice_prints_its_place_of_supply_and_tax_rates` |
 | HSN/SAC takes 5 or 7 digits and is not trimmed | 41dfbf8e | `dt/books_item/test_books_item.py::test_hsn_code_has_4_6_or_8_digits_and_is_trimmed` |
 | Account error names a row number on a single field | 9928c253 | `dt/books_mode_of_payment/test_books_mode_of_payment.py::test_account_suits_the_mode_type` |
@@ -73,6 +73,7 @@ Python tests check server rules. Node tests check client logic. Playwright specs
 | New date or exchange rate changes a return's rates | f4c695e7 | `js/invoice-models.test.mjs::a new date or exchange rate keeps a return's rates` |
 | Delete from a direct link leaves the app | 8f1096c8 | `js/delete-prompt.test.mjs::deleting a record opened by link opens its list, else goes back`, `ui/shortcuts.spec.ts::deleting a record opened by link opens its list` |
 | Enter in a link search keeps the old value | 62099cdd | `js/field-controls.test.mjs::a typed search lists the current value only after the options it matches`, `ui/link-controls.spec.ts::Enter picks the first match of the typed text, not the saved link` |
+| Fuzzy match lists before the option that starts with the typed text | 7937bb35 | `js/search.test.mjs::a link option equal to or starting with the typed text comes before a fuzzy match`, `ui/link-controls.spec.ts::Enter picks the first match of the typed text, not the saved link` |
 | List pagination is below the window | 9afdfe12 | `ui/desktop-shell.spec.ts::list pagination shows inside the window` |
 | Display precision, print font and formats change after a failed save | 27016c99 | `js/settings-models.test.mjs::a failed System tab save leaves the display precision alone` |
 | Cart keeps a quantity the server refuses | 836103ac | `js/pos-cart.test.mjs::a cart quantity the server refuses is restored` |
@@ -115,6 +116,5 @@ Python tests check server rules. Node tests check client logic. Playwright specs
 
 ## Parts without a test
 
-- 0bf5eac6: its check cannot run, because the check of 0d0c1575 runs first.
 - 4fe539fd: the new wording of the JSON export error.
 - ba8200cc: the client hides the pricing rules table of a quote.

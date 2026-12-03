@@ -83,7 +83,7 @@ test('Enter picks the first match of the typed text, not the saved link', async 
 }) => {
   const address = page.getByRole('combobox', { name: 'Address', exact: true });
   await expect(address).toHaveValue(addressLabel);
-  await address.fill('Audit Address B-B');
+  await address.fill('Audit Address B');
   await expect(
     page.getByRole('option', { name: 'Audit Address B-Billing', exact: true })
   ).toBeVisible();

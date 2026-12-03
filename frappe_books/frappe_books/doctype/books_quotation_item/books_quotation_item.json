@@ -97,6 +97,7 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Rate",
+   "precision": "9",
    "reqd": 1
   },
   {
@@ -113,6 +114,7 @@
    "fieldname": "rate",
    "fieldtype": "Currency",
    "label": "Discounted Rate",
+   "precision": "9",
    "read_only": 1
   },
   {
@@ -126,6 +128,7 @@
    "fieldtype": "Currency",
    "hidden": 1,
    "label": "Net Rate",
+   "precision": "9",
    "read_only": 1
   },
   {
@@ -140,6 +143,7 @@
    "fieldtype": "Currency",
    "hidden": 1,
    "label": "Rate of Stock UOM",
+   "precision": "9",
    "read_only": 1
   },
   {
@@ -173,7 +177,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-03 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Quotation Item",

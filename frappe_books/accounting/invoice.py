@@ -16,6 +16,7 @@ from frappe_books.accounting.ledger import LedgerPosting, delete_entries, revers
 from frappe_books.accounting.money import (
 	as_decimal,
 	company_currency,
+	field_rounded,
 	rounded,
 	sum_decimal,
 	validate_number_sizes,
@@ -327,17 +328,19 @@ def _calculate_row(invoice, row):
 	"""ERPNext's row: the rate is the price list rate less the discount per unit, and the amount is
 	the rate times the quantity. Discounts after tax leave the rate at the price list rate.
 
-	Only the amount rounds to the currency, as a rate per unit can be less than its smallest unit."""
+	Rates round to their fields' precision, finer than the currency, as a rate per unit can be less than
+	its smallest unit; the amount rounds to the currency."""
 	currency = invoice.get("currency")
+	if row.price_list_rate:
+		row.price_list_rate = field_rounded(row, "price_list_rate", row.price_list_rate)
 	price = as_decimal(row.price_list_rate)
 	percentage = as_decimal(row.discount_percentage)
 	if percentage and not invoice.discount_after_tax:
 		row.discount_amount = rounded(price * percentage / 100, currency)
 	discount = 0 if invoice.discount_after_tax else _unit_discount(row, price)
-	rate = price - discount
-	row.rate = row.net_rate = rate
+	rate = row.rate = row.net_rate = field_rounded(row, "rate", price - discount)
 	row.amount = row.net_amount = rounded(rate * as_decimal(row.qty), currency)
-	row.stock_uom_rate = rate / as_decimal(row.conversion_factor or 1)
+	row.stock_uom_rate = field_rounded(row, "stock_uom_rate", rate / as_decimal(row.conversion_factor or 1))
 
 
 def _unit_discount(row, price):

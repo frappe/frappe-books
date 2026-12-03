@@ -6,7 +6,7 @@ import frappe
 from frappe import _
 from frappe.query_builder.functions import Coalesce, Min, Sum
 
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal, field_rounded, rounded
 from frappe_books.inventory.units import populate_units, stock_qty_field
 from frappe_books.series import new_item_names
 
@@ -125,8 +125,11 @@ def populate_stock_rows(rows):
 		if row.meta.has_field("basic_rate"):
 			row.amount = rounded(as_decimal(row.basic_rate) * as_decimal(row.transfer_qty))
 		else:
-			row.amount = rounded(as_decimal(row.rate) * as_decimal(row.qty))
-			row.stock_uom_rate = as_decimal(row.rate) / as_decimal(row.conversion_factor or 1)
+			row.rate = field_rounded(row, "rate", row.rate)
+			row.amount = rounded(row.rate * as_decimal(row.qty))
+			row.stock_uom_rate = field_rounded(
+				row, "stock_uom_rate", row.rate / as_decimal(row.conversion_factor or 1)
+			)
 	return rounded(sum((as_decimal(row.amount) for row in rows), as_decimal(0)))
 
 

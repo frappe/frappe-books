@@ -18,7 +18,8 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { InvoiceItem } from './InvoiceItem';
 import type { TaxesAndCharges } from './TaxesAndCharges';
 
-// A new rate for rows priced by the server follows these and the party.
+// A new rate for rows priced by the server follows these and the party;
+// a return keeps its original's rates.
 const RATE_SOURCE_FIELDS = [
   'posting_date',
   'transaction_date',
@@ -260,7 +261,9 @@ export abstract class Invoice extends FrappeDoc {
       );
     }
 
-    if (isPartyChange || RATE_SOURCE_FIELDS.includes(arg.changed ?? '')) {
+    const isRateSourceChange =
+      isPartyChange || RATE_SOURCE_FIELDS.includes(arg.changed ?? '');
+    if (isRateSourceChange && !this.isReturn) {
       this.repriceRows();
     }
 

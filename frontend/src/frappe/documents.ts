@@ -101,12 +101,15 @@ export async function getFrappeDoc(
   return doc;
 }
 
-/** The open document, the saved one, or a new one when there is no saved one by `name`. */
+/**
+ * The open document, the saved one, or a new one when there is no saved one
+ * by `name`. A form opened at /edit/<schema>/new is new, as in Frappe desk.
+ */
 export async function getFrappeDocOrNew(
   schemaName: string,
   name?: string
 ): Promise<FrappeDoc> {
-  if (!name) {
+  if (!name || name === 'new') {
     return newFrappeDoc(schemaName);
   }
 
@@ -127,6 +130,11 @@ export function forgetFrappeDoc(doc: FrappeDoc) {
       docs.delete(key);
     }
   }
+}
+
+/** Whether the user edited an open document and has not saved it. */
+export function hasUnsavedEdits(): boolean {
+  return [...docs.values()].some((doc) => doc.dirty && doc._edits > 0);
 }
 
 /** The open documents of a schema, e.g. to show a customized form. */

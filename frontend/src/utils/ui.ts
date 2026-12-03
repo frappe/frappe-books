@@ -25,7 +25,7 @@ import { SelectFileOptions } from 'utils/types';
 import { RouteLocationRaw } from 'vue-router';
 import { selectFile } from './browser';
 import { showDialog, showToast } from './interactive';
-import { showSidebar } from './refs';
+import { historyState, showSidebar } from './refs';
 import {
   ActionGroup,
   QuickEditOptions,
@@ -505,9 +505,19 @@ export async function commonDocDelete(
 
   showActionToast(doc, 'delete');
   if (routeBack) {
-    router.back();
+    await routeBackOr(`/list/${doc.schemaName}`);
   }
   return true;
+}
+
+/** Goes back within the app, or to `fallback` on a page opened by direct link. */
+async function routeBackOr(fallback: string) {
+  if (historyState.back) {
+    router.back();
+    return;
+  }
+
+  await router.replace(fallback);
 }
 
 export async function commonDocCancel(doc: FrappeDoc): Promise<boolean> {
@@ -702,7 +712,7 @@ function getSubmitSuccessToastAction(doc: FrappeDoc) {
         const route = getLedgerLink(doc, 'StockLedger');
         await routeTo(route);
       },
-      actionText: t`View stock entries`,
+      actionText: t`View stock ledger`,
     };
   }
 
@@ -712,7 +722,7 @@ function getSubmitSuccessToastAction(doc: FrappeDoc) {
         const route = getLedgerLink(doc, 'GeneralLedger');
         await routeTo(route);
       },
-      actionText: t`View accounting entries`,
+      actionText: t`View ledger`,
     };
   }
 

@@ -14,15 +14,18 @@ await build({
   absWorkingDir: frontend,
   stdin: {
     contents: `
-      export { commonDocSubmit, deleteDocWithPrompt, getActionsForDoc, getFieldsGroupedByTabAndSection } from './src/utils/ui';
+      export { commonDocDelete, commonDocSubmit, deleteDocWithPrompt, getActionsForDoc, getFieldsGroupedByTabAndSection } from './src/utils/ui';
       export { dialog, toast } from 'frappe-ui';
+      export { default as router } from 'src/router';
+      export { historyState } from './src/utils/refs';
       export { FrappeDoc, setPreviewScheduler } from './src/frappe/document';
       export { registerFrappeModels } from './src/frappe/doctypes';
       export { newFrappeDoc } from './src/frappe/documents';
       export { frappeModels } from './models';
       export { loadFrappeDocTypes } from './src/frappe/registry';
       export { Search } from './src/utils/search';
-      export { sortByFuzzyMatch } from './src/utils';
+      export { getErrorMessage, sortByFuzzyMatch } from './src/utils';
+      export { LinkValidationError } from './fyo/utils/errors';
       export { fyo } from './src/initFyo';
       export { latinDigitsLocale, parseNumber } from './fyo/utils/format';
       export { default as FilterLinkInput } from './src/components/FilterLinkInput.vue';
@@ -41,6 +44,7 @@ await build({
       export { default as ReportPrintView } from './src/pages/PrintView/ReportPrintView.vue';
       export { default as ReportPage } from './src/pages/Report.vue';
       export { default as BaseDashboardChart } from './src/pages/Dashboard/BaseDashboardChart.vue';
+      export { default as Paginator } from './src/components/Paginator.vue';
     `,
     resolveDir: frontend,
   },
@@ -61,7 +65,7 @@ await build({
         }));
         // Components under test keep their script; the rest are stubs.
         const tested =
-          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|ReportPrintView|pages\/Report|BaseDashboardChart|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
+          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|ReportPrintView|pages\/Report|BaseDashboardChart|Paginator|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
         builder.onLoad({ filter: tested }, async (args) => ({
           contents: (await readFile(args.path, 'utf8')).match(
             /<script[^>]*>([\s\S]*?)<\/script>/
@@ -78,11 +82,14 @@ await build({
 });
 globalThis.history = { state: null };
 export const {
+  commonDocDelete,
   commonDocSubmit,
   deleteDocWithPrompt,
   getActionsForDoc,
   dialog,
   toast,
+  router,
+  historyState,
   FrappeDoc,
   setPreviewScheduler,
   registerFrappeModels,
@@ -91,6 +98,8 @@ export const {
   loadFrappeDocTypes,
   getFieldsGroupedByTabAndSection,
   Search,
+  getErrorMessage,
+  LinkValidationError,
   sortByFuzzyMatch,
   fyo,
   latinDigitsLocale,
@@ -111,6 +120,7 @@ export const {
   ReportPrintView,
   ReportPage,
   BaseDashboardChart,
+  Paginator,
 } = createRequire(import.meta.url)(output);
 
 // No scheduled preview runs by itself, so none reaches a later test's stub.

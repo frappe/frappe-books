@@ -16,7 +16,7 @@ await build({
     contents: `
       export { FrappeDoc, afterPause, setPreviewScheduler } from './src/frappe/document';
       export { registerFrappeModels, isFrappeBacked, getDocType } from './src/frappe/doctypes';
-      export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, newFrappeDoc } from './src/frappe/documents';
+      export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, hasUnsavedEdits, newFrappeDoc } from './src/frappe/documents';
       export { useBooksDoc } from './src/frappe/useBooksDoc';
       export { evaluateCondition } from './src/frappe/dependsOn';
       export { getFrappeListPage, getFrappeRows, isSortableField } from './src/frappe/list';
@@ -38,6 +38,7 @@ await build({
       export { getSidebarConfig } from './src/utils/sidebarConfig';
       export { getAppMenuItems } from './src/utils/appMenu';
       export { docsPathRef } from './src/utils/refs';
+      export { getRoutePage } from './src/utils/routePage';
       export { deskTheme, getColorScheme } from './src/utils/theme';
       export { default as ListView } from './src/pages/ListView/ListView.vue';
       export { getListColumns } from './src/pages/ListView/listColumns';
@@ -143,6 +144,7 @@ export const {
   getDocType,
   getFrappeDoc,
   getFrappeDocOrNew,
+  hasUnsavedEdits,
   newFrappeDoc,
   useBooksDoc,
   evaluateCondition,
@@ -210,6 +212,7 @@ export const {
   getSidebarConfig,
   getAppMenuItems,
   docsPathRef,
+  getRoutePage,
   deskTheme,
   getColorScheme,
   ListView,

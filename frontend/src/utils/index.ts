@@ -76,6 +76,9 @@ export function sortByFuzzyMatch<T>(
 /** Link options load a page at a time, as Frappe's link search returns them. */
 export const LINK_PAGE_LENGTH = 50;
 
+/** Frappe's link check: "is linked with <doctype> <a>name</a>". */
+const FRAPPE_LINK_CHECK = /is linked with .+? <a [^>]*>[^<]+<\/a>/;
+
 export function getErrorMessage(e: Error, doc?: FrappeDoc): string {
   const errorMessage = e.message || t`An error occurred.`;
 
@@ -91,7 +94,10 @@ export function getErrorMessage(e: Error, doc?: FrappeDoc): string {
 
   const label = getSchema(schemaName)?.label ?? schemaName;
   if (e instanceof LinkValidationError) {
-    return t`${label} ${name} is linked with existing records.`;
+    // A message other than Frappe's link check, such as a return to cancel first, says it best.
+    return FRAPPE_LINK_CHECK.test(errorMessage)
+      ? t`${label} ${name} is linked with existing records.`
+      : errorMessage;
   } else if (e instanceof DuplicateEntryError) {
     return t`${label} ${name} already exists.`;
   }

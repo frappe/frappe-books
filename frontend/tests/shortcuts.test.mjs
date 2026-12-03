@@ -35,6 +35,30 @@ test('modifier shortcuts remain available inside editable controls', () => {
   assert.equal(event.defaultPrevented, true);
 });
 
+test('Ctrl+Backspace edits a field and deletes the record outside one', () => {
+  const shortcuts = new Shortcuts(false);
+  let calls = 0;
+  shortcuts.ctrl.set('page', ['Backspace'], () => calls++);
+  const press = (target) =>
+    shortcuts.handleKeydown(keyEvent('Backspace', target, { ctrlKey: true }));
+
+  assert.equal(press({ tagName: 'INPUT' }), false);
+  assert.equal(press({ tagName: 'DIV', contentEditable: 'true' }), false);
+  assert.equal(calls, 0);
+  assert.equal(press({ tagName: 'BUTTON', closest: () => null }), true);
+  assert.equal(calls, 1);
+
+  // The POS clears its cart with Ctrl+Shift+Backspace from its search field.
+  shortcuts.ctrl.shift.set('page', ['Backspace'], () => calls++);
+  const event = keyEvent(
+    'Backspace',
+    { tagName: 'INPUT' },
+    { ctrlKey: true, shiftKey: true }
+  );
+  assert.equal(shortcuts.handleKeydown(event), true);
+  assert.equal(calls, 2);
+});
+
 function keyEvent(code, target = null, modifiers = {}) {
   const event = new Event('keydown', { cancelable: true });
   Object.assign(event, { code, ...modifiers });

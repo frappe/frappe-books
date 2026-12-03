@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { settingsDialog, showSidebar } from 'src/utils/refs';
+import { getRoutePage } from 'src/utils/routePage';
 </script>
 <template>
   <FrappeDesktopShell :scroll="false">
@@ -17,7 +18,7 @@ import { settingsDialog, showSidebar } from 'src/utils/refs';
       <router-view v-slot="{ Component }">
         <keep-alive>
           <component
-            :is="Component"
+            :is="getRoutePage($route, Component)"
             :key="$route.path"
             class="min-w-0 flex-1"
           />

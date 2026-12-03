@@ -58,7 +58,7 @@ import {
   getSingleSchemaNames,
   loadFrappeDocTypes,
 } from 'src/frappe/registry';
-import { getFrappeDoc } from 'src/frappe/documents';
+import { getFrappeDoc, hasUnsavedEdits } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
 import { Search } from 'src/utils/search';
 import { Shortcuts } from 'src/utils/shortcuts';
@@ -81,6 +81,7 @@ import {
   Spinner as FrappeSpinner,
   useColorScheme,
 } from 'frappe-ui';
+import { useEventListener } from '@vueuse/core';
 import { redirectToLogin } from './api';
 
 export default defineComponent({
@@ -110,6 +111,12 @@ export default defineComponent({
     deskTheme.value = window.frappe.boot?.desk_theme ?? 'Light';
     const { setColorScheme } = useColorScheme();
     watchEffect(() => setColorScheme(getColorScheme(deskTheme.value)));
+    // The browser asks before a reload or close drops unsaved edits.
+    useEventListener(window, 'beforeunload', (event) => {
+      if (hasUnsavedEdits()) {
+        event.preventDefault();
+      }
+    });
     return { keys, languageDirection, searcher, shortcuts, isMobile };
   },
   data() {

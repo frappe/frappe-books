@@ -34,6 +34,10 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
     return { message: getShortfalls(body.items) };
   }
 
+  if (path.endsWith('run_doc_method')) {
+    return previewSale(body.document);
+  }
+
   return { data: [] };
 });
 afterEach(() => sales.forEach((sale) => clearTimeout(sale._previewTimer)));
@@ -170,6 +174,20 @@ test('a cart quantity is checked by the stock quantity it converts to, and resto
     /Demo - Tea in POS Counter. Available: 4; required: 6/
   );
   assert.deepEqual([row.qty, row.stock_qty], [2, 4]);
+});
+
+test('a cart quantity the server refuses is restored', async () => {
+  stock = { [tea]: 10 };
+  setUOMConversions(true);
+  const sale = makeSale([
+    { item_code: tea, uom: 'Unit', conversion_factor: 1, qty: 2, stock_qty: 2 },
+  ]);
+  const [row] = sale.items;
+  await assert.rejects(
+    posCart.setCartQuantity(row, 0.5),
+    /must be a whole number of Unit/
+  );
+  assert.deepEqual([row.qty, row.stock_qty], [2, 2]);
 });
 
 test('a cart quantity must be above zero, and a return takes it back', async () => {
@@ -328,6 +346,28 @@ function makeSale(rows = [], values = {}) {
 function getSentRow(sale) {
   return sale.getMethodDocument({ keepRowNames: true, clearServerFilled: true })
     .items[0];
+}
+
+/** The server's preview: it derives the quantity a row was not sent, and refuses part of a tea, as its unit is whole. */
+function previewSale(document) {
+  const items = document.items.map((row) => {
+    const factor = row.conversion_factor || 1;
+    const qty = row.qty ?? row.stock_qty / factor;
+    return { ...row, qty, stock_qty: row.stock_qty ?? qty * factor };
+  });
+  if (
+    items.every((row) => row.item_code !== tea || Number.isInteger(row.qty))
+  ) {
+    // It also fills the checks a preview sends empty.
+    const filled = { make_auto_payment: 0, make_auto_stock_transfer: 1 };
+    return { docs: [{ ...document, ...filled, items }] };
+  }
+
+  const message = `Quantity of ${tea} must be a whole number of Unit.`;
+  return {
+    status: 417,
+    body: { errors: [{ type: 'ValidationError', message }] },
+  };
 }
 
 /** What the rows lack of each tracked item, or batch, at the POS location. */

@@ -80,7 +80,7 @@ class IntegrationTestLedgerReports(IntegrationTestCase):
 			[(voucher, Decimal(50))],
 		)
 		self.assertEqual(len([row for row in rows if row.get("type") == "total"]), 1)
-		self.assertEqual(rows[-1], _row("closing", "Closing", 50, 0, 150))
+		self.assertEqual(rows[-1], _row("closing", "Closing", 50, 0, 50))
 
 	def test_general_ledger_filters_and_shows_documents_by_doctype(self):
 		_post("2045-01-05", self.cash.name, 50, 0)

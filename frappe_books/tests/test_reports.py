@@ -569,10 +569,12 @@ class IntegrationTestGSTR(IntegrationTestCase):
 
 	def test_in_state_tax_supplies_a_party_with_no_address_in_the_company_state(self):
 		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
-		invoice = self._invoice((_tax(("CGST", 9), ("SGST", 9)), 150000, 1), date=GSTR_DATE)
+		# Its own date, as tests in this class share their invoices.
+		date = "2066-01-15"
+		invoice = self._invoice((_tax(("CGST", 9), ("SGST", 9)), 150000, 1), date=date)
 
-		(row,) = _run("Books GSTR-1", from_date=GSTR_DATE, to_date=GSTR_DATE, transfer_type="B2CS")
-		(summary,) = self._json("B2CS")["b2cs"]
+		(row,) = _run("Books GSTR-1", from_date=date, to_date=date, transfer_type="B2CS")
+		(summary,) = self._json("B2CS", date)["b2cs"]
 
 		self.assertEqual(
 			(row["invoice_no"], row["place"], row["in_state"]), (invoice.name, "Karnataka", True)
@@ -724,8 +726,8 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
 			self._json("B2B")
 
-	def _json(self, transfer_type):
-		filters = {"from_date": GSTR_DATE, "to_date": GSTR_DATE, "transfer_type": transfer_type}
+	def _json(self, transfer_type, date=GSTR_DATE):
+		filters = {"from_date": date, "to_date": date, "transfer_type": transfer_type}
 		return get_gstr_json("Books GSTR-1", filters)
 
 	def _party(self, state, country="India", **values):

@@ -18,6 +18,20 @@ type ShortcutMap = Map<Context, Map<string, ShortcutConfig>>;
 
 const mods: Readonly<Mod[]> = ['alt', 'ctrl', 'meta', 'repeat', 'shift'];
 
+/** Ctrl, Alt or Cmd with Backspace or Delete deletes a word or a line of text. */
+function isTextEdit(event: KeyboardEvent): boolean {
+  return !event.shiftKey && ['Backspace', 'Delete'].includes(event.code);
+}
+
+function isEditable(target: HTMLElement | null): boolean {
+  const tagName = target?.tagName?.toLowerCase();
+  return (
+    tagName === 'input' ||
+    tagName === 'textarea' ||
+    target?.contentEditable === 'true'
+  );
+}
+
 function getIsMac(): boolean {
   return navigator.userAgent.includes('Mac');
 }
@@ -132,17 +146,14 @@ export class Shortcuts {
   }
 
   #hasLocalKeyHandler(event: KeyboardEvent): boolean {
+    const target = event.target as HTMLElement | null;
     if (event.altKey || event.ctrlKey || event.metaKey) {
-      return false;
+      return isEditable(target) && isTextEdit(event);
     }
 
-    const target = event.target as HTMLElement | null;
-    const tagName = target?.tagName?.toLowerCase();
     return (
-      tagName === 'input' ||
-      tagName === 'select' ||
-      tagName === 'textarea' ||
-      target?.contentEditable === 'true' ||
+      isEditable(target) ||
+      target?.tagName?.toLowerCase() === 'select' ||
       // Popups own navigation and dismissal before the page behind them.
       !!target?.closest(
         '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'

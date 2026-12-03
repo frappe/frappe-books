@@ -129,17 +129,30 @@ async function mount() {
           price_list_rate: item.rate,
           rate: item.rate,
           amount: item.rate.mul(2),
+          gross_amount: item.rate.mul(2),
           stock_uom: 'Unit',
         })
       );
+      // As the server totals the rows, which have no discount.
       for (const field of [
         'net_total',
         'grand_total',
         'base_grand_total',
         'outstanding_amount',
+        'gross_total',
+        'payable_amount',
       ]) {
         state.invoice[field] = fyo.pesa(2250);
       }
+      state.invoice.total_discount = fyo.pesa(0);
+    },
+    /** What the server answers once the sale has `discount` off its rows and redeems `loyalty`. */
+    discountSale(discount: number, loyalty: number) {
+      const { invoice } = state;
+      invoice.grand_total = invoice.gross_total.sub(discount);
+      invoice.total_discount = fyo.pesa(discount);
+      invoice.loyalty_amount = fyo.pesa(loyalty);
+      invoice.payable_amount = invoice.grand_total.sub(loyalty);
     },
     /** A row sold in boxes of 50, as the server prices it: 62 a unit, 3,100 a box. */
     fillBoxRow() {
@@ -157,6 +170,7 @@ async function mount() {
         rate: fyo.pesa(3100),
         stock_uom_rate: fyo.pesa(62),
         amount: fyo.pesa(18600),
+        gross_amount: fyo.pesa(18600),
       });
     },
   };

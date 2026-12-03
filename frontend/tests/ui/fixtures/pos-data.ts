@@ -198,7 +198,8 @@ function answer(path: string, body: Row, params: Row): unknown {
   }
 
   if (method === 'run_doc_method') {
-    return checkCoupons(body) ?? { docs: [preview(body.document)] };
+    const changed = (body.kwargs?.changed ?? []) as string[];
+    return checkCoupons(body) ?? { docs: [preview(body.document, changed)] };
   }
 
   return { data: getDocuments(path, params) };
@@ -227,16 +228,18 @@ function getDocuments(path: string, params: Row): unknown {
 
 /**
  * Totals as the server leaves them. A sale fills the checks it was sent
- * without, as Frappe sends every check, and takes its customer's loyalty
- * program. An opening shift's first cash row takes the counted
- * cash; a closing shift expects what its shift opened with and shares the
- * counted cash among the cash methods.
+ * without, as Frappe sends every check, takes its customer's loyalty program,
+ * keeps a typed rate as the row's own, and gives the totals before and after
+ * the row discounts. An opening shift's first cash row takes the counted
+ * cash; a closing shift starts its count from the opening one, expects what
+ * its shift opened with and shares the counted cash among the cash methods.
  */
-function preview(document: Row): Row {
+function preview(document: Row, changed: string[] = []): Row {
   if (document.doctype === 'Books Sales Invoice') {
     const customer = getRecord('Books Customer', document.customer);
     return {
       ...document,
+      ...getSaleTotals(document, changed),
       make_auto_payment: document.make_auto_payment ?? 0,
       make_auto_stock_transfer: document.make_auto_stock_transfer ?? 0,
       loyalty_program: customer?.loyalty_program ?? null,
@@ -253,6 +256,12 @@ function preview(document: Row): Row {
 
   if (document.doctype !== 'Books POS Closing Entry') {
     return document;
+  }
+
+  if (!document.closing_cash?.length) {
+    document.closing_cash = openingShift.opening_cash.map(
+      ({ denomination, count }) => ({ denomination, count })
+    );
   }
 
   const counted = new Map(
@@ -279,6 +288,34 @@ function preview(document: Row): Row {
       ...row,
       difference: row.closing_amount - Number(row.expected_amount),
     })),
+  };
+}
+
+/** A sale's rows before their discounts and its totals, as the server's virtual fields hold them. */
+function getSaleTotals(document: Row, changed: string[]): Row {
+  const items = (document.items ?? []).map((row: Row) => ({
+    ...row,
+    gross_amount: document.discount_after_tax
+      ? Number(row.amount ?? 0)
+      : Number(row.price_list_rate ?? 0) * Number(row.qty ?? 0),
+    is_manual_rate: changed.includes(`items.${row.name}.price_list_rate`)
+      ? 1
+      : row.is_manual_rate,
+  }));
+  const grossTotal = items.reduce(
+    (total: number, row: Row) => total + row.gross_amount,
+    0
+  );
+  const grandTotal = Number(document.grand_total ?? 0);
+  const redeemed =
+    Number(document.loyalty_amount ?? 0) /
+    Number(document.conversion_rate || 1);
+  return {
+    items,
+    gross_total: grossTotal,
+    total_discount:
+      grossTotal + Number(document.total_taxes_and_charges ?? 0) - grandTotal,
+    payable_amount: grandTotal - redeemed,
   };
 }
 

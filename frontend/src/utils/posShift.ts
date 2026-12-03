@@ -1,7 +1,8 @@
 import { POSOpeningShift } from 'models/inventory/Point of Sale/POSOpeningShift';
 import { ModelNameEnum, PaymentMethodType } from 'models/types';
 import { getAllDocuments } from 'src/frappe/api';
-import { getFrappeDoc } from 'src/frappe/documents';
+import { getFrappeDoc, newFrappeDoc } from 'src/frappe/documents';
+import { fyo } from 'src/initFyo';
 import { call } from 'src/web/api';
 import { computed, reactive, shallowRef } from 'vue';
 
@@ -51,3 +52,22 @@ export function usePOSShift() {
 }
 
 export type POSShift = ReturnType<typeof usePOSShift>;
+
+/**
+ * A new shift with the POS Settings profile, a zero count of each cash
+ * denomination and a zero amount per payment method; these are no edit of the user's.
+ */
+export function newOpeningShift(paymentMethods: string[]): POSOpeningShift {
+  const denominations = fyo.singles.Defaults?.pos_cash_denominations ?? [];
+  return newFrappeDoc(ModelNameEnum.POSOpeningShift, {
+    pos_profile: fyo.singles.POSSettings?.pos_profile,
+    opening_cash: denominations.map(({ denomination }) => ({
+      denomination,
+      count: 0,
+    })),
+    opening_amounts: paymentMethods.map((payment_method) => ({
+      payment_method,
+      amount: fyo.pesa(0),
+    })),
+  }) as POSOpeningShift;
+}

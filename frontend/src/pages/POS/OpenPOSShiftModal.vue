@@ -129,7 +129,6 @@ import {
   POSOpeningShift,
   ShiftAmount,
 } from 'models/inventory/Point of Sale/POSOpeningShift';
-import { newFrappeDoc } from 'src/frappe/documents';
 import { getAllDocuments } from 'src/frappe/api';
 import { getField } from 'src/frappe/registry';
 import type { Field } from 'schemas/types';
@@ -138,7 +137,7 @@ import { computed, PropType } from 'vue';
 import { defineComponent } from 'vue';
 import { fyo } from 'src/initFyo';
 import { showToast } from 'src/utils/interactive';
-import type { POSShift } from 'src/utils/posShift';
+import { newOpeningShift, type POSShift } from 'src/utils/posShift';
 
 export default defineComponent({
   name: 'OpenPOSShift',
@@ -186,9 +185,6 @@ export default defineComponent({
         options: this.profiles.map((name) => ({ value: name, label: name })),
       } as Field;
     },
-    getDefaultCashDenominations() {
-      return this.fyo.singles.Defaults?.pos_cash_denominations;
-    },
     openingCash(): CashCount[] {
       return (this.posShiftDoc?.opening_cash ?? []) as CashCount[];
     },
@@ -212,11 +208,9 @@ export default defineComponent({
   },
   async mounted() {
     this.isValuesSeeded = false;
-    this.posShiftDoc = newFrappeDoc(
-      ModelNameEnum.POSOpeningShift
-    ) as POSOpeningShift;
+    this.posShiftDoc = newOpeningShift(Object.keys(this.shift.methodTypes));
 
-    await this.seedDefaults();
+    await this.seedProfiles();
     this.isValuesSeeded = true;
   },
   activated() {
@@ -247,51 +241,10 @@ export default defineComponent({
 
       await this.$router.push('/');
     },
-    async seedDefaultCashDenomiations() {
-      if (!this.posShiftDoc) {
-        return;
-      }
-
-      this.posShiftDoc.opening_cash = [];
-      const denominations = this.getDefaultCashDenominations;
-
-      if (!denominations) {
-        return;
-      }
-
-      for (const row of denominations) {
-        await this.posShiftDoc.append('opening_cash', {
-          denomination: row.denomination,
-          count: 0,
-        });
-      }
-    },
-    async seedPaymentMethods() {
-      if (!this.posShiftDoc) {
-        return;
-      }
-
-      this.posShiftDoc.opening_amounts = [];
-      const paymentMethods = Object.keys(this.shift.methodTypes).map(
-        (name) => ({ payment_method: name, amount: fyo.pesa(0) })
-      );
-
-      await this.posShiftDoc.set('opening_amounts', paymentMethods);
-    },
-    /** The profiles to pick from, starting at the one POS Settings names. */
-    async seedProfile() {
+    async seedProfiles() {
       this.profiles = (
         await getAllDocuments('Books Pos Profile', { fields: ['name'] })
       ).map(({ name }) => name as string);
-      const profile = fyo.singles.POSSettings?.pos_profile;
-      if (this.posShiftDoc && profile) {
-        await this.posShiftDoc.set('pos_profile', profile);
-      }
-    },
-    async seedDefaults() {
-      await this.seedProfile();
-      await this.seedDefaultCashDenomiations();
-      await this.seedPaymentMethods();
     },
     async handleSubmit() {
       try {

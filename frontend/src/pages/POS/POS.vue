@@ -748,11 +748,11 @@ export default defineComponent({
     async setItemQtyMap() {
       this.itemQtyMap = await getItemQtyMap();
     },
-    /** A new POS sale; the server bills it to the POS account. */
+    /** A new POS sale for the POS customer the server picked; the server bills it to the POS account. */
     setSinvDoc() {
       this.sinvDoc = newFrappeDoc(ModelNameEnum.SalesInvoice, {
         is_pos: true,
-        customer: this.sinvDoc.customer ?? this.defaultCustomer,
+        customer: this.defaultCustomer,
       }) as SalesInvoice;
     },
     /** Turning redemption on asks for the points; off clears them. */
@@ -937,10 +937,6 @@ export default defineComponent({
       this.setSinvDoc();
       this.posCheckout.reset();
       await this.setItems();
-
-      if (!this.defaultCustomer) {
-        this.sinvDoc.customer = '';
-      }
     },
     toggleModal(modal: ModalName, value?: boolean) {
       if (value !== undefined) {

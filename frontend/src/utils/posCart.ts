@@ -150,23 +150,49 @@ export async function setPOSRowValue(
     return await setCartQuantity(row, value as number);
   }
 
-  if (field === 'item_discount_amount') {
-    validateDiscountAmount(row, value as Money);
-  }
+  validateRowValue(row, field, value);
   if (field !== 'transfer_rate') {
     await row.set('set_item_discount_amount', field === 'item_discount_amount');
   }
   await row.set(field, value);
 }
 
-/** The server's limit: a row's discount amount up to its amount. */
-function validateDiscountAmount(row: SalesInvoiceItem, discount: Money) {
-  const amount = row.amount;
-  if (amount && !amount.isZero() && discount.gt(amount.abs())) {
-    throw new ValidationError(
-      t`Item discount amount cannot exceed the row amount.`
-    );
+/** The server's limits on a row's rate and discounts, which it checks only at save. */
+function validateRowValue(
+  row: SalesInvoiceItem,
+  field: POSRowField,
+  value: number | Money
+) {
+  switch (field) {
+    case 'transfer_rate':
+      if ((value as Money).isNegative()) {
+        throw new ValidationError(t`Item rate cannot be negative.`);
+      }
+      return;
+    case 'item_discount_percent':
+      if ((value as number) < 0 || (value as number) > 100) {
+        throw new ValidationError(
+          t`Item discount percent must be between 0 and 100.`
+        );
+      }
+      return;
+    case 'item_discount_amount':
+      if (isOverDiscounted(row, value as Money)) {
+        throw new ValidationError(
+          t`Item discount amount cannot exceed the row amount.`
+        );
+      }
   }
+}
+
+/** A discount amount is at least zero and, once the amount is known, up to it. */
+function isOverDiscounted(row: SalesInvoiceItem, discount: Money): boolean {
+  const amount = row.amount;
+  if (discount.isNegative()) {
+    return true;
+  }
+
+  return !!amount && !amount.isZero() && discount.gt(amount.abs());
 }
 
 /** A cart row field's label, as the cart and its keypad show it. */

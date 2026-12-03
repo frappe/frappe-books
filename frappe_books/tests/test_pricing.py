@@ -787,6 +787,17 @@ class IntegrationTestPricing(IntegrationTestCase):
 		self.assertEqual(rule.items[0].uom, "Kg")
 		self.assertFalse(frappe.db.exists("Books Price List", price_list.price_list_name))
 
+	def test_a_new_item_gives_a_price_or_rule_row_its_unit_again(self):
+		sugar = make_item(self.income.name, self.expense.name, stock_uom="Kg")
+		price = frappe.new_doc("Books Item Price", item_code=sugar.name, uom="Unit")
+		rule = frappe.new_doc("Books Pricing Rule")
+		rule.append("items", {"name": "row-1", "item_code": sugar.name, "uom": "Unit"})
+
+		price.preview(changed=["item_code"])
+		rule.preview(changed=["items.row-1.item_code"])
+
+		self.assertEqual((price.uom, rule.items[0].uom), ("Kg", "Kg"))
+
 	def test_previews_need_the_right_to_make_the_document(self):
 		with self.set_user(ensure_user("books-pricing-preview@example.com")):
 			for doctype in ("Books Price List", "Books Pricing Rule"):

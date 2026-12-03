@@ -112,6 +112,8 @@ def get_balance_sheet(filters, periods) -> list[dict]:
 def get_trial_balance(filters) -> list[dict]:
 	"""Return each account's opening, period and closing debit and credit."""
 	from_date = getdate(filters.from_date)
+	if from_date > getdate(filters.to_date):
+		frappe.throw(_("From Date cannot be after To Date."))
 	opening = _ledger_sums(None, add_days(from_date, -1))
 	period = _ledger_sums(from_date, filters.to_date)
 	values = {}

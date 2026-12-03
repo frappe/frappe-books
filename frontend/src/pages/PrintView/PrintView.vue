@@ -21,10 +21,14 @@
       />
       <DropdownWithActions :actions="actions" :label="t`More`" />
       <template v-if="doc?.can('print')">
-        <FrappeButton @click="savePDF()">
+        <FrappeButton :disabled="!canPrint" @click="savePDF()">
           {{ t`Save as PDF` }}
         </FrappeButton>
-        <FrappeButton variant="solid" @click="openPrintDialog()">
+        <FrappeButton
+          variant="solid"
+          :disabled="!canPrint"
+          @click="openPrintDialog()"
+        >
           {{ t`Print` }}
         </FrappeButton>
       </template>

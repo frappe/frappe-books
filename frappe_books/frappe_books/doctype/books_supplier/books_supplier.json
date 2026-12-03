@@ -114,8 +114,7 @@
    "fieldname": "default_currency",
    "fieldtype": "Link",
    "label": "Billing Currency",
-   "options": "Currency",
-   "placeholder": "INR"
+   "options": "Currency"
   },
   {
    "fieldname": "billing_section_break_16",
@@ -151,7 +150,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-24 16:00:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Supplier",

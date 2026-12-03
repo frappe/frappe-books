@@ -200,10 +200,17 @@ def _transfer_row(row, s_warehouse, t_warehouse, stock_qty, rate):
 def _validate_purpose_warehouses(entry, transfers):
 	if entry.purpose == "Repack":
 		_validate_repack_warehouses(transfers)
-	if entry.purpose == "Material Transfer" and any(
-		not row["s_warehouse"] or not row["t_warehouse"] for row in transfers
-	):
+	if entry.purpose == "Material Transfer":
+		_validate_transfer_warehouses(transfers)
+
+
+def _validate_transfer_warehouses(transfers):
+	"""Each row moves stock from one warehouse to another, as ERPNext checks."""
+	if any(not row["s_warehouse"] or not row["t_warehouse"] for row in transfers):
 		frappe.throw(_("Material transfers require both source and target warehouses."))
+	for idx, row in enumerate(transfers, start=1):
+		if row["s_warehouse"] == row["t_warehouse"]:
+			frappe.throw(_("Row #{0}: Source and target warehouse cannot be the same.").format(idx))
 
 
 def _validate_repack_warehouses(transfers):

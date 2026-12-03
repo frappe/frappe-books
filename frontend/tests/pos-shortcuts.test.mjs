@@ -31,6 +31,21 @@ test('saving with a dialog open leaves the dialog open and saves nothing', async
   assert.deepEqual(pos.calls, []);
 });
 
+test('a shortcut opens no dialog over an open one', async () => {
+  const { pos, press } = getPOS();
+
+  await press('KeyH');
+  await press('KeyP');
+
+  assert.deepEqual(
+    [pos.openSavedInvoiceModal, pos.openPaymentModal],
+    [undefined, undefined]
+  );
+  pos.openPriceListModal = false;
+  await press('KeyH');
+  assert.equal(pos.openSavedInvoiceModal, true);
+});
+
 test('cancelling closes an open dialog, else clears the cart', async () => {
   const { pos, press } = getPOS();
 

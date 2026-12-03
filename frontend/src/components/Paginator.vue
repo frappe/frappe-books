@@ -33,7 +33,7 @@
           :model-value="pageNo"
           min="1"
           :max="maxPages"
-          @change="(e) => setPageNo(e.target.value)"
+          @change="commitPageNo"
           @input="(e) => setPageNo(e.target.value)"
         />
         <span class="text-ink-gray-5">/</span>
@@ -129,6 +129,11 @@ export default defineComponent({
 
       this.pageNo = Math.min(Math.max(1, value), this.maxPages);
       this.emitIndices();
+    },
+    /** The field shows the page it lands on, also when a typed -3 stays on page 1. */
+    commitPageNo(event) {
+      this.setPageNo(event.target.value);
+      event.target.value = String(this.pageNo);
     },
     setCount(count) {
       this.pageNo = 1;

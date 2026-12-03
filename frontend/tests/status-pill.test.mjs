@@ -29,6 +29,20 @@ test('a partly paid foreign-currency invoice shows the paid amount in the compan
   assert.equal(badge.label, 'Partly Paid ₹ 5,000.00');
 });
 
+test('a partly paid invoice does not count redeemed loyalty points as paid', () => {
+  fyo.singles.SystemSettings = { currency: 'INR', currency_precision: 2 };
+  fyo.currencySymbols = { INR: '₹' };
+
+  const badge = getBadge({
+    status: 'Partly Paid',
+    base_grand_total: fyo.pesa(1000),
+    loyalty_amount: fyo.pesa(200),
+    outstanding_amount: fyo.pesa(500),
+  });
+
+  assert.equal(badge.label, 'Partly Paid ₹ 300.00');
+});
+
 test('a submitted sales quote shows its status, as an invoice does', () => {
   // A submitted quote is Open, as in ERPNext, coloured by its DocType state.
   const status = {

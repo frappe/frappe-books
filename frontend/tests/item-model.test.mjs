@@ -43,7 +43,7 @@ test('the Item form shows the fields, labels, placeholders and sections it showe
     'income_account | Income Account |  | Accounting',
     'expense_account | Expense Account |  | Accounting',
     'taxes | Taxes |  | Taxes',
-    'gst_hsn_code | HSN/SAC | HSN/SAC Code | Inventory',
+    'gst_hsn_code | HSN/SAC | HSN/SAC Code | Taxes',
     'is_stock_item | Maintain Stock |  | Inventory',
     'default_warehouse | Default Warehouse |  | Inventory',
     'has_batch_no | Has Batch No |  | Inventory',

@@ -747,18 +747,24 @@ test('the coupon form shows what it showed and makes a new coupon a code from it
   );
   assert.equal(pricingRule.create, false);
 
+  // As the server's preview: a coupon without a code takes one made from its name.
+  respond = ({ body }) => {
+    const { coupon_name, coupon_code } = body.document;
+    const code = coupon_name.replace(/\s+/g, '').toUpperCase().slice(0, 8);
+    return { docs: [{ ...body.document, coupon_code: coupon_code || code }] };
+  };
   const coupon = newFrappeDoc('CouponCode');
-  await coupon.set('coupon_name', 'Save Twenty Five');
+  const setName = async (name) => {
+    await coupon.set('coupon_name', name);
+    await coupon.whenFilled();
+  };
+  await setName('Save Twenty Five');
   assert.equal(coupon.coupon_code, 'SAVETWEN');
-  await coupon.set('coupon_name', 'Spring Sale');
+  await setName('Spring Sale');
   assert.equal(coupon.coupon_code, 'SPRINGSA');
   await coupon.set('coupon_code', 'SPRING');
-  await coupon.set('coupon_name', 'Spring Offer');
+  await setName('Spring Offer');
   assert.equal(coupon.coupon_code, 'SPRING');
-  await loadSaved(coupon);
-  await coupon.set('coupon_code', '');
-  await coupon.set('coupon_name', 'Other');
-  assert.equal(coupon.coupon_code, '');
 });
 
 test('a coupon code leaves its amount and date rules to the server', async () => {

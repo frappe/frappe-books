@@ -135,7 +135,7 @@ test('a cart line shows its batch and the batch stock at the POS location', asyn
   await expect(line.getByText('110', { exact: true })).toBeVisible();
 });
 
-test('the cart lists every amount between net and grand total', async ({
+test('the cart lists every amount between subtotal and grand total', async ({
   page,
 }) => {
   await page.evaluate(() => {
@@ -148,7 +148,7 @@ test('the cart lists every amount between net and grand total', async ({
   await page.getByRole('button', { name: /\d+ items?/ }).click();
   const cart = page.getByRole('dialog', { name: 'Cart', exact: true });
   for (const label of [
-    'Net Total',
+    'Subtotal',
     'Discount',
     'Loyalty Amount',
     'Grand Total',
@@ -163,8 +163,8 @@ test('the payment screen explains the amount due', async ({ page }) => {
   await page.getByRole('button', { name: /^Pay / }).click();
   const payment = page.getByRole('heading', { name: 'Payment' });
   await expect(payment).toBeVisible();
-  // Nothing changes the net total yet, so the amount due stands alone.
-  await expect(page.getByText('Net Total', { exact: true })).toBeHidden();
+  // Nothing changes the subtotal yet, so the amount due stands alone.
+  await expect(page.getByText('Subtotal', { exact: true })).toBeHidden();
 
   await page.evaluate(() => {
     const { fyo, state } = (window as any).posFixture;
@@ -172,7 +172,7 @@ test('the payment screen explains the amount due', async ({ page }) => {
     state.invoice.grand_total = state.invoice.grand_total.sub(250);
     state.invoice.loyalty_amount = fyo.pesa(50);
   });
-  for (const label of ['Net Total', 'Discount', 'Loyalty Amount']) {
+  for (const label of ['Subtotal', 'Discount', 'Loyalty Amount']) {
     await expect(page.getByText(label, { exact: true })).toBeVisible();
   }
 });

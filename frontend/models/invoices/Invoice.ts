@@ -28,6 +28,12 @@ const RATE_SOURCE_FIELDS = [
   'currency',
   'conversion_rate',
 ];
+// The server keeps these in the company currency.
+const COMPANY_CURRENCY_FIELDS = [
+  'base_grand_total',
+  'outstanding_amount',
+  'loyalty_amount',
+];
 /** Invoice and quote fields: links that offer no Create, items edited in the row editor, and a narrow tax template. */
 export const INVOICE_FIELDS = {
   ...withoutCreate([
@@ -90,8 +96,9 @@ export abstract class Invoice extends FrappeDoc {
   constructor(schema: Schema, data: DocValueMap, fyo: Fyo) {
     super(schema, data, fyo);
     setCurrencies(this, () => this.documentCurrency);
-    this.getCurrencies.base_grand_total = () => this.companyCurrency;
-    this.getCurrencies.outstanding_amount = () => this.companyCurrency;
+    for (const fieldname of COMPANY_CURRENCY_FIELDS) {
+      this.getCurrencies[fieldname] = () => this.companyCurrency;
+    }
   }
 
   /** Invoices post ledger entries, which the form offers to show after submit. */

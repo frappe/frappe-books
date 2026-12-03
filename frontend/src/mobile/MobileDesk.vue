@@ -26,9 +26,8 @@
 <script setup lang="ts">
 import { MobileShell as FrappeMobileShell } from 'frappe-ui';
 import { openNavSheetKey } from 'src/utils/injectionKeys';
-import { computed, onMounted, provide, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { isDesktopOnly } from './availability';
+import { computed, provide, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import InstallSheet from './InstallSheet.vue';
 import MobileNavSheet from './MobileNavSheet.vue';
 import MobileTabs from './MobileTabs.vue';
@@ -37,18 +36,10 @@ import OfflineScreen from './OfflineScreen.vue';
 import { provideMobileFooter } from './provideMobileFooter';
 
 const route = useRoute();
-const router = useRouter();
 const isNavSheetOpen = ref(false);
 useBackClosesSheets();
 provide(openNavSheetKey, () => (isNavSheetOpen.value = true));
 
 const { target: footerTarget, hasFooter } = provideMobileFooter();
 const showTabs = computed(() => !route.meta.pushed && !hasFooter.value);
-
-onMounted(async () => {
-  // The viewport can shrink while a desktop-only page is open.
-  if (isDesktopOnly(route)) {
-    await router.replace('/');
-  }
-});
 </script>

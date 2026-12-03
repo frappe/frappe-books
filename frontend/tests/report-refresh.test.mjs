@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   appFyo,
+  GeneralLedger,
   getReportDefaultFilters,
+  makeFyo,
   reactive,
   showReport,
   watchSyncEffect,
@@ -140,4 +142,33 @@ test('the report page takes the filters of a route only when the route is new', 
   assert.equal(page.getNewRouteFilters(), undefined);
   page.$route = { query: {} };
   assert.deepEqual(page.getNewRouteFilters(), {});
+});
+
+test('a report run that answers after a newer one leaves its data', async () => {
+  const answers = {};
+  stubServer(
+    (_method, args) =>
+      new Promise((resolve) => {
+        answers[args.filters.from_date] = () =>
+          resolve(reportResult([['account', 'Data']], [{ account: 'Cash' }]));
+      })
+  );
+  const report = new GeneralLedger(await makeFyo());
+  report.filters = report.getFilters();
+
+  report.fromDate = '2025-01-01';
+  const older = report.setReportData();
+  report.fromDate = '2025-11-01';
+  const newer = report.setReportData();
+  while (Object.keys(answers).length < 2) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  answers['2025-11-01']();
+  await newer;
+  const rows = report.reportData;
+  answers['2025-01-01']();
+  await older;
+
+  assert.equal(report.reportData, rows);
+  assert.equal(report.loading, false);
 });

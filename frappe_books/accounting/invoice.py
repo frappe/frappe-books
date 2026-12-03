@@ -22,7 +22,7 @@ from frappe_books.accounting.money import (
 )
 from frappe_books.accounting.party import PartyDocumentMixin, party_account
 from frappe_books.accounting.payment import default_payment_account, map_invoice_payment
-from frappe_books.accounting.taxes import calculate_taxes, set_taxes
+from frappe_books.accounting.taxes import TaxCalculation, calculate_taxes, set_taxes
 from frappe_books.commerce import pricing
 from frappe_books.commerce.pos import pos_customer
 from frappe_books.company import company_value
@@ -380,6 +380,8 @@ def validate_invoice(invoice):
 		)
 	for row in invoice.items:
 		_validate_row(invoice, row)
+	if invoice.discount_after_tax:
+		_validate_after_tax_discounts(invoice)
 	_validate_row_accounts(invoice)
 	validate_tax_accounts(invoice.taxes)
 	_validate_total_sign(invoice)
@@ -453,6 +455,21 @@ def _validate_row_discount(invoice, row):
 	limit = None if invoice.discount_after_tax else as_decimal(row.price_list_rate)
 	if discount < 0 or (limit is not None and discount > limit):
 		frappe.throw(_("Item discount amount cannot exceed the row rate."))
+
+
+def _validate_after_tax_discounts(invoice):
+	"""A row's discount amount after tax takes at most the row's amount with its taxes; a percentage
+	of up to 100 cannot take more."""
+	calculation = TaxCalculation(invoice)
+	currency = invoice.get("currency")
+	for row in invoice.items:
+		if as_decimal(row.discount_percentage):
+			continue
+		discount = as_decimal(row.discount_amount) * abs(as_decimal(row.qty))
+		if rounded(discount, currency) > rounded(abs(calculation.taxed_total(row)), currency):
+			frappe.throw(
+				_("Row #{0}: Item discount cannot exceed the row amount with taxes.").format(row.idx)
+			)
 
 
 class InvoicePosting(LedgerPosting):

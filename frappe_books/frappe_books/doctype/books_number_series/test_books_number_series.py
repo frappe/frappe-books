@@ -66,6 +66,11 @@ class IntegrationTestBooksNumberSeries(IntegrationTestCase):
 			with self.subTest(prefix=prefix):
 				self.assertRaisesRegex(frappe.ValidationError, "cannot be used", make_series, prefix)
 
+	def test_names_must_fit_the_name_column(self):
+		self.assertRaisesRegex(
+			frappe.ValidationError, "cannot be longer than 140", make_series, "LONG-", pad_zeros=200
+		)
+
 	def test_rejects_prefix_frappe_cannot_name_with(self):
 		self.assertRaises(InvalidNamingSeriesError, make_series, "BAD@")
 

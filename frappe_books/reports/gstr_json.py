@@ -10,7 +10,7 @@ from frappe_books.regional import INDIAN_STATES
 from frappe_books.reports.gst import OTHER_COUNTRIES
 
 GSTR_REPORTS = ("Books GSTR-1", "Books GSTR-2")
-STATE_CODES = {state: code for code, state in INDIAN_STATES.items()}
+STATE_CODES = {**{state: code for code, state in INDIAN_STATES.items()}, OTHER_COUNTRIES: "96"}
 TAX_AMOUNTS = {"iamt": "igst_amount", "camt": "cgst_amount", "samt": "sgst_amount"}
 # Exports with and without payment of IGST, and their credit notes' types.
 EXPORT_NOTE_TYPES = {"WPAY": "EXPWP", "WOPAY": "EXPWOP"}
@@ -95,11 +95,24 @@ def _export_type(rows):
 	return "WPAY" if any(row.get("igst_amount") for row in rows) else "WOPAY"
 
 
+def _b2bur(rows) -> list[dict]:
+	"""Return the purchases from unregistered suppliers, as GSTR-2 takes them."""
+	invoices = [
+		{
+			**_invoice(invoice_rows, ("iamt", "camt", "samt")),
+			"pos": _state_code(invoice_rows[0]),
+			"sply_ty": _supply_type(invoice_rows[0]),
+		}
+		for invoice_rows in _rows_by_invoice(rows)
+	]
+	return [{"inv": invoices}]
+
+
 def _b2cs(rows) -> list[dict]:
 	"""Return the supplies summed by supply type, place of supply and rate, as the portal expects."""
 	summaries = {}
 	for row in rows:
-		supply_type = "INTRA" if row["in_state"] else "INTER"
+		supply_type = _supply_type(row)
 		key = (supply_type, _state_code(row), row["rate"])
 		summary = summaries.setdefault(
 			key,
@@ -109,6 +122,10 @@ def _b2cs(rows) -> list[dict]:
 		for field, amount in {**_tax_amounts(row, TAX_AMOUNTS), "csamt": 0}.items():
 			summary[field] = summary.get(field, as_decimal(0)) + amount
 	return list(summaries.values())
+
+
+def _supply_type(row):
+	return "INTRA" if row["in_state"] else "INTER"
 
 
 def _rows_by_invoice(rows):
@@ -166,4 +183,12 @@ def _state_code(row):
 	return STATE_CODES[row["place"]]
 
 
-SECTIONS = {"B2B": _b2b, "B2CL": _b2cl, "B2CS": _b2cs, "CDNR": _cdnr, "CDNUR": _cdnur, "EXP": _exp}
+SECTIONS = {
+	"B2B": _b2b,
+	"B2BUR": _b2bur,
+	"B2CL": _b2cl,
+	"B2CS": _b2cs,
+	"CDNR": _cdnr,
+	"CDNUR": _cdnur,
+	"EXP": _exp,
+}

@@ -193,33 +193,17 @@ test('a transfer row shows the invoice it was made from only when it has one', (
   }
 });
 
-test('a row takes its item defaults again when its item changes', async () => {
+test('a stock row edit goes to the server, which fills what follows it', async () => {
   const movement = newFrappeDoc('StockEntry');
   await movement.append('items', { item_code: 'Pen', batch_no: 'PEN-1' });
   const [row] = movement.items;
   await row.set('item_code', 'Ink');
 
-  const sent = row.getFrappeValues({ clearServerFilled: true });
-  for (const fieldname of [
-    'basic_rate',
-    'stock_uom',
-    'uom',
-    'transfer_qty',
-    'batch_no',
-    'serial_no',
-  ]) {
-    assert.equal(fieldname in sent, false, fieldname);
-  }
-});
-
-test('a transfer row is priced again in a new unit; a stock entry row is not', () => {
-  const { refills: transfer } = getModel('DeliveryNoteItem');
-  const { refills: entry } = getModel('StockEntryDetail');
-
-  assert.deepEqual(transfer.uom, ['conversion_factor', 'stock_qty', 'rate']);
-  assert.deepEqual(entry.uom, ['conversion_factor', 'transfer_qty']);
-  assert.deepEqual(transfer.qty, ['stock_qty']);
-  assert.deepEqual(entry.transfer_qty, ['qty']);
+  assert.equal(row.batch_no, 'PEN-1');
+  assert.deepEqual(movement.getChanged(), [
+    'items',
+    `items.${row.name}.item_code`,
+  ]);
 });
 
 test('links of stock documents filter by the vocabulary of their targets', async () => {

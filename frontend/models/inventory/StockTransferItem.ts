@@ -4,7 +4,6 @@ import { FrappeDoc } from 'src/frappe/document';
 import { withoutCreate } from 'src/frappe/schema';
 import {
   getStockRowHiddenMap,
-  getTransferRowRefills,
   getTransferUnitFilter,
 } from './stockRows';
 
@@ -42,7 +41,6 @@ export function getTransferRowFields(invoiceField: string): string[] {
 
 /** A shipment or purchase receipt row. The server fills its units, rate, warehouse and serial numbers. */
 export abstract class StockTransferItem extends FrappeDoc {
-  static override refills = getTransferRowRefills();
   static override filters = transferRowFilters;
   /** The row's link to the invoice row it was made from. */
   static invoiceField: string;

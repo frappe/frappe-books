@@ -267,7 +267,7 @@ const summary = computed(() => {
   return [sinvDoc.value.customer, items].filter(Boolean).join(' · ');
 });
 
-// Only Net Total means nothing changed it, so the amount due says it all.
+// Only Subtotal means nothing changed it, so the amount due says it all.
 const costLines = computed(() => getCostLines(sinvDoc.value));
 
 function format(amount: Money): string {

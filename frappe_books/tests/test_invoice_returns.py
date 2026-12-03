@@ -6,6 +6,7 @@ from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_n
 	make_batch,
 	seed_stock,
 )
+from frappe_books.patches import link_return_rows_to_original_rows
 from frappe_books.tests.accounting import (
 	make_account,
 	make_customer,
@@ -104,6 +105,66 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 
 		self.assertEqual(invoice.db_get("is_fully_returned"), 0)
 		self.assertEqual([row.qty for row in map_return(invoice.doctype, invoice.name).items], [-2])
+
+	def test_a_return_takes_back_what_each_row_has_left(self):
+		invoice = self._invoice_of_one_item_at_two_rates()
+		first = map_return(invoice.doctype, invoice.name)
+		first.set("items", first.items[:1])
+		first.insert().submit()
+
+		second = map_return(invoice.doctype, invoice.name)
+
+		# The row at 50 is left, not the first row of the item, at 100.
+		self.assertEqual(
+			[(row.qty, row.price_list_rate, row.sales_invoice_item) for row in second.items],
+			[(-1, 50, invoice.items[1].name)],
+		)
+		second.insert().submit()
+		self.assertEqual(invoice.db_get("is_fully_returned"), 1)
+
+	def test_a_return_row_takes_back_at_most_its_original_rows_quantity_and_rate(self):
+		invoice = self._invoice_of_one_item_at_two_rates()
+
+		for changes, message in (
+			({"qty": -2}, "Cannot return more than 1 of"),
+			({"price_list_rate": 100}, "cannot be returned at more than it was sold for"),
+		):
+			with self.subTest(changes=changes):
+				credit_note = map_return(invoice.doctype, invoice.name)
+				credit_note.set("items", credit_note.items[1:])
+				credit_note.items[0].update(changes)
+				self.assertRaisesRegex(frappe.ValidationError, message, credit_note.insert)
+
+	def test_the_patch_links_old_return_rows_only_to_the_one_row_of_their_item(self):
+		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name
+		single = self._submitted_invoice(make_item(self.income.name, expense).name)
+		double = self._invoice_of_one_item_at_two_rates()
+		returns = [
+			map_return(invoice.doctype, invoice.name).insert().submit() for invoice in (single, double)
+		]
+		rows = {"parent": ["in", [credit_note.name for credit_note in returns]]}
+		frappe.db.set_value("Books Sales Invoice Item", rows, "sales_invoice_item", None)
+
+		link_return_rows_to_original_rows.execute()
+
+		self.assertEqual(
+			[row.db_get("sales_invoice_item") for row in returns[0].items], [single.items[0].name]
+		)
+		self.assertEqual([row.db_get("sales_invoice_item") for row in returns[1].items], [None, None])
+
+	def _invoice_of_one_item_at_two_rates(self):
+		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name
+		item = make_item(self.income.name, expense).name
+		row = {"item_code": item, "income_account": self.income.name, "qty": 1}
+		return make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			item,
+			self.income.name,
+			make_auto_stock_transfer=0,
+			items=[{**row, "price_list_rate": 100}, {**row, "price_list_rate": 50}],
+		).submit()
 
 	def _submitted_invoice(self, item, **row):
 		return make_invoice(

@@ -187,9 +187,7 @@ class DocumentGenerator:
 	def make_invoice(self, doctype, party):
 		controller = get_controller(doctype)
 		use_price_list = doctype == SALE and self.chance(0.5)
-		# Each item once: Books tracks returns by item, not by row, so a second row of an item at
-		# another rate is returned at the first row's rate, more than it billed.
-		items = self.random.sample(self.items, self.random.randint(1, 3))
+		items = self.random.choices(self.items, k=self.random.randint(1, 3))
 		discount_after_tax = int(self.chance(0.2))
 		# An actual charge shares out as a discount after tax does, so a partial return without it
 		# takes back more per unit than was billed, which Books refuses.

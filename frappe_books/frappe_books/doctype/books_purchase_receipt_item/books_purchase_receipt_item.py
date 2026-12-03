@@ -28,6 +28,7 @@ class BooksPurchaseReceiptItem(Document):
 		parenttype: DF.Data
 		purchase_invoice: DF.Link | None
 		purchase_invoice_item: DF.Data | None
+		purchase_receipt_item: DF.Data | None
 		qty: DF.Float
 		rate: DF.Currency
 		serial_no: DF.Text | None

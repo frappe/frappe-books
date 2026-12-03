@@ -12,6 +12,7 @@ from frappe.model.base_document import get_controller
 from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting.money import as_decimal, currency_unit, field_rounded, rounded
+from frappe_books.accounting.returns import RETURN_LINK_FIELDS
 from frappe_books.tests.document_generator import PURCHASE, RECEIPT, SALE, SHIPMENT, DocumentGenerator
 
 PAYMENT, JOURNAL, STOCK_ENTRY = "Books Payment Entry", "Books Journal Entry", "Books Stock Entry"
@@ -253,7 +254,8 @@ def expected_statuses(invoice, outstanding, total):
 
 
 def excess_returns(run):
-	"""Returns take back at most each item's quantity, net of earlier returns, and the original's value."""
+	"""Returns take back at most each item's and each row's quantity, net of earlier returns, and the
+	original's value."""
 	violations = []
 	for doctype, name in documents(run, docstatus=1, doctypes=(SALE, PURCHASE, SHIPMENT, RECEIPT)):
 		original = frappe.get_doc(doctype, name)
@@ -276,11 +278,29 @@ def excess_returns(run):
 			for item in returned
 			if returned[item] > sold[item]
 		]
+		violations += [f"{doctype} {name}: {problem}" for problem in excess_row_returns(original, returns)]
 		value = sum((abs(as_decimal(r.grand_total)) for r in returns), Decimal(0))
 		rows = len(original.items) + sum(len(r.items) for r in returns)
 		if value > abs(as_decimal(original.grand_total)) + rows * currency_unit(original.get("currency")):
 			violations.append(f"{doctype} {name}: returns of {value} exceed {original.grand_total}")
 	return violations
+
+
+def excess_row_returns(original, returns):
+	"""Each return row links to the original row it takes back, and takes back at most that row's quantity."""
+	link_field = RETURN_LINK_FIELDS[original.doctype]
+	sold = {row.name: abs(as_decimal(row.stock_qty)) for row in original.items}
+	returned = defaultdict(Decimal)
+	problems = []
+	for row in (row for return_document in returns for row in return_document.items):
+		if row.get(link_field) not in sold:
+			problems.append(f"{row.parent} row {row.idx} links to no row of it")
+		returned[row.get(link_field)] += abs(as_decimal(row.stock_qty))
+	return problems + [
+		f"returns take back {quantity} of row {link}, more than {sold[link]}"
+		for link, quantity in returned.items()
+		if link in sold and quantity > sold[link]
+	]
 
 
 def item_quantities(rows):

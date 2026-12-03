@@ -33,7 +33,8 @@
   "dn_detail",
   "is_free_item",
   "pricing_rules",
-  "is_manual_rate"
+  "is_manual_rate",
+  "sales_invoice_item"
  ],
  "fields": [
   {
@@ -231,6 +232,15 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Manual Rate"
+  },
+  {
+   "fieldname": "sales_invoice_item",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Sales Invoice Item",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,

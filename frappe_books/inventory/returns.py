@@ -6,7 +6,7 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal
-from frappe_books.accounting.returns import return_unreturned_rows
+from frappe_books.accounting.returns import RETURN_LINK_FIELDS, return_unreturned_rows
 from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
 from frappe_books.settings import require_feature
 
@@ -25,7 +25,7 @@ def map_transfer_return(doctype, name):
 				"field_map": {"name": "return_against"},
 				"field_no_map": ["posting_date", "posting_time"],
 			},
-			item_doctype: {"doctype": item_doctype},
+			item_doctype: {"doctype": item_doctype, "field_map": {"name": RETURN_LINK_FIELDS[doctype]}},
 		},
 		postprocess=_prepare_return,
 	)
@@ -52,6 +52,7 @@ def validate_transfer_return(transfer):
 	validate_moved_quantities(
 		original, [*returned, *transfer.items], _("Returns of {0} exceed the quantity of {1} in {2}.")
 	)
+	validate_returned_row_quantities(original, returned, transfer.items)
 	_validate_serial_numbers(original, returned, transfer.items)
 
 
@@ -79,7 +80,7 @@ def returned_rows(original, exclude=None):
 	return frappe.get_all(
 		original.meta.get_field("items").options,
 		filters={"parenttype": original.doctype, "parent": ["in", names]},
-		fields=["item_code", "batch_no", "stock_qty", "serial_no"],
+		fields=["item_code", "batch_no", "stock_qty", "serial_no", RETURN_LINK_FIELDS[original.doctype]],
 	)
 
 
@@ -91,6 +92,50 @@ def validate_moved_quantities(transfer, rows, message, moved=None):
 		if quantity > moved[(item, batch)]:
 			label = f"{item} ({batch})" if batch else item
 			frappe.throw(message.format(label, format_quantity(moved[(item, batch)]), transfer.name))
+
+
+def validate_returned_row_quantities(original, returned_rows, rows):
+	"""A return row linked to an original row takes back at most what that row has left, as ERPNext checks."""
+	link_field = RETURN_LINK_FIELDS[original.doctype]
+	items = {row.name: row.item_code for row in original.items}
+	left = unreturned_quantities(original, returned_rows)
+	for row in rows:
+		link = row.get(link_field)
+		if not link:
+			continue
+		if items.get(link) != row.item_code:
+			frappe.throw(_("Row #{0}: {1} is not in {2}.").format(row.idx, row.item_code, original.name))
+		quantity = abs(as_decimal(row.stock_qty))
+		if quantity > left[link]:
+			frappe.throw(
+				_("Row #{0}: Cannot return more than {1} of {2}.").format(
+					row.idx, format_quantity(max(left[link], 0)), row.item_code
+				)
+			)
+		left[link] -= quantity
+
+
+def unreturned_quantities(original, returned_rows):
+	"""Map each original row to the stock quantity returns have not taken back.
+
+	A returned row without a link, from before returns linked their rows, takes from its item's and
+	batch's rows in order.
+	"""
+	link_field = RETURN_LINK_FIELDS[original.doctype]
+	left = {row.name: abs(as_decimal(row.stock_qty)) for row in original.items}
+	unlinked = []
+	for row in returned_rows:
+		if row.get(link_field) in left:
+			left[row.get(link_field)] -= abs(as_decimal(row.stock_qty))
+		else:
+			unlinked.append(row)
+	unlinked_quantities = batch_quantities(unlinked)
+	for row in original.items:
+		key = (row.item_code, row.batch_no or "")
+		taken = min(max(left[row.name], 0), unlinked_quantities[key])
+		left[row.name] -= taken
+		unlinked_quantities[key] -= taken
+	return left
 
 
 def _validate_serial_numbers(original, returned, rows, moved_rows=None):

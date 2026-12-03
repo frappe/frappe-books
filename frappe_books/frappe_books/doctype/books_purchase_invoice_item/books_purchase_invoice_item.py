@@ -32,6 +32,7 @@ class BooksPurchaseInvoiceItem(Document):
 		parenttype: DF.Data
 		pr_detail: DF.Data | None
 		price_list_rate: DF.Currency
+		purchase_invoice_item: DF.Data | None
 		purchase_receipt: DF.Link | None
 		qty: DF.Float
 		rate: DF.Currency

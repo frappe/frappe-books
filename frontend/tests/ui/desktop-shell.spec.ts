@@ -35,6 +35,17 @@ test('a page without a sidebar entry highlights none', async ({ page }) => {
   await expect(current).toHaveCount(0);
 });
 
+test('a wrong link shows Not Found and keeps the sidebar', async ({ page }) => {
+  for (const path of ['/books/list/GeneralLedger', '/books/nonexistent']) {
+    await page.goto(path);
+    await expect(page.getByText('Page not found')).toBeVisible();
+    await expect(sidebar(page)).toBeVisible();
+  }
+
+  await page.goto('/books/list/Account?filters=notjson');
+  await expect(headers(page)).toContainText('Account');
+});
+
 test('only the current page header shows after moving between cached pages', async ({
   page,
 }) => {

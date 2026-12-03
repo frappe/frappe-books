@@ -38,6 +38,7 @@ await build({
       export { getSidebarConfig } from './src/utils/sidebarConfig';
       export { getAppMenuItems } from './src/utils/appMenu';
       export { docsPathRef } from './src/utils/refs';
+      export { getRoutePage } from './src/utils/routePage';
       export { deskTheme, getColorScheme } from './src/utils/theme';
       export { default as ListView } from './src/pages/ListView/ListView.vue';
       export { getListColumns } from './src/pages/ListView/listColumns';
@@ -209,6 +210,7 @@ export const {
   getSidebarConfig,
   getAppMenuItems,
   docsPathRef,
+  getRoutePage,
   deskTheme,
   getColorScheme,
   ListView,

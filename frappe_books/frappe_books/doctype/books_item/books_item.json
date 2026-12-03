@@ -23,8 +23,8 @@
   "item_defaults",
   "taxes_section_break",
   "taxes",
-  "inventory_section_break_15",
   "gst_hsn_code",
+  "inventory_section_break_15",
   "is_stock_item",
   "has_batch_no",
   "create_new_batch",
@@ -129,17 +129,17 @@
    "options": "Books Item Tax"
   },
   {
-   "fieldname": "inventory_section_break_15",
-   "fieldtype": "Section Break",
-   "label": "Inventory"
-  },
-  {
    "fetch_from": "item_group.gst_hsn_code",
    "fetch_if_empty": 1,
    "fieldname": "gst_hsn_code",
    "fieldtype": "Data",
    "label": "HSN/SAC",
    "placeholder": "HSN/SAC Code"
+  },
+  {
+   "fieldname": "inventory_section_break_15",
+   "fieldtype": "Section Break",
+   "label": "Inventory"
   },
   {
    "default": "0",
@@ -216,7 +216,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-07 12:00:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Item",

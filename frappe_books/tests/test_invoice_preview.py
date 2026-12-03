@@ -13,6 +13,7 @@ from frappe_books.tests.accounting import (
 	make_invoice,
 	make_item,
 	make_price_list,
+	make_supplier,
 	make_tax,
 	set_company_value,
 	unique_name,
@@ -214,6 +215,64 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 
 		self.assertEqual(_rates(_preview(values, changed=["posting_date"])), [95])
 
+	def test_a_row_edit_fills_what_follows_it(self):
+		other = make_item(self.income.name, self.expense.name, standard_rate=40)
+		row = {"name": "row-1", "item_code": other.name, "qty": 3, "stock_qty": 6, "price_list_rate": 100}
+		values = self._draft([row])
+
+		# Without edits, the sent rate stays and the quantity gives the stock quantity.
+		self.assertEqual(_row(_preview(values), "price_list_rate", "qty"), (100, 3))
+		# A new item takes its own rate; a typed stock quantity gives the quantity.
+		edited = _preview(values, changed=["items.row-1.item_code", "items.row-1.stock_qty"])
+		self.assertEqual(_row(edited, "price_list_rate", "qty", "is_manual_rate"), (40, 6, 0))
+		typed = _preview(values, changed=["items.row-1.price_list_rate"])
+		self.assertEqual(_row(typed, "price_list_rate", "is_manual_rate"), (100, 1))
+
+	def test_a_new_item_on_a_purchase_row_clears_its_batch(self):
+		payable = make_account("Preview Payable", root_type="Liability", account_type="Payable")
+		row = {"name": "row-1", "item_code": self.item.name, "qty": 1, "batch_no": "OLD-BATCH"}
+		values = {"supplier": make_supplier(payable.name).name, "posting_date": nowdate(), "items": [row]}
+
+		for changed, batch in (([], "OLD-BATCH"), (["items.row-1.item_code"], None)):
+			invoice = frappe.get_doc({"doctype": "Books Purchase Invoice", **values, "__islocal": 1})
+			invoice.preview(changed=changed)
+			self.assertEqual(invoice.items[0].batch_no, batch)
+
+	def test_a_row_keeps_a_discount_percentage_or_an_amount(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
+		row = {"name": "row-1", "item_code": self.item.name, "qty": 1, "price_list_rate": 100}
+		values = self._draft([{**row, "discount_percentage": 10, "discount_amount": 5}])
+
+		amount = _preview(values, changed=["items.row-1.discount_amount"])
+		self.assertEqual(_row(amount, "discount_percentage", "discount_amount", "rate"), (0, 5, 95))
+		percentage = _preview(values, changed=["items.row-1.discount_percentage"])
+		self.assertEqual(_row(percentage, "discount_percentage", "discount_amount", "rate"), (10, 10, 90))
+
+	def test_a_tax_row_edit_works_its_amount_out_again(self):
+		tax = make_account("Preview Row Tax", root_type="Liability", account_type="Tax").name
+		row = {
+			"name": "tax-1",
+			"charge_type": "On Net Total",
+			"account_head": tax,
+			"rate": 10,
+			"tax_amount": 3,
+		}
+		values = {**self._draft(), "taxes_and_charges": "", "taxes": [row]}
+
+		preview = _preview(values, changed=["taxes.tax-1.rate"])
+		self.assertEqual(_tax_amounts(preview), [10])
+
+	def test_preview_shows_the_totals_before_and_after_the_row_discounts(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
+		row = {"item_code": self.item.name, "qty": 2, "price_list_rate": 100, "discount_percentage": 10}
+
+		preview = _preview(self._draft([row]))
+
+		# 200 less 10%, and the item template's 10% tax on 180.
+		self.assertEqual((preview["gross_total"], preview["total_discount"]), (200, 20))
+		self.assertEqual((preview["payable_amount"], preview["grand_total"]), (198, 198))
+		self.assertEqual(preview["items"][0]["gross_amount"], 200)
+
 	def test_only_whitelisted_methods_run(self):
 		with self.assertRaisesRegex(frappe.PermissionError, "not whitelisted"):
 			run_doc_method("calculate", _new_document(self.values))
@@ -286,6 +345,11 @@ def _insert(values):
 	rows = [{key: value for key, value in row.items() if key != "name"} for row in values["items"]]
 	invoice = frappe.get_doc({"doctype": "Books Sales Invoice", **values, "items": rows}).insert()
 	return invoice.as_dict(convert_dates_to_str=True)
+
+
+def _row(invoice, *fields):
+	row = invoice["items"][0]
+	return tuple(row.get(field) for field in fields)
 
 
 def _rates(invoice):

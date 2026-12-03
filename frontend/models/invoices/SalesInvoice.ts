@@ -76,6 +76,10 @@ export class SalesInvoice extends Invoice {
   payments?: SalesInvoicePayment[];
   stock_not_transferred?: number;
   loyalty_amount?: Money;
+  /** The server's totals before the row discounts, the discounts, and what the customer pays. */
+  gross_total?: Money;
+  total_discount?: Money;
+  payable_amount?: Money;
   /** The customer's program, as the server's preview fills it. */
   loyalty_program?: string;
   /** The points the customer can redeem, as the server counts them. */

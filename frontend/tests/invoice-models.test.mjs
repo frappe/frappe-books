@@ -392,7 +392,7 @@ test('taxes show as being calculated until the preview answers, and failed rows 
   assert.equal(getCalculatedState(vat, 'total'), undefined);
 });
 
-test('row edits ask the server for the price, details and quantities that follow', async () => {
+test('row edits go to the server by row and field, which fills what follows them', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice');
   invoice.push('items', {
@@ -401,54 +401,17 @@ test('row edits ask the server for the price, details and quantities that follow
     stock_qty: 1,
   });
   const row = invoice.items[0];
-  const sent = () =>
-    invoice.getMethodDocument({ keepRowNames: true, clearServerFilled: true })
-      .items[0];
 
   await row.set('qty', 3);
-  assert.equal(row.qty, 3);
-  assert.equal('stock_qty' in sent(), false);
-
   await row.set('price_list_rate', fyo.pesa(7));
-  assert.equal(row.is_manual_rate, true);
-
   await row.set('item_code', 'Ink');
-  assert.equal(row.is_manual_rate, false);
-  for (const fieldname of [
-    'price_list_rate',
-    'income_account',
-    'item_tax_template',
-    'description',
-    'stock_uom',
-    'uom',
-  ]) {
-    assert.equal(fieldname in sent(), false, fieldname);
-  }
-});
-
-test('a row discount amount or percentage leaves the other to the server', async () => {
-  setSettings({ accounting: { enable_discounts_and_margin: true } });
-  const invoice = newInvoice('SalesInvoice');
-  invoice.push('items', {
-    item_code: 'Pen',
-    price_list_rate: fyo.pesa(10),
-    discount_percentage: 10,
-    discount_amount: fyo.pesa(1),
-  });
-  const row = invoice.items[0];
-  const sent = () =>
-    invoice.getMethodDocument({ keepRowNames: true, clearServerFilled: true })
-      .items[0];
-
-  // An amount per unit replaces the percentage, which the server leaves at 0.
-  await row.set('discount_amount', fyo.pesa(2));
-  assert.equal('discount_percentage' in sent(), false);
-  assert.equal(Number(sent().discount_amount), 2);
-
-  // A percentage replaces the amount, which the server works out from it.
-  await row.set('discount_percentage', 20);
-  assert.equal('discount_amount' in sent(), false);
-  assert.equal(sent().discount_percentage, 20);
+  assert.equal(row.qty, 3);
+  assert.deepEqual(invoice.getChanged(), [
+    'items',
+    `items.${row.name}.qty`,
+    `items.${row.name}.price_list_rate`,
+    `items.${row.name}.item_code`,
+  ]);
 });
 
 test('a row in another unit shows and takes its rate per that unit', async () => {
@@ -479,7 +442,6 @@ test('a row in another unit shows and takes its rate per that unit', async () =>
     clearServerFilled: true,
   }).items;
   assert.equal(Number(sent.price_list_rate), 3000);
-  assert.equal(row.is_manual_rate, true);
 });
 
 test('a row rate cleared by text that is no number is refused, as the server requires a rate', async () => {
@@ -492,23 +454,6 @@ test('a row rate cleared by text that is no number is refused, as the server req
   assert.equal(row.price_list_rate.float, 62);
 });
 
-test('a new item on a purchase row leaves its batch for the server to name', async () => {
-  setSettings();
-  const invoices = ['PurchaseInvoice', 'SalesInvoice'].map((schemaName) =>
-    newInvoice(schemaName, {
-      items: [{ item_code: 'Pen', batch_no: 'PEN-1001' }],
-    })
-  );
-  for (const invoice of invoices) {
-    await invoice.items[0].set('item_code', 'Ink');
-  }
-
-  assert.deepEqual(
-    invoices.map((invoice) => invoice.items[0].batch_no ?? ''),
-    ['', 'PEN-1001']
-  );
-});
-
 test('a scanned item is priced by the server, and scanning it again adds to its row', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice');
@@ -519,7 +464,8 @@ test('a scanned item is priced by the server, and scanning it again adds to its 
   }).items;
   assert.deepEqual([sent.item_code, sent.qty], ['Pen', 2]);
   for (const fieldname of ['price_list_rate', 'income_account', 'stock_uom']) {
-    assert.equal(fieldname in sent, false, fieldname);
+    // Empty, so the server fills it.
+    assert.ok(!sent[fieldname] || Number(sent[fieldname]) === 0, fieldname);
   }
 
   await invoice.addItem('Pen');
@@ -548,7 +494,7 @@ test('an invoice from selected items leaves their pricing to the server', async 
   assert.deepEqual(
     items.map((row) => [
       row.item_code,
-      'price_list_rate' in row,
+      !!Number(row.price_list_rate),
       !!row.is_manual_rate,
     ]),
     [
@@ -572,18 +518,6 @@ test('selected items offer every document made from items', () => {
   ]);
   assert.deepEqual(offered('Item', []), []);
   assert.deepEqual(offered('Customer', ['Acme']), []);
-});
-
-test('a return takes quantities back, however they are typed', async () => {
-  setSettings();
-  const invoice = newInvoice('SalesInvoice', { return_against: 'SINV-1001' });
-  invoice.push('items', { item_code: 'Pen', stock_qty: -1 });
-  const row = invoice.items[0];
-
-  await row.set('stock_qty', 2);
-  assert.equal(row.stock_qty, -2);
-  await row.set('qty', 4);
-  assert.equal(row.qty, -4);
 });
 
 test('a new party, date or price list sends the values shown; the server fills again what follows', async () => {

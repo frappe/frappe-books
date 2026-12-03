@@ -16,6 +16,14 @@ TAX_AMOUNTS = {"iamt": "igst_amount", "camt": "cgst_amount", "samt": "sgst_amoun
 EXPORT_NOTE_TYPES = {"WPAY": "EXPWP", "WOPAY": "EXPWOP"}
 
 
+def validate_gstin_set():
+	"""Return the company's GSTIN, which a GSTR export needs."""
+	gstin = frappe.db.get_single_value("Books Accounting Settings", "gstin")
+	if not gstin:
+		frappe.throw(_("Please set GSTIN in General Settings."), title=_("Cannot Export"))
+	return gstin
+
+
 @frappe.whitelist()
 def get_gstr_json(report_name: str, filters: dict) -> dict:
 	"""Return the GST portal JSON of the rows a GSTR report shows for `filters`."""
@@ -24,9 +32,7 @@ def get_gstr_json(report_name: str, filters: dict) -> dict:
 	frappe.permissions.can_export(
 		frappe.get_cached_value("Report", report_name, "ref_doctype"), raise_exception=True
 	)
-	gstin = frappe.db.get_single_value("Books Accounting Settings", "gstin")
-	if not gstin:
-		frappe.throw(_("Please set GSTIN in General Settings."), title=_("Cannot Export"))
+	gstin = validate_gstin_set()
 	filters = frappe._dict(filters)
 	build = SECTIONS.get(filters.transfer_type)
 	if not build:

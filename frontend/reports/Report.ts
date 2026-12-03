@@ -240,6 +240,7 @@ export abstract class Report extends Observable<RawValue> {
       cells: this.columns.map((column) =>
         this.getCell(column, row[column.fieldname])
       ),
+      values: row,
     };
   }
 

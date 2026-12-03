@@ -53,3 +53,22 @@ test('a paid sale names the payments that settle its invoice, oldest first', asy
     ['reference_name', '=', 'SINV-1001'],
   ]);
 });
+
+test("the cart lists the server's subtotal, discount and amount to pay", () => {
+  fyo.singles.AccountingSettings = {};
+  const invoice = newFrappeDoc('SalesInvoice', {
+    is_pos: true,
+    gross_total: fyo.pesa(200),
+    total_discount: fyo.pesa(20),
+    total_taxes_and_charges: fyo.pesa(18),
+    payable_amount: fyo.pesa(198),
+    items: [{ item_code: 'Tea', gross_amount: fyo.pesa(200) }],
+  });
+
+  assert.deepEqual(
+    pos.getCostLines(invoice).map(({ value }) => value.float),
+    [200, 20, 18]
+  );
+  assert.equal(pos.getPayableTotal(invoice).float, 198);
+  assert.equal(pos.getRowGrossAmount(invoice.items[0]).float, 200);
+});

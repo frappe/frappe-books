@@ -22,8 +22,6 @@ from frappe_books.accounting import settlement
 from frappe_books.accounting.invoice import (
 	InvoiceController,
 	PostingInvoiceController,
-	gross_amount,
-	item_discount,
 )
 from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
 from frappe_books.accounting.payment import PaymentController, tax_share
@@ -105,8 +103,8 @@ def _invoice_totals(invoice) -> dict[str, Any]:
 	"""Also the rows' total before their discounts, and the discounts, which the rows' amounts are net of."""
 	totals = _amount_totals(invoice.grand_total, invoice.currency)
 	totals["sub_total"] = as_decimal(invoice.grand_total) - as_decimal(invoice.total_taxes_and_charges)
-	totals["gross_total"] = sum_decimal(gross_amount(invoice, row) for row in invoice.items)
-	totals["discount"] = item_discount(invoice)
+	totals["gross_total"] = invoice.gross_total
+	totals["discount"] = invoice.total_discount
 	if isinstance(invoice, PostingInvoiceController):
 		totals["payment_details"] = _payment_details(invoice)
 	return totals

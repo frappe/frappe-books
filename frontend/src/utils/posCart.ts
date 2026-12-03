@@ -39,8 +39,8 @@ export function addToCart(
 
 /**
  * Sets a cart row's quantity as the cart shows it. Restores it when the POS
- * location cannot supply it or the server refuses it, else leaves serial
- * numbers that no longer match to the server.
+ * location cannot supply it or the server refuses it. The server picks
+ * serial numbers again when they no longer match.
  */
 export function setCartQuantity(row: SalesInvoiceItem, quantity: number) {
   return queueCartChange(getSale(row), () => writeCartQuantity(row, quantity));
@@ -102,9 +102,12 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
   try {
     await writeQuantity(row, field, quantity);
     const sale = getSale(row);
-    const rows = getItemRows(sale, row.item_code, row.batch_no);
-    await validateStock(sale, row.item_code as string, row.batch_no, rows);
-    refillSerialNumbers(row);
+    // A return brings stock back.
+    if (!row.isReturn) {
+      const rows = getItemRows(sale, row.item_code, row.batch_no);
+      await validateStock(sale, row.item_code as string, row.batch_no, rows);
+    }
+
     // The server refuses some quantities too, such as part of a whole-number unit.
     await sale.whenFilled();
   } catch (error) {
@@ -132,9 +135,6 @@ export function getCartRowQuantity(row: SalesInvoiceItem): number {
 /** Sells a cart row in another unit; its stock quantity, and so its serial numbers, follow on the server. */
 export async function setCartUnit(row: SalesInvoiceItem, unit: string) {
   await row.set('uom', unit);
-  if (!row.isReturn) {
-    row.leaveToServer(['serial_no']);
-  }
 }
 
 /** Sets a cart row value as the cashier edits it; only the quantity field the cart shows is editable. */
@@ -148,12 +148,7 @@ export async function setPOSRowValue(
   }
 
   validateRowValue(row, field, value);
-  // A row discounts by a percentage or by an amount per unit, as ERPNext's does.
-  if (field === 'discount_amount') {
-    row.discount_percentage = 0;
-  } else if (field === 'discount_percentage') {
-    row.discount_amount = fyo.pesa(0);
-  }
+  // The server keeps a percentage or an amount per unit, as ERPNext does.
   await row.set(field, value);
 }
 
@@ -292,9 +287,9 @@ function toCartQuantity(row: SalesInvoiceItem, stockQuantity: number): number {
 }
 
 /**
- * Sets the row's quantity in `field`, which the row signs as its sale takes
- * it. The other quantity shows at once, for the stock check and the cart;
- * the server derives it again.
+ * Sets the row's quantity in `field`. The other quantity shows at once, for
+ * the stock check and the cart; the server derives it again, and signs both
+ * as the sale takes them.
  */
 async function writeQuantity(
   row: SalesInvoiceItem,
@@ -324,18 +319,6 @@ async function validateStock(
 
   if (doc.is_stock_item) {
     await validatePOSStock(rows);
-  }
-}
-
-/**
- * Leaves a sale row's serial numbers to the server's preview, which picks
- * those in stock, when they no longer match its quantity; a return row
- * keeps the sold ones.
- */
-function refillSerialNumbers(row: SalesInvoiceItem) {
-  const quantity = row.stock_qty ?? 0;
-  if (quantity > 0 && getSerialNumberCount(row) !== quantity) {
-    row.leaveToServer(['serial_no']);
   }
 }
 

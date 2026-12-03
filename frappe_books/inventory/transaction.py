@@ -24,6 +24,7 @@ from frappe_books.inventory.stock import (
 	validate_transfer_rows,
 )
 from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.settings import require_feature, require_features, set_default_terms
@@ -34,6 +35,31 @@ PURPOSE_WAREHOUSE_FIELDS = {
 	"Material Issue": ("s_warehouse", "t_warehouse"),
 	"Material Receipt": ("t_warehouse", "s_warehouse"),
 }
+
+
+def row_follows(stock_qty_field, item_fields, unit_fields=()):
+	"""What a stock row takes again from its item and unit, and each quantity from the other."""
+	return {
+		"item_code": (
+			*item_fields,
+			"item_name",
+			"stock_uom",
+			"uom",
+			"conversion_factor",
+			stock_qty_field,
+			"batch_no",
+			"serial_no",
+		),
+		"qty": (stock_qty_field,),
+		stock_qty_field: ("qty",),
+		"uom": (*unit_fields, "conversion_factor", stock_qty_field),
+	}
+
+
+# A stock entry row's rate is per stock unit, so a new unit leaves it.
+ENTRY_ROW_FOLLOWS = row_follows("transfer_qty", ("basic_rate",))
+# A delivery note or receipt row's rate is per its unit, so a new unit prices it again.
+TRANSFER_ROW_FOLLOWS = row_follows("stock_qty", ("rate", "description", "gst_hsn_code"), ("rate",))
 
 
 class StockTransactionController(SeriesNamingMixin, Document):
@@ -80,10 +106,11 @@ class StockEntryController(StockTransactionController):
 		self.total_amount = entry_costs.total_amount(self.items)
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill what a save would store, without saving, for the form to show it."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill what a save would store, without saving, for the form to show it, again after the row edits `changed` names."""
 		check_preview_permission(self)
 		self.set_number_series()
+		clear_row_followers(self, Edits(changed), "items", ENTRY_ROW_FOLLOWS)
 		self.calculate()
 
 	def validate(self):
@@ -165,10 +192,11 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 		return rows
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill what a save would store, without saving, for the form to show it."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill what a save would store, without saving, for the form to show it, again after the row edits `changed` names."""
 		check_preview_permission(self)
 		self.set_number_series()
+		clear_row_followers(self, Edits(changed), "items", TRANSFER_ROW_FOLLOWS)
 		self.before_validate()
 
 

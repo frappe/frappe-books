@@ -1,8 +1,10 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-# import frappe
+import frappe
 from frappe.model.document import Document
+
+from frappe_books.permissions import check_preview_permission
 
 
 class BooksItemEnquiry(Document):
@@ -23,3 +25,21 @@ class BooksItemEnquiry(Document):
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Item Enquiry"
+
+	def before_validate(self):
+		self.set_contact()
+
+	@frappe.whitelist()
+	def preview(self):
+		"""Fill the contact a save would, without saving, for the form to show it."""
+		check_preview_permission(self)
+		self.set_contact()
+
+	def set_contact(self):
+		"""An enquiry without a contact takes its customer's mobile number, which the user can read."""
+		if (
+			self.customer
+			and not self.contact
+			and frappe.has_permission("Books Customer", "read", self.customer)
+		):
+			self.contact = frappe.db.get_value("Books Customer", self.customer, "mobile_no")

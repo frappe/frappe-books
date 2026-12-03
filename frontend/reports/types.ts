@@ -15,6 +15,8 @@ export interface ReportCell {
 
 export interface ReportRow {
   cells: ReportCell[];
+  /** The row as the server sent it, hidden values too. */
+  values?: Record<string, RawValue | undefined>;
   level?: number;
   isGroup?: boolean;
   isEmpty?: boolean;
@@ -46,6 +48,8 @@ export interface PhoneValueColumn {
   label?: string;
   /** Minimum width in pixels. */
   width?: number;
+  /** The server's row values that hold the total of a row's group, and of the report. */
+  totals?: { group?: string; report?: string };
 }
 
 /** Account trees and tables: a label column and at most two value columns. */
@@ -55,7 +59,7 @@ export interface PhoneTreeLayout {
   values?: PhoneValueColumn[];
   /** Show one of the other columns, picked in a Column sheet; a Total column first. */
   periods?: boolean;
-  /** Group rows under this column's values and sum the value columns. */
+  /** Group rows under this column's values, with the totals the server gives. */
   groupBy?: string;
   /** Subtitle of a group row, from its number of distinct labels. */
   describeGroup?: (count: number) => string;

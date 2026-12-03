@@ -361,6 +361,22 @@ class IntegrationTestBooksStockEntry(IntegrationTestCase):
 		self.assertEqual(movement.total_amount, 30)
 		self.assertIsNone(movement.name)
 
+	def test_a_row_edit_takes_the_new_items_details_and_rate(self):
+		self.item.db_set("standard_rate", 15)
+		row = {
+			"name": "row-1",
+			"item_code": self.item.name,
+			"t_warehouse": "Stores",
+			"qty": 2,
+			"basic_rate": 99,
+			"batch_no": "OLD-BATCH",
+		}
+
+		for changed, rate, batch in (([], 99, "OLD-BATCH"), (["items.row-1.item_code"], 15, None)):
+			movement = frappe.get_doc({**movement_values("Material Receipt", [row]), "__islocal": 1})
+			movement.preview(changed=changed)
+			self.assertEqual((movement.items[0].basic_rate, movement.items[0].batch_no), (rate, batch))
+
 	def test_preview_needs_the_right_to_make_movements(self):
 		movement = frappe.get_doc(movement_values("Material Receipt", []))
 		with self.set_user(ensure_user(READ_ONLY_USER)), self.assertRaises(frappe.PermissionError):

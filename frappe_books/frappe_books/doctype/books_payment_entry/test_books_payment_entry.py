@@ -345,6 +345,31 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		payment.preview()
 		self.assertEqual((payment.paid_amount, payment.references[0].allocated_amount), (170, 180))
 
+	def test_preview_fills_again_what_follows_the_edits(self):
+		set_mode_of_payment_account("Cash", self.cash.name)
+		other = make_account("Rules Other Cash", account_type="Cash").name
+
+		def preview(changed, **values):
+			payment = self._payment(self.invoice, paid_amount=50, paid_to=other, **values)
+			payment.references[0].name = "ref-1"
+			payment.preview(changed=changed)
+			return payment
+
+		self.assertEqual(preview([]).paid_to, other)
+		self.assertEqual(preview(["mode_of_payment"]).paid_to, self.cash.name)
+		# A reference edit gives its invoice's amounts, and the paid amount follows them.
+		edited = preview(["references", "references.ref-1.reference_name"])
+		self.assertEqual((edited.references[0].allocated_amount, edited.paid_amount), (180, 180))
+
+	def test_preview_signs_a_typed_write_off_by_the_payment_type(self):
+		set_company_value("write_off_account", make_account("Rules Write Off", root_type="Expense").name)
+		credit_note = map_return(self.invoice.doctype, self.invoice.name).insert().submit()
+
+		for changed, amount in (([], 10), (["write_off"], -10)):
+			refund = self._payment(credit_note, payment_type="Pay", deductions=[{"amount": 10}])
+			refund.preview(changed=changed)
+			self.assertEqual(refund.deductions[0].amount, amount)
+
 	def test_a_payment_party_is_a_customer_or_a_supplier(self):
 		lead = frappe.get_doc({"doctype": "Books Lead", "lead_name": unique_name("Lead")}).insert()
 		payment = self._payment(self.invoice, party_type="Books Lead", party=lead.name)

@@ -42,10 +42,41 @@ from frappe_books.inventory.stock import (
 )
 from frappe_books.inventory.units import populate_units
 from frappe_books.permissions import check_preview_permission, reset_new_rows_above_permlevel
+from frappe_books.preview import Edits, clear_followers, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.settings import require_feature, require_features, set_default_terms
 from frappe_books.status import StatusMixin
+
+# Besides the party and the date, the fields that standard rates follow.
+RATE_FIELDS = ("selling_price_list", "buying_price_list", "currency", "conversion_rate")
+# The details a row takes from its item.
+ITEM_DETAILS = (
+	"item_name",
+	"description",
+	"stock_uom",
+	"uom",
+	"item_tax_template",
+	"gst_hsn_code",
+	"income_account",
+	"expense_account",
+)
+# A row's price, details and other quantity follow these edits; a percentage gives the discount amount,
+# and an amount leaves no percentage.
+ROW_FOLLOWS = {
+	"item_code": ("price_list_rate", *ITEM_DETAILS),
+	"uom": ("price_list_rate", "conversion_factor", "stock_qty"),
+	"qty": ("stock_qty",),
+	"stock_qty": ("qty",),
+	"discount_percentage": ("discount_amount",),
+	"discount_amount": ("discount_percentage",),
+}
+# A tax row's amount follows its type and rate, and its total its amount.
+TAX_FOLLOWS = {
+	"charge_type": ("tax_amount", "total"),
+	"rate": ("tax_amount", "total"),
+	"tax_amount": ("total",),
+}
 
 
 class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Document):
@@ -63,6 +94,8 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 	party_account_field: str | None
 	# The item and row field that holds a row's income or expense account; a quote's rows have none.
 	item_account_field: str | None
+	# The row fields the server fills again after a row's edits.
+	row_follows = ROW_FOLLOWS
 	# The document's date field.
 	date_field = "posting_date"
 	# The party fields that fill an invoice's defaults.
@@ -79,6 +112,16 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 	@property
 	def document_date(self):
 		return self.get(self.date_field)
+
+	@property
+	def gross_total(self):
+		"""The rows' total before their discounts."""
+		return sum_decimal(gross_amount(self, row) for row in self.items)
+
+	@property
+	def total_discount(self):
+		"""The rows' discounts, before or after tax."""
+		return item_discount(self)
 
 	@property
 	def discount_after_tax_amount(self):
@@ -151,38 +194,49 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		check_preview_permission(self)
 		self.set_number_series()
 		set_default_terms(self)
-		self.clear_followers(set(changed or ()))
+		self.follow_edits(Edits(changed))
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
 
-	def clear_followers(self, changed):
+	def follow_edits(self, edits):
 		"""Clear what follows from the edited fields, so that `calculate` fills it again.
 
 		A new party gives its account, currency and exchange rate, and a new date its exchange rate. Rows
 		take the rates of a new party, date, price list or exchange rate, except on a return. A new
 		template gives its tax rows. A field the user also edited stays.
 		"""
-		for fieldname in self.followers(changed) - changed:
-			self.set(fieldname, None)
-		if changed & {self.party_field, self.date_field, *RATE_FIELDS} and not self.get("return_against"):
+		edited = edits.fields
+		clear_followers(self, edited, self.follows)
+		if edited & {self.party_field, self.date_field, *RATE_FIELDS} and not self.get("return_against"):
 			_clear_standard_rates(self.items)
-		if "taxes_and_charges" in changed and self.get("taxes_and_charges"):
+		if "taxes_and_charges" in edited and self.get("taxes_and_charges"):
 			self.set("taxes", [])
+		for row in self.items:
+			self.follow_row_edits(row, edits.of(row))
+		clear_row_followers(self, edits, "taxes", TAX_FOLLOWS)
 
-	def followers(self, changed):
-		"""The fields the server fills from the edited party and date."""
-		followers = set()
-		if self.party_field in changed:
-			followers.update(
-				field for field in ("currency", "conversion_rate", self.party_account_field) if field
-			)
-		if self.date_field in changed:
-			followers.add("conversion_rate")
-		return followers
+	@property
+	def follows(self):
+		"""The fields the server fills from the party and the date."""
+		party_fields = ("currency", "conversion_rate", self.party_account_field)
+		return {
+			self.party_field: tuple(field for field in party_fields if field),
+			self.date_field: ("conversion_rate",),
+		}
+
+	def follow_row_edits(self, row, edited):
+		"""A typed rate is the row's own; a new item or unit takes the standard rate again, as in ERPNext."""
+		follows = {
+			field: tuple(f for f in fields if row.meta.has_field(f))
+			for field, fields in self.row_follows.items()
+		}
+		clear_followers(row, edited, follows)
+		if "price_list_rate" in edited:
+			row.is_manual_rate = 1
+		elif edited & {"item_code", "uom"}:
+			row.is_manual_rate = 0
 
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
-# Besides the party and the date, the fields that standard rates follow.
-RATE_FIELDS = ("selling_price_list", "buying_price_list", "currency", "conversion_rate")
 INVOICE_FEATURES = {
 	"return_against": "enable_invoice_returns",
 	"coupon_code": "enable_coupon_code",
@@ -415,8 +469,7 @@ def gross_amount(invoice, row):
 
 def item_discount(invoice):
 	"""The invoice's item discounts, before or after tax, signed like its total."""
-	gross = sum_decimal(gross_amount(invoice, row) for row in invoice.items)
-	return gross + as_decimal(invoice.total_taxes_and_charges) - as_decimal(invoice.grand_total)
+	return invoice.gross_total + as_decimal(invoice.total_taxes_and_charges) - as_decimal(invoice.grand_total)
 
 
 def validate_invoice(invoice):

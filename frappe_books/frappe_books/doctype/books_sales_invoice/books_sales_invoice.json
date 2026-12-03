@@ -25,6 +25,9 @@
   "net_total",
   "total_taxes_and_charges",
   "discount_after_tax_amount",
+  "gross_total",
+  "total_discount",
+  "payable_amount",
   "loyalty_amount",
   "base_grand_total",
   "grand_total",
@@ -191,6 +194,30 @@
    "fieldtype": "Currency",
    "is_virtual": 1,
    "label": "Discount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gross_total",
+   "fieldtype": "Currency",
+   "hidden": 1,
+   "is_virtual": 1,
+   "label": "Gross Total",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_discount",
+   "fieldtype": "Currency",
+   "hidden": 1,
+   "is_virtual": 1,
+   "label": "Total Discount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payable_amount",
+   "fieldtype": "Currency",
+   "hidden": 1,
+   "is_virtual": 1,
+   "label": "Payable Amount",
    "read_only": 1
   },
   {
@@ -415,7 +442,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-03 15:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Sales Invoice",

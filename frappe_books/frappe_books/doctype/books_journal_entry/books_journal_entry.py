@@ -13,7 +13,7 @@ from frappe_books.accounting.ledger import (
 	throw_unbalanced,
 	validate_leaf_accounts,
 )
-from frappe_books.accounting.money import as_decimal, rounded, validate_number_sizes
+from frappe_books.accounting.money import as_decimal, rounded, sum_decimal, validate_number_sizes
 from frappe_books.permissions import check_preview_permission
 from frappe_books.series import SeriesNamingMixin
 
@@ -60,9 +60,21 @@ class BooksJournalEntry(SeriesNamingMixin, Document):
 
 	@frappe.whitelist()
 	def preview(self):
-		"""Fill the values a save would fill, without saving, for the form to show them."""
+		"""Fill the values a save would fill, without saving, for the form to show them.
+
+		The form also shows the amount that balances the entry on its first row without amounts.
+		"""
 		check_preview_permission(self)
 		self.set_number_series()
+		self.fill_balancing_amount()
+
+	def fill_balancing_amount(self):
+		"""Give the first row without amounts what balances the entry, as the Books app and ERPNext's form do."""
+		row = next((row for row in self.accounts if not (_debit(row) or _credit(row))), None)
+		difference = rounded(sum_decimal(_debit(row) - _credit(row) for row in self.accounts))
+		if row and difference:
+			fieldname = "credit_in_account_currency" if difference > 0 else "debit_in_account_currency"
+			row.set(fieldname, abs(difference))
 
 	def validate(self):
 		if len(self.accounts) < 2:
@@ -125,3 +137,11 @@ def _set_amounts(row):
 	amounts are the account amounts, as ERPNext's at rate 1."""
 	row.debit = row.debit_in_account_currency = rounded(row.debit_in_account_currency)
 	row.credit = row.credit_in_account_currency = rounded(row.credit_in_account_currency)
+
+
+def _debit(row):
+	return as_decimal(row.debit_in_account_currency)
+
+
+def _credit(row):
+	return as_decimal(row.credit_in_account_currency)

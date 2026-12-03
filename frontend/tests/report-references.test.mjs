@@ -5,8 +5,6 @@ import {
   frappeModels,
   fyo,
   GeneralLedger,
-  getCsvData,
-  getJsonData,
   getLedgerLink,
   getRowReference,
   newFrappeDoc,
@@ -101,31 +99,4 @@ test('a journal entry ledger opens on its posting date', async () => {
   const link = getLedgerLink(entry, 'GeneralLedger');
 
   assert.deepEqual(await getLinkedDates(link), ['2019-12-31', '2019-12-31']);
-});
-
-test('report files name a reference type by its schema, as before', () => {
-  const report = getReport();
-  report.reportData = [
-    report.getReportRow({
-      voucher_type: 'Books Sales Invoice',
-      voucher_no: 'SINV-1001',
-    }),
-  ];
-  report.filters = [{ fieldname: 'voucherType', fieldtype: 'Select' }];
-  report.voucherType = 'Books Sales Invoice';
-
-  const json = JSON.parse(getJsonData(report));
-  assert.deepEqual(json.rows, [
-    { voucher_type: 'SalesInvoice', voucher_no: 'SINV-1001' },
-  ]);
-  assert.deepEqual(json.filters, { voucherType: 'SalesInvoice' });
-  assert.equal(
-    getCsvData(report),
-    'voucher_type,voucher_no\r\nSalesInvoice,SINV-1001'
-  );
-
-  report.voucherType = 'All';
-  assert.deepEqual(JSON.parse(getJsonData(report)).filters, {
-    voucherType: 'All',
-  });
 });

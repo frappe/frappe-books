@@ -90,7 +90,7 @@ test('a scale quantity is in the stock unit, whatever unit its row shows', async
   assert.equal(row.stock_qty, 1.25);
 });
 
-test('every quantity change leaves serial numbers that no longer match to the server', async () => {
+test('every quantity or unit change goes to the server, which picks serial numbers again', async () => {
   stock = { [flour]: 10 };
   setUOMConversions(false);
   const changes = [
@@ -104,23 +104,15 @@ test('every quantity change leaves serial numbers that no longer match to the se
     const sale = makeSale([
       { item_code: flour, stock_uom: 'Kg', stock_qty: 2, serial_no: 'S1\nS2' },
     ]);
-    await change(sale.items[0]);
-    assert.equal('serial_no' in getSentRow(sale), false, String(change));
+    const [row] = sale.items;
+    await change(row);
+    await sale.whenFilled();
+    const edited = getLastChanged().filter((field) =>
+      field.startsWith(`items.${row.name}.`)
+    );
+    assert.ok(edited.length, String(change));
+    assert.equal(getLastSentRow().serial_no, 'S1\nS2', String(change));
   }
-
-  const matching = makeSale([
-    { item_code: flour, stock_qty: 1, serial_no: 'S1\nS2' },
-  ]);
-  await posCart.setCartQuantity(matching.items[0], 2);
-  assert.equal(getSentRow(matching).serial_no, 'S1\nS2');
-
-  const returned = makeSale(
-    [{ item_code: flour, stock_qty: -2, serial_no: 'SOLD-1\nSOLD-2' }],
-    { return_against: 'SINV-1001' }
-  );
-  await posCart.stepCartQuantity(returned.items[0], -1);
-  assert.equal(returned.items[0].stock_qty, -1);
-  assert.equal(getSentRow(returned).serial_no, 'SOLD-1\nSOLD-2');
 });
 
 test('a batch add merges into its row and restores it when the POS location cannot supply it', async () => {
@@ -203,6 +195,7 @@ test('a cart quantity must be above zero, and a return takes it back', async () 
   await posCart.stepCartQuantity(row, -1);
   assert.equal(row.stock_qty, 1);
 
+  // The server signs a return's quantities.
   const [returned] = makeSale([{ item_code: tea, stock_qty: -1 }], {
     return_against: 'SINV-1001',
   }).items;
@@ -232,9 +225,12 @@ test('a new cart row needs its item in stock and leaves its price to the server'
   assert.deepEqual(shortfalls, []);
   const sent = getSentRow(sale);
   assert.deepEqual([sent.item_code, sent.qty], [service, 2]);
-  for (const fieldname of ['price_list_rate', 'stock_qty', 'stock_uom']) {
-    assert.equal(fieldname in sent, false, fieldname);
-  }
+  const row = sale.items[0].name;
+  assert.deepEqual(sale.getChanged(), [
+    'items',
+    `items.${row}.item_code`,
+    `items.${row}.qty`,
+  ]);
 });
 
 test('fast taps add to one cart row, within the stock', async () => {
@@ -295,24 +291,19 @@ test('a cart row needs a serial number for each unit, blank lines aside', () => 
   posCart.validateSerialNumberCount(row);
 });
 
-test('a cart discount edit picks a percentage or an amount per unit', async () => {
-  const [row] = makeSale([{ item_code: tea, stock_qty: 1 }]).items;
+test('a cart discount edit goes to the server, which keeps a percentage or an amount per unit', async () => {
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  const [row] = sale.items;
   row.discount_percentage = 10;
   await posCart.setPOSRowValue(row, 'discount_amount', fyo.pesa(5));
   assert.deepEqual(
     [row.discount_percentage, row.discount_amount.float],
-    [0, 5]
+    [10, 5]
   );
-  await posCart.setPOSRowValue(row, 'discount_percentage', 10);
-  assert.deepEqual(
-    [row.discount_amount.float, row.discount_percentage],
-    [0, 10]
-  );
-  await posCart.setPOSRowValue(row, 'price_list_rate', fyo.pesa(7));
-  assert.deepEqual(
-    [row.discount_percentage, row.price_list_rate.float],
-    [10, 7]
-  );
+  assert.deepEqual(sale.getChanged(), [
+    'items',
+    `items.${row.name}.discount_amount`,
+  ]);
 });
 
 test('a cart discount amount cannot exceed the rate, as the server checks', async () => {
@@ -374,12 +365,36 @@ function getSentRow(sale) {
     .items[0];
 }
 
-/** The server's preview: it derives the quantity a row was not sent, and refuses part of a tea, as its unit is whole. */
+/** The fields the last preview named as edited. */
+function getLastChanged() {
+  return getLastPreview().kwargs.changed;
+}
+
+/** The first row the last preview sent. */
+function getLastSentRow() {
+  return getLastPreview().document.items[0];
+}
+
+function getLastPreview() {
+  return requests.filter(({ path }) => path.endsWith('run_doc_method')).at(-1)
+    .body;
+}
+
+/**
+ * The server's preview: it derives the quantity a row was not sent, signs a
+ * return's quantities, and refuses part of a tea, as its unit is whole.
+ */
 function previewSale(document) {
+  const sign = document.return_against ? -1 : 1;
   const items = document.items.map((row) => {
     const factor = row.conversion_factor || 1;
     const qty = row.qty ?? row.stock_qty / factor;
-    return { ...row, qty, stock_qty: row.stock_qty ?? qty * factor };
+    const stockQty = row.stock_qty ?? qty * factor;
+    return {
+      ...row,
+      qty: sign * Math.abs(qty),
+      stock_qty: sign * Math.abs(stockQty),
+    };
   });
   if (
     items.every((row) => row.item_code !== tea || Number.isInteger(row.qty))

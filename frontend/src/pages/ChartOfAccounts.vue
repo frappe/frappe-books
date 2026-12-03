@@ -569,12 +569,10 @@ export default defineComponent({
       const accountName = this.newAccountName.trim();
       const doc = newFrappeDoc(ModelNameEnum.Account);
       try {
-        const { name, root_type, account_type } = parentAccount;
+        // The server gives the account its parent's root type and account type.
         await doc.set({
           account_name: accountName,
-          parent_account: name,
-          root_type,
-          account_type,
+          parent_account: parentAccount.name,
           is_group: isGroup,
         });
         await doc.sync();

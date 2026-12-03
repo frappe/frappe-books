@@ -79,67 +79,29 @@ test('an internal transfer hides the party, the write-off and the references', (
   assert.equal(hidden('references'), true);
 });
 
-test('the write-off is the deductions, negative on a payment out, as ERPNext signs it', async () => {
-  const previews = [];
-  stubFrappe(({ body }) => {
-    previews.push(body.document);
-    return { docs: [body.document] };
-  });
+test('the write-off is one deduction, which the server signs by the payment type', async () => {
+  const requests = stubFrappe(({ body }) => ({ docs: [body.document] }));
   const payment = newFrappeDoc('PaymentEntry', { payment_type: 'Pay' });
   assert.equal(payment.write_off.float, 0);
 
   await payment.set('write_off', fyo.pesa(10));
   await payment.whenFilled();
-  assert.deepEqual(
-    payment.deductions.map((row) => row.amount.float),
-    [-10]
-  );
+  const { document, kwargs } = requests.at(-1).body;
+  assert.equal('write_off' in document, false);
+  assert.equal(Number(document.deductions[0].amount), 10);
+  assert.deepEqual(kwargs.changed, ['write_off']);
   assert.equal(payment.write_off.float, 10);
-  assert.equal('write_off' in previews[0], false);
-  assert.equal(Number(previews[0].deductions[0].amount), -10);
 
-  await payment.set('payment_type', 'Receive');
-  assert.deepEqual(
-    payment.deductions.map((row) => row.amount.float),
-    [10]
-  );
-  await payment.set('payment_type', 'Internal Transfer');
+  await payment.set('write_off', null);
   assert.deepEqual(payment.deductions, []);
 });
 
-test('the server fills an account again after the mode or type it follows', async () => {
-  const previews = [];
-  stubFrappe(({ body }) => {
-    previews.push(body.document);
-    return { docs: [{ ...body.document, paid_to: 'Bank' }] };
-  });
+test('party, mode, type and reference edits go to the server, which fills what follows them', async () => {
+  const requests = stubFrappe(({ body }) => ({ docs: [body.document] }));
   const payment = newFrappeDoc('PaymentEntry', {
     payment_type: 'Receive',
     paid_from: 'Debtors',
     paid_to: 'Cash',
-  });
-
-  await payment.set('reference_no', 'CHQ-1');
-  await payment.whenFilled();
-  assert.equal(previews.length, 1);
-  assert.equal(previews[0].paid_to, 'Cash');
-
-  await payment.set('mode_of_payment', 'Bank');
-  await payment.whenFilled();
-  assert.equal(previews.length, 2);
-  assert.equal('paid_to' in previews[1], false);
-  assert.equal(previews[1].paid_from, 'Debtors');
-});
-
-test('a new party type leaves the payment type and accounts to the server', async () => {
-  const previews = [];
-  stubFrappe(({ body }) => {
-    previews.push(body.document);
-    return { docs: [body.document] };
-  });
-  const payment = newFrappeDoc('PaymentEntry', {
-    payment_type: 'Receive',
-    paid_from: 'Debtors',
   });
   assert.deepEqual(
     payment.fieldMap.party_type.options.map(({ value }) => value),
@@ -147,67 +109,22 @@ test('a new party type leaves the payment type and accounts to the server', asyn
   );
 
   await payment.set('party_type', 'Books Supplier');
-  await payment.whenFilled();
-  assert.equal('payment_type' in previews[0], false);
-  assert.equal('paid_from' in previews[0], false);
-});
-
-test('a new reference keeps the payment type until it names an invoice of the type it showed', async () => {
-  const previews = [];
-  stubFrappe(({ body }) => {
-    previews.push(body.document);
-    const document = structuredClone(body.document);
-    document.party_type ??= 'Books Supplier';
-    for (const row of document.references ?? []) {
-      row.reference_doctype ??= 'Books Purchase Invoice';
-    }
-    return { docs: [document] };
-  });
-  const payment = newFrappeDoc('PaymentEntry', {
-    payment_type: 'Pay',
-    party: 'Acme',
-  });
-
-  await payment.append('references', {});
-  await payment.whenFilled();
-  assert.equal(previews.at(-1).payment_type, 'Pay');
+  await payment.set('mode_of_payment', 'Bank');
+  await payment.append('references', { reference_name: 'PINV-1' });
   const [row] = payment.references;
-  assert.equal(row.reference_doctype, 'Books Purchase Invoice');
-
-  await row.set('reference_name', 'PINV-1');
+  await row.set('reference_name', 'PINV-2');
   await payment.whenFilled();
-  assert.equal('payment_type' in previews.at(-1), false);
-  assert.equal(
-    previews.at(-1).references[0].reference_doctype,
-    'Books Purchase Invoice'
+  const { document, kwargs } = requests.at(-1).body;
+  assert.deepEqual(
+    [document.payment_type, document.paid_from, document.paid_to],
+    ['Receive', 'Debtors', 'Cash']
   );
-});
-
-test("a reference's allocation is filled again for the invoice it now names", async () => {
-  const previews = [];
-  stubFrappe(({ body }) => {
-    previews.push(body.document);
-    return { docs: [body.document] };
-  });
-  const payment = newFrappeDoc('PaymentEntry', {
-    paid_amount: fyo.pesa(100),
-    references: [
-      {
-        reference_doctype: 'Books Sales Invoice',
-        reference_name: 'SINV-1',
-        allocated_amount: fyo.pesa(100),
-      },
-    ],
-  });
-
-  await payment.references[0].set('reference_name', 'SINV-2');
-  await payment.whenFilled();
-  assert.equal(previews.length, 1);
-  const [reference] = previews[0].references;
-  assert.equal(reference.reference_name, 'SINV-2');
-  assert.equal('allocated_amount' in reference, false);
-  assert.equal('outstanding_amount' in reference, false);
-  assert.equal('paid_amount' in previews[0], false);
+  assert.deepEqual(kwargs.changed, [
+    'party_type',
+    'mode_of_payment',
+    'references',
+    `references.${row.name}.reference_name`,
+  ]);
 });
 
 test('payment links filter by the way money moves', async () => {

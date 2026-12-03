@@ -119,11 +119,6 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   static calculatedFields: string[] = [];
   /** The models of a table's rows by table fieldname; other rows are plain `FrappeDoc`s. */
   static rowModels: Record<string, typeof FrappeDoc> = {};
-  /**
-   * Fields the server fills again after the user edits the field they follow,
-   * by that field, e.g. a payment account after its method; see `leaveToServer`.
-   */
-  static refills: Record<string, string[]> = {};
   /** Fields whose default the server decides, like one that follows a setting; see `leaveToServer`. */
   static serverDefaults: string[] = [];
   /** The field that names the document's customer or supplier, if it has one. */
@@ -768,8 +763,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     const minvalue = 'minvalue' in field ? field.minvalue : undefined;
     if (minvalue === 0 && typeof number === 'number' && number < 0) {
       throw new ValidationError(
-        this.fyo
-          .t`Value cannot be negative for ${this.doctype}: ${field.label}`
+        this.fyo.t`Value cannot be negative for ${this.doctype}: ${field.label}`
       );
     }
   }
@@ -1090,8 +1084,6 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     if (changed) {
       this._changedSincePreview.add(changed);
       this._serverFilled.delete(changed);
-      const { refills } = this.constructor as typeof FrappeDoc;
-      this.leaveToServer(refills[changed] ?? []);
     }
 
     // An unsaved document shows the name Frappe will give it.
@@ -1211,7 +1203,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
       keepRowNames: true,
       clearServerFilled: true,
     });
-    const changed = [...this._changedSincePreview];
+    const changed = this.getChanged();
     const previewed = await this._fetchPreview(document, {
       changed,
       ...kwargs,
@@ -1222,11 +1214,23 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
     this._isPreviewDue = false;
     this._rowsSincePreview.clear();
-    this._changedSincePreview.clear();
+    this._getDocAndRows().forEach((doc) => doc._changedSincePreview.clear());
 
     if (previewed) {
       this.applyPreview(this.toDocValues(previewed));
     }
+  }
+
+  /** The fields edited since the last preview: the document's own, and a row's as `table.row.field`. */
+  getChanged(): string[] {
+    const rowFields = this._getDocAndRows()
+      .slice(1)
+      .flatMap((row) =>
+        [...row._changedSincePreview].map(
+          (fieldname) => `${row.parentFieldname!}.${row.name!}.${fieldname}`
+        )
+      );
+    return [...this._changedSincePreview, ...rowFields];
   }
 
   /** The server's preview, or none for a document changed elsewhere, which only its save reports. */

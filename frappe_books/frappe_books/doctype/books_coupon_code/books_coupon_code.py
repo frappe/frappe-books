@@ -10,6 +10,7 @@ from frappe.utils import getdate
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.commerce.pricing import coupon_uses, validate_dates, validate_range
+from frappe_books.permissions import check_preview_permission
 from frappe_books.settings import require_feature
 
 
@@ -36,6 +37,13 @@ class BooksCouponCode(Document):
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Coupon Code"
+
+	@frappe.whitelist()
+	def preview(self):
+		"""Fill the code a save would make from the name, without saving, for the form to show it."""
+		check_preview_permission(self)
+		if (self.coupon_name or "").strip():
+			self.set_coupon_code()
 
 	def validate(self):
 		require_feature("enable_coupon_code")

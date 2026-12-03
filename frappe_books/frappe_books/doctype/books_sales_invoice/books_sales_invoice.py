@@ -24,8 +24,12 @@ from frappe_books.commerce.pos import (
 )
 from frappe_books.inventory.availability import validate_pos_stock
 from frappe_books.inventory.invoice_transfer import default_location, map_invoice_transfer
-from frappe_books.inventory.stock import fill_serial_numbers
+from frappe_books.inventory.stock import fill_serial_numbers, parse_serial_numbers
 from frappe_books.permissions import sells_only_at_pos
+from frappe_books.preview import Edits
+
+# The row fields whose edit changes how many serial numbers a row needs.
+QUANTITY_FIELDS = {"qty", "stock_qty", "uom"}
 
 
 class BooksSalesInvoice(PostingInvoiceController):
@@ -64,6 +68,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		discount_after_tax: DF.Check
 		discount_after_tax_amount: DF.Currency
 		grand_total: DF.Currency
+		gross_total: DF.Currency
 		is_fully_returned: DF.Check
 		is_pos: DF.Check
 		is_return: DF.Check
@@ -77,6 +82,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		naming_series: DF.Link
 		net_total: DF.Currency
 		outstanding_amount: DF.Currency
+		payable_amount: DF.Currency
 		payments: DF.Table[BooksSalesInvoicePayment]
 		posting_date: DF.Date
 		pos_profile: DF.Link | None
@@ -92,6 +98,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		taxes: DF.Table[BooksSalesTaxesandCharges]
 		taxes_and_charges: DF.Link | None
 		terms: DF.TextEditor | None
+		total_discount: DF.Currency
 		total_taxes_and_charges: DF.Currency
 	# end: auto-generated types
 
@@ -117,10 +124,20 @@ class BooksSalesInvoice(PostingInvoiceController):
 			loyalty.set_return_redemption(self)
 		self.loyalty_amount = loyalty.redemption_amount(self)
 
+	@property
+	def redeemed_amount(self):
+		"""What redeemed points pay, in the invoice currency."""
+		return as_decimal(self.loyalty_amount) / as_decimal(self.conversion_rate or 1)
+
+	@property
+	def payable_amount(self):
+		"""What the customer pays: the grand total less what redeemed points pay."""
+		return rounded(as_decimal(self.grand_total) - self.redeemed_amount, self.currency)
+
 	def get_ledger_posting(self):
 		"""Also expense the redeemed loyalty points, which pay part of what the party owes."""
 		posting = super().get_ledger_posting()
-		redeemed = as_decimal(self.loyalty_amount) / as_decimal(self.conversion_rate or 1)
+		redeemed = self.redeemed_amount
 		if redeemed:
 			posting.on_party_side(loyalty.loyalty_expense_account(self), redeemed)
 			posting.on_item_side(self.debit_to, redeemed, self.party)
@@ -128,9 +145,16 @@ class BooksSalesInvoice(PostingInvoiceController):
 
 	@frappe.whitelist()
 	def preview(self, check_coupons: bool = False, changed: list[str] | None = None):
-		"""Also give a POS sale's serialised rows serial numbers in stock where it ships from."""
+		"""Also give a POS sale's serialised rows serial numbers in stock where it ships from.
+
+		A row whose quantity or unit changed picks them again when its own no longer match.
+		"""
 		super().preview(check_coupons, changed)
 		if self.is_pos and not self.return_against:
+			edits = Edits(changed)
+			for row in self.items:
+				if edits.of(row) & QUANTITY_FIELDS and _serial_count(row) != abs(as_decimal(row.stock_qty)):
+					row.serial_no = None
 			fill_serial_numbers(self.items, default_location(self))
 
 	def before_validate(self):
@@ -284,3 +308,7 @@ def make_return(source_name: str):
 @frappe.whitelist()
 def make_delivery_note(source_name: str):
 	return map_invoice_transfer("Books Sales Invoice", source_name)
+
+
+def _serial_count(row):
+	return len(parse_serial_numbers(row.serial_no))

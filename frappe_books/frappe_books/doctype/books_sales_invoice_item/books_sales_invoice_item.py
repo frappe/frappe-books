@@ -3,6 +3,8 @@
 
 from frappe.model.document import Document
 
+from frappe_books.accounting.invoice import gross_amount as row_gross_amount
+
 
 class BooksSalesInvoiceItem(Document):
 	# begin: auto-generated types
@@ -22,6 +24,7 @@ class BooksSalesInvoiceItem(Document):
 		discount_amount: DF.Currency
 		discount_percentage: DF.Percent
 		dn_detail: DF.Data | None
+		gross_amount: DF.Currency
 		gst_hsn_code: DF.Data | None
 		income_account: DF.Link
 		is_free_item: DF.Check
@@ -46,3 +49,8 @@ class BooksSalesInvoiceItem(Document):
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Sales Invoice Item"
+
+	@property
+	def gross_amount(self):
+		"""The row's amount before its discount."""
+		return row_gross_amount(self.parent_doc, self) if self.parent_doc else self.amount

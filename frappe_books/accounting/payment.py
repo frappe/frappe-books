@@ -26,6 +26,7 @@ from frappe_books.accounting.party import party_account
 from frappe_books.commerce.pos import counter_cash_account, open_shift_name, takes_counter_cash
 from frappe_books.company import company_value
 from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_followers, clear_row_followers
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.status import StatusMixin
 
@@ -35,6 +36,10 @@ PAYMENT_PARTY_TYPES = {"Receive": "Books Customer", "Pay": "Books Supplier"}
 REFERENCE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 # Deductions are debited, so they add to what a receipt settles and take from what a payment does, as in ERPNext.
 DEDUCTION_SIGNS = {"Receive": 1, "Pay": -1}
+# A reference takes its invoice's amounts again when its invoice changes.
+REFERENCE_FOLLOWS = dict.fromkeys(
+	("reference_doctype", "reference_name"), ("total_amount", "outstanding_amount", "allocated_amount")
+)
 
 
 def party_account_field(payment_type) -> str | None:
@@ -53,14 +58,19 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		self.set_missing_values()
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill the values a save would fill, without saving, for the form to show them."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill the values a save would fill, without saving, for the form to show them.
+
+		`changed` names the fields the user edited since the last preview; what follows from them is
+		filled again.
+		"""
 		check_preview_permission(self)
 		self.set_number_series()
 		if self.payment_type == INTERNAL_TRANSFER:
 			# The form hides what a transfer cannot have, so it goes.
 			self.set("references", [])
 			self.set("deductions", [])
+		self.follow_edits(Edits(changed))
 		self.round_amounts()
 		self.set_missing_values()
 		# The fills show what the invoices hold, which only their readers may see.
@@ -70,6 +80,35 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		self.settle_only_reference()
 		self.set_totals()
 		validate_reference_allocations(self)
+
+	def follow_edits(self, edits):
+		"""Clear what follows the edits, and sign a typed write-off by the payment type."""
+		clear_followers(self, edits.fields, self.follows)
+		clear_row_followers(self, edits, "references", REFERENCE_FOLLOWS)
+		if edits.fields & {"write_off", "payment_type"}:
+			self.sign_write_off()
+
+	@property
+	def follows(self):
+		"""What the server fills again: accounts after the party, type or mode, and the amount after the references.
+
+		The references also give the type, unless no invoice does.
+		"""
+		has_invoice = bool(self.references and self.references[0].reference_name)
+		reference_follows = ("paid_amount", "payment_type") if has_invoice else ("paid_amount",)
+		return {
+			"party_type": ("payment_type", "paid_from", "paid_to"),
+			"payment_type": ("paid_from", "paid_to"),
+			"party": tuple(filter(None, (party_account_field(self.payment_type),))),
+			"mode_of_payment": (payment_account_field(self.payment_type),),
+			"references": reference_follows,
+		}
+
+	def sign_write_off(self):
+		"""The form's write-off is a positive amount; it settles more of what the party owes, as a deduction."""
+		sign = DEDUCTION_SIGNS.get(self.payment_type, 1)
+		for row in self.deductions:
+			row.amount = sign * abs(as_decimal(row.amount))
 
 	@property
 	def party_amount(self):

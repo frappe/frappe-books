@@ -1,7 +1,6 @@
 import type { FiltersMap, HiddenMap } from 'fyo/model/types';
 import { FrappeDoc } from 'src/frappe/document';
 import {
-  getStockEntryRowRefills,
   getStockRowHiddenMap,
   getTransferUnitFilter,
 } from './stockRows';
@@ -26,7 +25,6 @@ export class StockEntryDetail extends FrappeDoc {
       'amount',
     ],
   };
-  static override refills = getStockEntryRowRefills();
 
   override hidden: HiddenMap = getStockRowHiddenMap(this, 'transfer_qty');
 

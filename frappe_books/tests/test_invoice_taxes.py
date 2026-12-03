@@ -92,6 +92,17 @@ class IntegrationTestInvoiceTaxes(IntegrationTestCase):
 		invoice.save()
 		self.assertEqual([(tax.account_head, tax.tax_amount) for tax in invoice.taxes], [(self.vat, 25)])
 
+	def test_a_template_row_keeps_only_the_value_its_type_takes(self):
+		name = self.make_template(
+			[
+				{"charge_type": "On Net Total", "account_head": self.vat, "rate": 10, "tax_amount": 7},
+				{"charge_type": "Actual", "account_head": self.freight, "rate": 5, "tax_amount": 25},
+			]
+		)
+
+		rows = frappe.get_doc("Books Sales Taxes and Charges Template", name).taxes
+		self.assertEqual([(row.rate, row.tax_amount) for row in rows], [(10, 0), (0, 25)])
+
 	def test_a_return_gives_back_its_actual_charges(self):
 		template = self.make_template(
 			[{"charge_type": "Actual", "account_head": self.freight, "tax_amount": 25}]

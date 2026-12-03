@@ -7,7 +7,12 @@ from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.commerce.pos import pos_profile
-from frappe_books.inventory.returns import batch_quantities, validate_moved_quantities
+from frappe_books.inventory.returns import (
+	batch_quantities,
+	remaining_quantities,
+	returned_rows,
+	validate_moved_quantities,
+)
 from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
 from frappe_books.status import store_status
 
@@ -38,7 +43,7 @@ def default_location(invoice) -> str | None:
 
 
 def validate_invoice(invoice):
-	"""Stop an invoice and the others made from its transfer from billing more than the transfer moved."""
+	"""Stop an invoice and the others made from its transfer from billing more than the transfer kept."""
 	transfer = billed_transfer(invoice, for_update=True)
 	if not transfer:
 		return
@@ -47,6 +52,7 @@ def validate_invoice(invoice):
 		transfer,
 		_billing_rows(transfer, [*_billed_rows(transfer), *invoice.items]),
 		_("Invoices of {0} exceed the quantity of {1} in {2}."),
+		moved=_kept_quantities(transfer),
 	)
 
 
@@ -286,15 +292,28 @@ def _moved_quantities(invoice, exclude):
 	return moved
 
 
-def _update_billed_status(invoice):
-	"""Store the share of the stock in the transfer an invoice bills that its invoices bill, and its status."""
-	transfer = billed_transfer(invoice)
-	if not transfer:
+def update_original_billed_status(transfer):
+	"""A return changes what its original has left to bill, unless the original was made from an invoice."""
+	if not transfer.return_against:
 		return
-	moved = sum(batch_quantities(transfer.items).values())
-	left = _unbilled_quantities(transfer, _billed_rows(transfer))
+	original = frappe.get_doc(transfer.doctype, transfer.return_against)
+	if not source_invoice_name(original):
+		_store_billed_status(original)
+
+
+def _update_billed_status(invoice):
+	transfer = billed_transfer(invoice)
+	if transfer:
+		_store_billed_status(transfer)
+
+
+def _store_billed_status(transfer):
+	"""Store the share of the stock the transfer kept, net of its returns, that its invoices bill, and its status."""
+	kept = _kept_quantities(transfer)
+	left = _unbilled_quantities(transfer, kept, _billed_rows(transfer))
+	moved = sum(kept.values())
 	unbilled = sum(max(quantity, 0) for quantity in left.values())
-	transfer.per_billed = flt((moved - unbilled) / moved * 100, 2) if moved else 0
+	transfer.per_billed = flt((moved - unbilled) / moved * 100, 2) if moved > 0 else 0
 	transfer.db_set("per_billed", transfer.per_billed, update_modified=False)
 	store_status(transfer)
 
@@ -314,7 +333,7 @@ def _bill_transfer(transfer, invoice):
 	transfer's rates and discounts per the row's unit."""
 	_validate_billable(transfer)
 	billed_rows = _billed_rows(transfer)
-	left = _unbilled_quantities(transfer, billed_rows)
+	left = _unbilled_quantities(transfer, _kept_quantities(transfer), billed_rows)
 	billed_serials = {serial for row in billed_rows for serial in parse_serial_numbers(row.serial_no)}
 	sources = {row.name: row for row in transfer.items}
 	detail_field = ROW_LINK_FIELDS[invoice.doctype][1]
@@ -349,12 +368,14 @@ def _unbilled_serials(value, billed_serials, stock_qty):
 	return "\n".join(serials[: int(stock_qty)]) or None
 
 
-def _unbilled_quantities(transfer, billed_rows):
-	"""Return what the transfer moved and the billed rows have not billed yet, per item and batch."""
-	left = batch_quantities(transfer.items)
-	for key, quantity in batch_quantities(_billing_rows(transfer, billed_rows)).items():
-		left[key] -= quantity
-	return left
+def _kept_quantities(transfer):
+	"""Return what the transfer moved less what its returns took back, per item and batch, as ERPNext bills."""
+	return remaining_quantities(batch_quantities(transfer.items), returned_rows(transfer))
+
+
+def _unbilled_quantities(transfer, kept, billed_rows):
+	"""Return what the transfer kept and the billed rows have not billed yet, per item and batch."""
+	return remaining_quantities(kept, _billing_rows(transfer, billed_rows))
 
 
 def _billing_rows(transfer, rows):

@@ -135,11 +135,13 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 		super().on_submit()
 		invoice_transfer.update_invoice_balance(self)
 		update_returned_percent(self)
+		invoice_transfer.update_original_billed_status(self)
 
 	def on_cancel(self):
 		super().on_cancel()
 		invoice_transfer.update_invoice_balance(self)
 		update_returned_percent(self)
+		invoice_transfer.update_original_billed_status(self)
 
 	def transfer_rows(self):
 		rows = []

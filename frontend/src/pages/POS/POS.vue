@@ -273,7 +273,12 @@ import {
 } from 'src/utils/posSetup';
 import { usePOSShift } from 'src/utils/posShift';
 import { getAllDocuments } from 'src/frappe/api';
-import { getFrappeDoc, getMappedDoc, newFrappeDoc } from 'src/frappe/documents';
+import {
+  forgetFrappeDoc,
+  getFrappeDoc,
+  getMappedDoc,
+  newFrappeDoc,
+} from 'src/frappe/documents';
 import { getItemQtyMap } from 'models/inventory/posStock';
 import {
   POSItem,
@@ -434,6 +439,12 @@ export default defineComponent({
     },
   },
   watch: {
+    /** A sale left unsaved is dropped, so leaving the page does not warn of it. */
+    sinvDoc(_current: SalesInvoice, previous?: SalesInvoice) {
+      if (previous?.notInserted) {
+        forgetFrappeDoc(previous);
+      }
+    },
     /** A preview takes off a coupon the cart no longer allows; say which. */
     coupons(
       current: { doc: SalesInvoice; codes: string[] },

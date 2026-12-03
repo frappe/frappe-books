@@ -20,6 +20,7 @@ from frappe_books.tests.accounting import (
 	make_address,
 	make_customer,
 	make_item,
+	make_supplier,
 	root_group,
 	unique_name,
 )
@@ -408,9 +409,9 @@ class IntegrationTestGSTR(IntegrationTestCase):
 			frappe.db.set_value("Books Account", account, "gst_head", account)
 		self.receivable = make_account("GSTR Receivable", account_type="Receivable")
 		self.income = make_account("GSTR Income", root_type="Income", account_type="Income Account")
-		expense = make_account("GSTR Expense", root_type="Expense", account_type="Expense Account")
+		self.expense = make_account("GSTR Expense", root_type="Expense", account_type="Expense Account")
 		self.party = make_customer(self.receivable.name)
-		self.item = make_item(self.income.name, expense.name).name
+		self.item = make_item(self.income.name, self.expense.name).name
 
 	def test_mixed_rates_give_one_row_per_rate(self):
 		gst_18 = _tax(("CGST", 9), ("SGST", 9))
@@ -674,6 +675,39 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 		self.assertEqual(
 			(note_json["typ"], note_json["nt_num"], "pos" in note_json), ("EXPWP", note.name, False)
+		)
+
+	def test_purchases_from_unregistered_suppliers_show_as_b2bur(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
+		payable = make_account("GSTR Payable", root_type="Liability", account_type="Payable").name
+		address = make_address(state="Maharashtra").name
+		supplier = make_supplier(payable, supplier_primary_address=address).name
+		item = {
+			"item_code": self.item,
+			"expense_account": self.expense.name,
+			"item_tax_template": _tax(("IGST", 18)),
+			"price_list_rate": 100,
+			"qty": 1,
+		}
+		invoice = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Invoice",
+				"supplier": supplier,
+				"credit_to": payable,
+				"posting_date": GSTR_DATE,
+				"items": [item],
+			}
+		)
+		invoice.insert().submit()
+		filters = {"from_date": GSTR_DATE, "to_date": GSTR_DATE, "transfer_type": "B2BUR"}
+
+		(row,) = _run("Books GSTR-2", **filters)
+		(section,) = get_gstr_json("Books GSTR-2", filters)["b2bur"]
+
+		self.assertEqual((row["invoice_no"], row["igst_amount"]), (invoice.name, Decimal(18)))
+		(exported,) = section["inv"]
+		self.assertEqual(
+			(exported["inum"], exported["pos"], exported["sply_ty"]), (invoice.name, "27", "INTER")
 		)
 
 	def test_json_export_needs_the_company_gstin(self):

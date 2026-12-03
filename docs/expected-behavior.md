@@ -1,0 +1,97 @@
+# Expected behavior
+
+This file says how Frappe Books must behave, so that a test, a fix or an audit can tell a bug from a choice.
+
+## Which reference wins
+
+1. ERPNext is the reference. Read its `develop` branch.
+2. If ERPNext has no rule, use desktop Books (github.com/frappe/books).
+3. If neither has a rule, decide, and write the decision in this file.
+
+When Books differs from ERPNext and nobody decided that here, treat the difference as a bug.
+
+## Where rules live
+
+The server owns every business rule. The client shows what the server decides. A client check is allowed only as fast feedback for a server rule, with the same message. `docs/server-rules.md` lists each rule the client holds and what the server does with it.
+
+## Numbers
+
+- Rates per unit are stored to 9 decimals. A rate per unit can be less than the smallest currency unit, for example a gram of an item sold by the kilogram.
+- Exchange rates are stored to 9 decimals.
+- Amounts, totals, taxes and outstanding are stored to the currency precision.
+- Round only a final value: a value that is stored or compared. Round it to the precision of its field.
+
+## Invoices and quotations
+
+- Pricing rules apply to quotations and sales invoices in the same way, so an invoice made from a quotation has the same total.
+- A "Discount Amount" pricing rule takes its amount off each unit. The discount is at most the unit rate.
+- With "Apply Discount After Tax", a row discount is at most the row amount with its taxes.
+- When a draft changes to a party in another currency, the server gets the exchange rate again and prices the rows again. Rows with a manual rate and free rows keep their rate.
+- An invoice with a total of zero can be submitted. It posts no ledger entries and its status is Paid.
+- An invoice with a submitted return cannot be cancelled. The message names the return to cancel first.
+
+## Returns
+
+- A return keeps the rates of its original invoice. A return row without a rate gets the rate it was sold at.
+- A return cannot take back more quantity or value than was sold, less earlier returns.
+- A return of serial numbered items takes the serial numbers that the original delivery note or receipt moved.
+- An invoice return moves stock back to each delivery note or receipt that moved it.
+
+## Payments and journal entries
+
+- Payment amounts and journal entry amounts are rounded to the currency before they are checked or posted.
+- The realised tax of an invoice adds up to its full tax when the invoice is fully paid, also after a payment is cancelled.
+
+## Stock
+
+- A material transfer row cannot move stock into the warehouse it leaves.
+- An invoice made from a delivery note or receipt bills only what is left after returns.
+- An invoice in another currency bills a delivery note or receipt at its value in the invoice currency.
+- A purchase return takes stock at the incoming rate of its receipt. If no stock is left at that rate, it takes the oldest stock (first in, first out).
+- Stock cannot leave from an expired batch.
+
+## Point of Sale
+
+- A shift closing has a row for every mode of payment that the shift opened with or took.
+- An open shift that took payments cannot be cancelled. Close it.
+- A refund cannot be more than the return owes.
+- A new sale starts for the POS customer.
+
+## Masters and settings
+
+- An item tax template cannot list one tax account twice.
+- The expense account of a loyalty program is an expense ledger.
+- The conversion factor of an item's own stock unit is 1.
+- A price list is for selling, buying or both.
+- A number series prefix cannot contain `.`, `#`, `{` or `}`. The prefix and its digits fit in 140 characters.
+- An item price cannot be negative.
+- A new pricing rule starts as a price discount.
+
+## Reports
+
+- A link to a report opens it with only the filters of the link. Back keeps the filters that the user set.
+- A General Ledger grouped by reference has no opening balance in its Closing row.
+- A Trial Balance needs a From Date on or before its To Date.
+- Report years start in 2000. This limit is a Books decision, because ERPNext has none. It stops a report from building thousands of period columns.
+
+## India GST
+
+- A GSTIN must have a valid check digit. State code 97 (Other Territory) is valid.
+- An HSN or SAC code has 4, 6 or 8 digits.
+- A sale with CGST and SGST to a party without a state is an in-state sale in the company state.
+- A sale to an address outside India goes to the Exports section of GSTR-1.
+- A purchase from an unregistered supplier goes to the B2BUR section of GSTR-2.
+- A sales return prints as a credit note and a purchase return as a debit note. Each names its original invoice.
+
+## Missing features
+
+ERPNext has these features and Books does not. Each one is new work, so it needs the maintainer's decision before it starts:
+
+- An Amend action for a cancelled document.
+- A discount on the whole invoice.
+- Payments in the party currency, with exchange gain or loss.
+- Allocation of a submitted advance payment to an invoice later.
+
+## Books-only features
+
+A row discount after tax is a Books feature. ERPNext has no such discount, so it gives no rule for a partial return of such a row with an Actual charge. Books refuses that return.

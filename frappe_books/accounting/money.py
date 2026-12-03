@@ -26,6 +26,12 @@ def rounded(value, currency=None) -> Decimal:
 	return as_decimal(value).quantize(currency_unit(currency), rounding=ROUND_HALF_UP)
 
 
+def field_rounded(doc, fieldname, value) -> Decimal:
+	"""Round to the precision of `doc`'s field, as it is stored."""
+	unit = Decimal(1).scaleb(-doc.precision(fieldname))
+	return as_decimal(value).quantize(unit, rounding=ROUND_HALF_UP)
+
+
 def currency_unit(currency=None) -> Decimal:
 	return smallest_unit(currency or company_currency())
 

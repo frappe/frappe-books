@@ -19,6 +19,7 @@ from frappe_books.accounting.ledger import LedgerPosting, delete_entries, revers
 from frappe_books.accounting.money import (
 	as_decimal,
 	company_currency,
+	field_rounded,
 	rounded,
 	sum_decimal,
 	validate_number_sizes,
@@ -315,7 +316,11 @@ def calculate_invoice(invoice):
 
 
 def _calculate_row(invoice, row, taxes):
+	"""The rate rounds to its field's precision, finer than the currency, as a rate per stock unit can
+	be less than its smallest unit; the amount rounds to the currency."""
 	currency = invoice.get("currency")
+	if row.rate:
+		row.rate = field_rounded(row, "rate", row.rate)
 	row.amount = rounded(as_decimal(row.rate) * as_decimal(row.quantity), currency)
 	discount = _item_discount(row, row.amount, currency)
 	tax_base = row.amount if invoice.discount_after_tax else row.amount - discount

@@ -58,12 +58,21 @@ class IntegrationTestBooksItem(IntegrationTestCase):
 		self.assertEqual((item.name, item.item_name), (code, code))
 		self.assertEqual(named.item_name, "Green Tea")
 
-	def test_item_group_hsn_code_must_contain_four_to_eight_digits(self):
+	def test_item_group_hsn_code_must_have_4_6_or_8_digits(self):
 		group = frappe.get_doc(
 			{"doctype": "Books Item Group", "item_group_name": unique_name("Group"), "gst_hsn_code": "12A4"}
 		)
 
-		self.assertRaisesRegex(frappe.ValidationError, "between 4 and 8 digits", group.insert)
+		self.assertRaisesRegex(frappe.ValidationError, "4, 6 or 8 digits", group.insert)
+
+	def test_hsn_code_has_4_6_or_8_digits_and_is_trimmed(self):
+		income = make_account("Item Sales", root_type="Income", account_type="Income Account")
+		expense = make_account("Item Expense", root_type="Expense", account_type="Expense Account")
+		for code in ("123", "12345", "1234567"):
+			with self.subTest(code=code), self.assertRaisesRegex(frappe.ValidationError, "4, 6 or 8 digits"):
+				make_item(income.name, expense.name, gst_hsn_code=code)
+
+		self.assertEqual(make_item(income.name, expense.name, gst_hsn_code=" 8471 ").gst_hsn_code, "8471")
 
 	def test_hsn_code_digits_are_checked_only_for_an_indian_company(self):
 		income = make_account("Item Sales", root_type="Income", account_type="Income Account")

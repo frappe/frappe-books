@@ -137,7 +137,11 @@ def _tax_amounts(row, fields):
 
 def _state_code(row):
 	if row["place"] not in STATE_CODES:
-		frappe.throw(_("Set the place of supply for invoice {0}.").format(row["invoice_no"]))
+		frappe.throw(
+			_("Invoice {0} has no place of supply. Set a state in the address of {1}.").format(
+				row["invoice_no"], row["party"]
+			)
+		)
 	return STATE_CODES[row["place"]]
 
 

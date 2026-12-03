@@ -333,6 +333,14 @@ test('a shipment made from an invoice, or billed in full, offers no invoice', ()
   assert.equal(invoice.condition(shipment), false);
 });
 
+test('a fully returned shipment offers no invoice', () => {
+  const [invoice] = getStockTransferActions(fyo, 'DeliveryNote');
+  const shipment = newFrappeDoc('DeliveryNote', { docstatus: 1 });
+
+  shipment.per_returned = 100;
+  assert.equal(invoice.condition(shipment), false);
+});
+
 /** The form fields in order: fieldname, label, placeholder, section and tab. */
 function getLayout(schema) {
   return schema.fields

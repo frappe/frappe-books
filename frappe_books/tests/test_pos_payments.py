@@ -248,6 +248,19 @@ class IntegrationTestPosPayments(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Refund amount cannot exceed"):
 			pay_pos_invoice(refund.name, [{"mode_of_payment": "Cash", "amount": 200}])
 
+	def test_a_return_submitted_without_refund_is_refunded_later(self):
+		invoice = self.make_pos_invoice(payments=[{"mode_of_payment": "Cash", "amount": 180}])
+		invoice.submit()
+		refund = map_return(invoice.doctype, invoice.name).insert()
+		refund.submit()
+		self.assertEqual(refund.outstanding_amount, -180)
+
+		names = pay_pos_invoice(refund.name, [{"mode_of_payment": "Cash", "amount": 180}])
+
+		payment = frappe.get_doc("Books Payment Entry", names[0])
+		self.assertEqual((payment.payment_type, payment.paid_from), ("Pay", self.counter))
+		self.assertEqual(refund.reload().outstanding_amount, 0)
+
 	def test_pos_cash_without_a_shift_goes_to_the_methods_account(self):
 		invoice = self.make_pos_invoice()
 		invoice.submit()

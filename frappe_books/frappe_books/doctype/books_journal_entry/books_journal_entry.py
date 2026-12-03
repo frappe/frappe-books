@@ -13,7 +13,7 @@ from frappe_books.accounting.ledger import (
 	throw_unbalanced,
 	validate_leaf_accounts,
 )
-from frappe_books.accounting.money import as_decimal, validate_number_sizes
+from frappe_books.accounting.money import as_decimal, rounded, validate_number_sizes
 from frappe_books.permissions import check_preview_permission
 from frappe_books.series import SeriesNamingMixin
 
@@ -70,9 +70,9 @@ class BooksJournalEntry(SeriesNamingMixin, Document):
 		validate_leaf_accounts({row.account for row in self.accounts})
 		validate_number_sizes(self)
 		for row in self.accounts:
+			_set_amounts(row)
 			_validate_amounts(row)
 			_validate_party(row)
-			_set_company_amounts(row)
 		self.total_debit = sum((as_decimal(row.debit) for row in self.accounts), as_decimal(0))
 		self.total_credit = sum((as_decimal(row.credit) for row in self.accounts), as_decimal(0))
 		if self.total_debit == 0:
@@ -120,7 +120,8 @@ def _validate_party(row):
 		)
 
 
-def _set_company_amounts(row):
-	"""Books has one currency, so the company amounts are the account amounts, as ERPNext's at rate 1."""
-	row.debit = row.debit_in_account_currency
-	row.credit = row.credit_in_account_currency
+def _set_amounts(row):
+	"""Round the amounts to the currency, as the ledger posts them. Books has one currency, so the company
+	amounts are the account amounts, as ERPNext's at rate 1."""
+	row.debit = row.debit_in_account_currency = rounded(row.debit_in_account_currency)
+	row.credit = row.credit_in_account_currency = rounded(row.credit_in_account_currency)

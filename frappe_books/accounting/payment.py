@@ -49,6 +49,7 @@ def payment_account_field(payment_type) -> str:
 
 class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 	def before_validate(self):
+		self.round_amounts()
 		self.set_missing_values()
 
 	@frappe.whitelist()
@@ -60,6 +61,7 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 			# The form hides what a transfer cannot have, so it goes.
 			self.set("references", [])
 			self.set("deductions", [])
+		self.round_amounts()
 		self.set_missing_values()
 		# The fills show what the invoices hold, which only their readers may see.
 		for row in self.references:
@@ -74,6 +76,14 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		"""What the party is settled by: the paid amount and the deductions."""
 		deducted = sum_decimal(row.amount for row in self.deductions)
 		return as_decimal(self.paid_amount) + DEDUCTION_SIGNS.get(self.payment_type, 0) * deducted
+
+	def round_amounts(self):
+		"""Round the typed amounts to the currency, so the invoices settle by what the ledger posts."""
+		self.paid_amount = rounded(self.paid_amount)
+		for row in self.references:
+			row.allocated_amount = rounded(row.allocated_amount)
+		for row in self.deductions:
+			row.amount = rounded(row.amount)
 
 	def settle_only_reference(self):
 		"""In the form, a payment's only reference takes all it settles, as the Books app kept them equal.

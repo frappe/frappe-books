@@ -15,6 +15,7 @@ from frappe_books.frappe_books.doctype.books_defaults.books_defaults import (
 	PRINT_FORMAT_FIELDS,
 	set_print_formats,
 )
+from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import make_batch
 from frappe_books.frappe_books.doctype.books_print_settings.books_print_settings import set_font
 from frappe_books.printing import (
 	books_format,
@@ -74,6 +75,47 @@ class IntegrationTestPrinting(IntegrationTestCase):
 				# Jinja prints an undefined name back as its tag.
 				self.assertNotIn("{{", html)
 
+	def test_built_in_formats_render_receipts_stock_entries_and_journal_entries(self):
+		received = make_account("Print Received", root_type="Liability").name
+		payable = make_account("Print Payable", root_type="Liability", account_type="Payable").name
+		item = make_item(self.income.name, received, is_stock_item=1).name
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(payable).name,
+				"items": [{"item_code": item, "warehouse": "Stores", "qty": 2, "rate": 10}],
+			}
+		).insert()
+		movement = frappe.get_doc(
+			{
+				"doctype": "Books Stock Entry",
+				"purpose": "Material Receipt",
+				"items": [{"item_code": item, "t_warehouse": "Stores", "qty": 2, "basic_rate": 10}],
+			}
+		).insert()
+		journal_entry = frappe.get_doc(
+			{
+				"doctype": "Books Journal Entry",
+				"posting_date": nowdate(),
+				"user_remark": "Printed remark",
+				"accounts": [
+					{"account": self.cash.name, "debit_in_account_currency": 40},
+					{"account": self.income.name, "credit_in_account_currency": 40},
+				],
+			}
+		).insert()
+
+		for doc, print_format, expected in (
+			(receipt, "Business - Purchase Receipt", receipt.supplier),
+			(movement, "Business - Stock Entry", "Material Receipt"),
+			(journal_entry, "Business - Journal Entry", "Printed remark"),
+		):
+			with self.subTest(print_format=print_format):
+				html = get_print(doc.doctype, doc.name, print_format=print_format)
+				self.assertIn(doc.name, html)
+				self.assertIn(expected, html)
+				self.assertNotIn("{{", html)
+
 	def test_built_in_invoice_formats_print_item_names(self):
 		frappe.db.set_value("Books Item", self.item.name, "item_name", "Printed Item Name")
 		invoice = self.make_invoice()
@@ -82,6 +124,29 @@ class IntegrationTestPrinting(IntegrationTestCase):
 			with self.subTest(print_format=print_format):
 				html = get_print(invoice.doctype, invoice.name, print_format=print_format)
 				self.assertIn("Printed Item Name", html)
+
+	def test_delivery_note_prints_each_row_batch_and_serial_numbers(self):
+		received = make_account("Print Received", root_type="Liability").name
+		batch_item = make_item(self.income.name, received, is_stock_item=1, has_batch_no=1).name
+		serial_item = make_item(self.income.name, received, is_stock_item=1, has_serial_no=1).name
+		batch = make_batch(batch_item)
+		serials = [unique_name("PSN") for _ in range(2)]
+		row = {"warehouse": "Stores", "rate": 10}
+		shipment = frappe.get_doc(
+			{
+				"doctype": "Books Delivery Note",
+				"customer": self.party.name,
+				"items": [
+					{**row, "item_code": batch_item, "qty": 1, "batch_no": batch},
+					{**row, "item_code": serial_item, "qty": 2, "serial_no": "\n".join(serials)},
+				],
+			}
+		).insert()
+
+		html = get_print(shipment.doctype, shipment.name, print_format="Business - Delivery Note")
+
+		self.assertIn(f"Batch: {batch}", html)
+		self.assertIn(f"Serial No: {', '.join(serials)}", html)
 
 	def test_built_in_formats_set_their_borderless_pdf_page(self):
 		invoice = self.make_invoice()
@@ -180,6 +245,9 @@ class IntegrationTestPrinting(IntegrationTestCase):
 				"Business - Purchase Invoice": "Books Purchase Invoice",
 				"Business - Payment": "Books Payment Entry",
 				"Business - Delivery Note": "Books Delivery Note",
+				"Business - Purchase Receipt": "Books Purchase Receipt",
+				"Business - Stock Entry": "Books Stock Entry",
+				"Business - Journal Entry": "Books Journal Entry",
 				"Business-POS - Sales Invoice": "Books Sales Invoice",
 			},
 		)

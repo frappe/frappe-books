@@ -481,6 +481,40 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		second.cancel()
 		self.assertEqual(billed_state(shipment), (50, "Partially Billed"))
 
+	def test_invoices_bill_what_the_delivery_note_kept_after_its_returns(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=8, rate=10)
+		shipment = self._make_delivery_note(item, quantity=8, rate=25)
+		shipment.submit()
+		self._make_delivery_note(item, quantity=-2, rate=25, return_against=shipment.name).submit()
+
+		first = make_sales_invoice(shipment.name)
+		self.assertEqual([row.qty for row in first.items], [6])
+		first.items[0].update({"qty": 5, "stock_qty": 5})
+		first.insert().submit()
+		self.assertEqual(billed_state(shipment), (83.33, "Partially Billed"))
+
+		second = make_sales_invoice(shipment.name)
+		self.assertEqual([row.qty for row in second.items], [1])
+		second.items[0].update({"qty": 2, "stock_qty": 2})
+		self.assertRaisesRegex(frappe.ValidationError, "exceed the quantity of 6", second.insert().submit)
+
+	def test_return_after_billing_updates_what_the_delivery_note_has_left_to_bill(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		shipment = self._make_delivery_note(item, quantity=2, rate=25)
+		shipment.submit()
+		invoice = make_sales_invoice(shipment.name)
+		invoice.items[0].update({"qty": 1, "stock_qty": 1})
+		invoice.insert().submit()
+
+		returned = self._make_delivery_note(item, quantity=-1, rate=25, return_against=shipment.name)
+		returned.submit()
+		self.assertEqual(billed_state(shipment), (100, "Completed"))
+
+		returned.cancel()
+		self.assertEqual(billed_state(shipment), (50, "Partially Billed"))
+
 	def test_invoice_of_a_delivery_note_can_bill_lines_it_did_not_ship(self):
 		item, cogs, _stock = self._tracked_item()
 		service = make_item(item.item_defaults[0].income_account, cogs.name)

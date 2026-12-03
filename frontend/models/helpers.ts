@@ -16,6 +16,7 @@ import { Money } from 'pesa';
 import { Router } from 'vue-router';
 import { getDocType } from 'src/frappe/doctypes';
 import { getMappedDoc } from 'src/frappe/documents';
+import { handleErrorWithDialog } from 'src/errorHandling';
 import { toFrappeValue } from 'src/frappe/values';
 import { DateTime } from 'luxon';
 import { getReports } from 'reports';
@@ -47,7 +48,12 @@ export function getMappedDocAction(
       (action.condition?.(doc) ?? true) && fyo.can(target(doc)[0], 'create'),
     action: async (doc: FrappeDoc, router: Router) => {
       const [schemaName, mapper] = target(doc);
-      await open(await getMappedDoc(doc, schemaName, mapper), router, doc);
+      try {
+        await open(await getMappedDoc(doc, schemaName, mapper), router, doc);
+      } catch (error) {
+        // The mapper refuses what the source cannot make, such as a return of a fully returned one.
+        await handleErrorWithDialog(error, doc, true);
+      }
     },
   };
 }
@@ -270,7 +276,7 @@ export function getMakeReturnDocAction(fyo: Fyo): Action {
       fyo.isFeatureOn('enable_invoice_returns') &&
       doc.isSubmitted &&
       !doc.isReturn &&
-      !doc.is_fully_returned,
+      !doc.isFullyReturned,
     target: (doc: FrappeDoc) => [doc.schemaName, 'make_return'],
   });
 }
@@ -371,7 +377,8 @@ export function getDocStatus(doc?: RenderData | FrappeDoc): string {
     return 'Cancelled';
   }
 
-  return doc.submitted || doc.docstatus === 1 ? 'Submitted' : 'Saved';
+  // A submittable document not yet submitted is a draft, as those with a status field store it.
+  return doc.submitted || doc.docstatus === 1 ? 'Submitted' : 'Draft';
 }
 
 export function getSerialNumberStatusColumn(): ColumnConfig {

@@ -2,12 +2,18 @@ from collections import defaultdict
 
 import frappe
 from frappe import _
+from frappe.model.delete_doc import raise_link_exists_exception
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.commerce.pos import pos_profile
-from frappe_books.inventory.returns import batch_quantities, validate_moved_quantities
+from frappe_books.inventory.returns import (
+	batch_quantities,
+	remaining_quantities,
+	returned_rows,
+	validate_moved_quantities,
+)
 from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
 from frappe_books.status import store_status
 
@@ -38,7 +44,7 @@ def default_location(invoice) -> str | None:
 
 
 def validate_invoice(invoice):
-	"""Stop an invoice and the others made from its transfer from billing more than the transfer moved."""
+	"""Stop an invoice and the others made from its transfer from billing more than the transfer kept."""
 	transfer = billed_transfer(invoice, for_update=True)
 	if not transfer:
 		return
@@ -47,6 +53,7 @@ def validate_invoice(invoice):
 		transfer,
 		_billing_rows(transfer, [*_billed_rows(transfer), *invoice.items]),
 		_("Invoices of {0} exceed the quantity of {1} in {2}."),
+		moved=_kept_quantities(transfer),
 	)
 
 
@@ -59,11 +66,20 @@ def on_invoice_submit(invoice):
 
 
 def before_invoice_cancel(invoice):
-	"""Cancel the transfer made automatically from the invoice."""
-	transfer = auto_transfer(invoice)
-	if transfer:
+	"""Cancel the transfers made automatically from the invoice."""
+	transfers = auto_transfers(invoice)
+	if transfers:
+		_validate_not_returned(invoice)
+	for transfer in transfers:
 		transfer.ignore_linked_doctypes = (invoice.doctype,)
 		transfer.cancel()
+
+
+def _validate_not_returned(invoice):
+	"""Name the submitted return that keeps the invoice, before the return's transfer stops its transfer's cancel."""
+	name = frappe.db.get_value(invoice.doctype, {"return_against": invoice.name, "docstatus": 1})
+	if name:
+		raise_link_exists_exception(invoice, invoice.doctype, name)
 
 
 def on_invoice_cancel(invoice):
@@ -177,12 +193,22 @@ def billed_transfer(invoice, for_update=False):
 	return frappe.get_doc(TRANSFER_DOCTYPES[invoice.doctype], name, for_update=for_update) if name else None
 
 
-def auto_transfer(invoice):
-	"""Return the submitted transfer the invoice made on submit, which links back to the invoice."""
+def auto_transfers(invoice):
+	"""Return the submitted transfers the invoice made on submit, which link back to the invoice."""
 	if not invoice.get("make_auto_stock_transfer"):
-		return None
-	names = _source_transfers(invoice, docstatus=1)
-	return frappe.get_doc(TRANSFER_DOCTYPES[invoice.doctype], names[0]) if names else None
+		return []
+	doctype = TRANSFER_DOCTYPES[invoice.doctype]
+	return [frappe.get_doc(doctype, name) for name in _source_transfers(invoice, docstatus=1)]
+
+
+def transferred_rows(invoice):
+	"""Return the item rows of the submitted transfers made from the invoice, with the serial numbers they moved."""
+	doctype = TRANSFER_DOCTYPES[invoice.doctype]
+	return frappe.get_all(
+		_items_doctype(doctype),
+		filters={"parenttype": doctype, SOURCE_LINK_FIELDS[doctype][0]: invoice.name, "docstatus": 1},
+		fields=["item_code", "serial_no"],
+	)
 
 
 def source_invoice_name(transfer) -> str | None:
@@ -222,26 +248,28 @@ def _items_doctype(doctype):
 	return frappe.get_meta(doctype).get_field("items").options
 
 
-def _create_auto_transfer(invoice) -> str | None:
-	"""Submit a transfer of the tracked invoice rows still to transfer and return its name."""
+def _create_auto_transfer(invoice) -> bool:
+	"""Submit transfers of the tracked invoice rows still to transfer; a return makes one per transfer it
+	takes stock back to. Return whether it made any."""
 	if not invoice.get("make_auto_stock_transfer"):
-		return None
+		return False
 	rows = _stock_rows(invoice)
 	if not rows:
-		return None
+		return False
 	warehouse = _stock_location(invoice)
-	transfer = frappe.get_doc(
-		{
-			"doctype": TRANSFER_DOCTYPES[invoice.doctype],
-			invoice.party_field: invoice.party,
-			"posting_date": invoice.posting_date,
-			"posting_time": invoice.posting_time,
-			"return_against": _returned_transfer(invoice),
-			"items": [{**row, "warehouse": warehouse} for row in rows],
-		}
-	).insert(ignore_permissions=True)
-	transfer.submit()
-	return transfer.name
+	for return_against, transfer_rows in _transfer_groups(invoice, rows):
+		transfer = frappe.get_doc(
+			{
+				"doctype": TRANSFER_DOCTYPES[invoice.doctype],
+				invoice.party_field: invoice.party,
+				"posting_date": invoice.posting_date,
+				"posting_time": invoice.posting_time,
+				"return_against": return_against,
+				"items": [{**row, "warehouse": warehouse} for row in transfer_rows],
+			}
+		).insert(ignore_permissions=True)
+		transfer.submit()
+	return True
 
 
 def _store_pending_quantities(invoice):
@@ -286,15 +314,28 @@ def _moved_quantities(invoice, exclude):
 	return moved
 
 
-def _update_billed_status(invoice):
-	"""Store the share of the stock in the transfer an invoice bills that its invoices bill, and its status."""
-	transfer = billed_transfer(invoice)
-	if not transfer:
+def update_original_billed_status(transfer):
+	"""A return changes what its original has left to bill, unless the original was made from an invoice."""
+	if not transfer.return_against:
 		return
-	moved = sum(batch_quantities(transfer.items).values())
-	left = _unbilled_quantities(transfer, _billed_rows(transfer))
+	original = frappe.get_doc(transfer.doctype, transfer.return_against)
+	if not source_invoice_name(original):
+		_store_billed_status(original)
+
+
+def _update_billed_status(invoice):
+	transfer = billed_transfer(invoice)
+	if transfer:
+		_store_billed_status(transfer)
+
+
+def _store_billed_status(transfer):
+	"""Store the share of the stock the transfer kept, net of its returns, that its invoices bill, and its status."""
+	kept = _kept_quantities(transfer)
+	left = _unbilled_quantities(transfer, kept, _billed_rows(transfer))
+	moved = sum(kept.values())
 	unbilled = sum(max(quantity, 0) for quantity in left.values())
-	transfer.per_billed = flt((moved - unbilled) / moved * 100, 2) if moved else 0
+	transfer.per_billed = flt((moved - unbilled) / moved * 100, 2) if moved > 0 else 0
 	transfer.db_set("per_billed", transfer.per_billed, update_modified=False)
 	store_status(transfer)
 
@@ -314,7 +355,7 @@ def _bill_transfer(transfer, invoice):
 	transfer's rates and discounts per the row's unit."""
 	_validate_billable(transfer)
 	billed_rows = _billed_rows(transfer)
-	left = _unbilled_quantities(transfer, billed_rows)
+	left = _unbilled_quantities(transfer, _kept_quantities(transfer), billed_rows)
 	billed_serials = {serial for row in billed_rows for serial in parse_serial_numbers(row.serial_no)}
 	sources = {row.name: row for row in transfer.items}
 	detail_field = ROW_LINK_FIELDS[invoice.doctype][1]
@@ -349,12 +390,14 @@ def _unbilled_serials(value, billed_serials, stock_qty):
 	return "\n".join(serials[: int(stock_qty)]) or None
 
 
-def _unbilled_quantities(transfer, billed_rows):
-	"""Return what the transfer moved and the billed rows have not billed yet, per item and batch."""
-	left = batch_quantities(transfer.items)
-	for key, quantity in batch_quantities(_billing_rows(transfer, billed_rows)).items():
-		left[key] -= quantity
-	return left
+def _kept_quantities(transfer):
+	"""Return what the transfer moved less what its returns took back, per item and batch, as ERPNext bills."""
+	return remaining_quantities(batch_quantities(transfer.items), returned_rows(transfer))
+
+
+def _unbilled_quantities(transfer, kept, billed_rows):
+	"""Return what the transfer kept and the billed rows have not billed yet, per item and batch."""
+	return remaining_quantities(kept, _billing_rows(transfer, billed_rows))
 
 
 def _billing_rows(transfer, rows):
@@ -394,25 +437,87 @@ def _transfer_pending_stock(invoice, transfer):
 	if not rows:
 		frappe.throw(_("Invoice {0} has no stock left to transfer.").format(invoice.name))
 	warehouse = default_location(invoice)
-	transfer.return_against = _returned_transfer(invoice)
+	# A return reverses one transfer; the stock it takes back to the others is mapped once this one is in.
+	transfer.return_against, rows = _transfer_groups(invoice, rows)[0]
 	transfer.set("items", [{**row, "warehouse": warehouse} for row in rows])
 	transfer.calculate()
 
 
-def _returned_transfer(invoice) -> str | None:
-	"""Return the original invoice's transfer, as a return transfer must reverse it."""
+def _transfer_groups(invoice, rows) -> list[tuple[str | None, list[dict]]]:
+	"""Group the rows to transfer by the original transfer they take stock back to; a sale or purchase
+	returns none."""
 	if not invoice.get("return_against"):
-		return None
-	# The transfer the original bills, else the one made from it, on submit or by hand.
+		return [(None, rows)]
+	doctype = TRANSFER_DOCTYPES[invoice.doctype]
+	originals = [_returnable(doctype, name) for name in _returned_transfers(invoice)]
+	groups = defaultdict(list)
+	for row in rows:
+		for name, part in _split_return_row(row, originals):
+			groups[name].append(part)
+	return [(original.name, groups[original.name]) for original in originals if groups[original.name]]
+
+
+def _returned_transfers(invoice) -> list[str]:
+	"""Return the original invoice's transfers, as a return transfer must reverse one: the one the original
+	bills, then those made from it, on submit or by hand, oldest first."""
 	original = frappe.get_doc(invoice.doctype, invoice.return_against)
-	transfer = _billed_transfer_name(invoice.doctype, original.items) or next(
-		iter(_source_transfers(original, return_against=("is", "not set"), docstatus=1)), None
-	)
-	if not transfer:
+	billed = _billed_transfer_name(invoice.doctype, original.items)
+	names = [billed] if billed else []
+	names += _source_transfers(original, return_against=("is", "not set"), docstatus=1)
+	if not names:
 		frappe.throw(
 			_("Invoice {0} has no stock transfer to return stock against.").format(invoice.return_against)
 		)
-	return transfer
+	return names
+
+
+def _returnable(doctype, name):
+	"""What a transfer has left to take back: its quantities by item and batch, and its serial numbers."""
+	transfer = frappe.get_doc(doctype, name)
+	returned = returned_rows(transfer)
+	taken = {serial for row in returned for serial in parse_serial_numbers(row.serial_no)}
+	serials = defaultdict(list)
+	for row in transfer.items:
+		serials[row.item_code] += [s for s in parse_serial_numbers(row.serial_no) if s not in taken]
+	quantities = remaining_quantities(batch_quantities(transfer.items), returned)
+	return frappe._dict(name=name, quantities=quantities, serials=serials)
+
+
+def _split_return_row(row, originals):
+	"""Split a return row over the original transfers, in order, by what each has left to take back.
+	What none has left stays on the first, whose return checks then refuse it."""
+	key = (row["item_code"], row["batch_no"] or "")
+	quantity = abs(as_decimal(row["stock_qty"]))
+	listed = parse_serial_numbers(row["serial_no"])
+	parts = []
+	for original in originals:
+		left = original.serials[row["item_code"]]
+		if listed:
+			serials = [serial for serial in listed if serial in left]
+			count = as_decimal(len(serials))
+		else:
+			# An invoice row may leave its serial numbers to the transfer, which picks them.
+			count = min(quantity, max(original.quantities[key], 0))
+			serials = left[: int(count)]
+		if not count:
+			continue
+		parts.append((original.name, _return_part(row, count, serials)))
+		original.quantities[key] -= count
+		original.serials[row["item_code"]] = [serial for serial in left if serial not in serials]
+		listed = [serial for serial in listed if serial not in serials]
+		quantity -= count
+		if quantity <= 0:
+			return parts
+	return [*parts, (originals[0].name, _return_part(row, quantity, listed))]
+
+
+def _return_part(row, stock_qty, serials):
+	return {
+		**row,
+		"qty": -stock_qty / as_decimal(row["conversion_factor"]),
+		"stock_qty": -stock_qty,
+		"serial_no": "\n".join(serials) or None,
+	}
 
 
 def _stock_location(invoice) -> str:

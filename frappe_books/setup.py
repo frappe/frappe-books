@@ -16,6 +16,9 @@ DEFAULT_PRINT_FORMATS = {
 	"Books Purchase Invoice": "Business - Purchase Invoice",
 	"Books Payment Entry": "Business - Payment",
 	"Books Delivery Note": "Business - Delivery Note",
+	"Books Purchase Receipt": "Business - Purchase Receipt",
+	"Books Stock Entry": "Business - Stock Entry",
+	"Books Journal Entry": "Business - Journal Entry",
 }
 POS_PRINT_FORMAT = "Business-POS - Sales Invoice"
 DEFAULT_UOMS = {"Unit": 1, "Kg": 0, "Gram": 0, "Meter": 0, "Hour": 0, "Day": 0}

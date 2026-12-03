@@ -116,6 +116,10 @@ export abstract class Invoice extends FrappeDoc {
     return !!this.return_against;
   }
 
+  get isFullyReturned(): boolean {
+    return !!this.is_fully_returned;
+  }
+
   get companyCurrency(): string {
     return this.fyo.singles.SystemSettings?.currency ?? DEFAULT_CURRENCY;
   }

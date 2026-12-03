@@ -6,9 +6,10 @@ from unittest.mock import patch
 
 import frappe
 from frappe.model.mapper import make_mapped_doc
-from frappe.tests import IntegrationTestCase
+from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_to_date, now_datetime
 
+from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.books_delivery_note import (
 	make_return,
 	make_sales_invoice,
@@ -415,6 +416,57 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		invoice.make_auto_stock_transfer = 1
 		invoice.insert().submit()
 		self.assertEqual(stock_quantity(item.name, "Stores"), 1)
+
+	def test_a_return_takes_back_what_each_shipment_row_has_left(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		row = {"item_code": item.name, "warehouse": "Stores", "qty": 1}
+		shipment = self._make_delivery_note(item, 1, 25, items=[{**row, "rate": 25}, {**row, "rate": 10}])
+		shipment.submit()
+		first = make_return(shipment.name)
+		first.set("items", first.items[:1])
+		first.insert().submit()
+
+		second = make_return(shipment.name)
+
+		self.assertEqual(
+			[(row.qty, row.rate, row.dn_detail) for row in second.items], [(-1, 10, shipment.items[1].name)]
+		)
+
+	@change_settings("Books Defaults", {"delivery_note_location": "Stores"})
+	def test_an_invoice_return_takes_stock_back_from_its_rows_shipment_row(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		receivable = make_account("Receivable", account_type="Receivable").name
+		income = make_account("Income", root_type="Income").name
+		row = {"item_code": item.name, "income_account": income, "qty": 1}
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			make_customer(receivable).name,
+			receivable,
+			item.name,
+			income,
+			make_auto_stock_transfer=1,
+			make_auto_payment=0,
+			items=[{**row, "price_list_rate": 100}, {**row, "price_list_rate": 50}],
+		).submit()
+		shipped = dict(
+			frappe.get_all(
+				"Books Delivery Note Item",
+				filters={"against_sales_invoice": invoice.name},
+				fields=["si_detail", "name"],
+				as_list=True,
+			)
+		)
+
+		credit_note = map_return(invoice.doctype, invoice.name)
+		credit_note.set("items", credit_note.items[1:])
+		credit_note.update({"make_auto_stock_transfer": 1, "make_auto_payment": 0}).insert().submit()
+
+		returned = frappe.get_all(
+			"Books Delivery Note Item", filters={"against_sales_invoice": credit_note.name}, pluck="dn_detail"
+		)
+		self.assertEqual(returned, [shipped[invoice.items[1].name]])
 
 	def test_invoice_in_another_currency_bills_a_delivery_note_at_its_value(self):
 		item, _cogs, _stock = self._tracked_item()

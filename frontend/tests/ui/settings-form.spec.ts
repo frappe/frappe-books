@@ -87,3 +87,29 @@ test('the Company tab shows the company and its accounts', async ({ page }) => {
     settings(page).getByText('Write Off Account', { exact: true })
   ).toBeVisible();
 });
+
+test('closing settings with unsaved changes asks to discard them', async ({
+  page,
+}) => {
+  await settings(page).getByRole('tab', { name: 'System' }).click();
+  const bypass = page.getByRole('switch', {
+    name: 'Allow to bypass filters',
+  });
+  const wasChecked = await bypass.isChecked();
+  await bypass.click();
+
+  const discard = page.getByRole('dialog', {
+    name: 'Discard unsaved changes?',
+  });
+  await page.keyboard.press('Escape');
+  await discard.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(bypass).toBeChecked({ checked: !wasChecked });
+
+  await page.keyboard.press('Escape');
+  await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(settings(page)).toHaveCount(0);
+
+  await page.goto('/books/settings?tab=SystemSettings');
+  await waitForBooks(page);
+  await expect(bypass).toBeChecked({ checked: wasChecked });
+});

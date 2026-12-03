@@ -57,6 +57,22 @@ test('a wrong link shows Not Found and keeps the sidebar', async ({ page }) => {
   await expect(headers(page)).toContainText('Account');
 });
 
+test('a new form at /edit/<schema>/new opens with no failed request', async ({
+  page,
+}) => {
+  const failed: string[] = [];
+  page.on('response', (response) => {
+    if (response.status() >= 400) {
+      failed.push(response.url());
+    }
+  });
+  await page.goto('/books/edit/Customer/new');
+  await expect(
+    page.getByRole('textbox', { name: /^Customer Name/ })
+  ).toBeVisible();
+  expect(failed).toEqual([]);
+});
+
 test('only the current page header shows after moving between cached pages', async ({
   page,
 }) => {

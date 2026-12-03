@@ -78,6 +78,22 @@ test('selecting another address commits its ID and shows an unsaved edit', async
   await expect(page.getByText('Not Saved', { exact: true })).toBeVisible();
 });
 
+test('Enter picks the first match of the typed text, not the saved link', async ({
+  page,
+}) => {
+  const address = page.getByRole('combobox', { name: 'Address', exact: true });
+  await expect(address).toHaveValue(addressLabel);
+  await address.fill('Audit Address B-B');
+  await expect(
+    page.getByRole('option', { name: 'Audit Address B-Billing', exact: true })
+  ).toBeVisible();
+  await address.press('Enter');
+  await expect(address).toHaveValue('Audit Address B-Billing');
+  await expect
+    .poll(() => getWarehouseState(page))
+    .toEqual({ dirty: true, address: 'Audit Address B-Billing' });
+});
+
 test('clearing a link remains a real document edit', async ({ page }) => {
   const address = page.getByRole('combobox', { name: 'Address', exact: true });
   await expect(address).toHaveValue(addressLabel);

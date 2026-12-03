@@ -45,6 +45,7 @@ await build({
       export { deskTheme, getColorScheme } from './src/utils/theme';
       export { default as ListView } from './src/pages/ListView/ListView.vue';
       export { default as POS } from './src/pages/POS/POS.vue';
+      export { default as SavedInvoiceModal } from './src/pages/POS/SavedInvoiceModal.vue';
       export { default as LinkedRecordsSection } from './src/pages/CommonForm/LinkedRecordsSection.vue';
       export { getEmptyState, getListColumns } from './src/pages/ListView/listColumns';
       export { default as router } from 'src/router';
@@ -101,7 +102,7 @@ await build({
         builder.onLoad(
           {
             filter:
-              /(ListView\/ListView|pages\/POS\/POS|CommonForm\/LinkedRecordsSection)\.vue$/,
+              /(ListView\/ListView|pages\/POS\/(POS|SavedInvoiceModal)|CommonForm\/LinkedRecordsSection)\.vue$/,
           },
           async (args) => ({
             contents: (await readFile(args.path, 'utf8')).match(
@@ -237,6 +238,7 @@ export const {
   getColorScheme,
   ListView,
   POS,
+  SavedInvoiceModal,
   LinkedRecordsSection,
   getEmptyState,
   getListColumns,

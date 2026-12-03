@@ -104,6 +104,25 @@ test('inline filter labels share one size and sit beside their values', async ({
   ).not.toBe('end');
 });
 
+test('Enter in a number filter runs the report with it', async ({ page }) => {
+  await page.goto('/books/report/BalanceSheet');
+  await waitForBooks(page);
+  const months = page
+    .getByRole('group', { name: 'Filters', exact: true })
+    .getByRole('textbox', { name: 'Number of Months' });
+  await expect(months).toHaveValue('3');
+
+  const ran = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/frappe.desk.query_report.run') &&
+      request.postDataJSON().filters.count === 7
+  );
+  await months.fill('7');
+  await months.press('Enter');
+  await ran;
+  await expect(months).toBeFocused();
+});
+
 test.describe('on a phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },

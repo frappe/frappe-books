@@ -255,7 +255,7 @@ test('the System tab offers sample dates and takes custom formats and locales', 
   );
 });
 
-test("a System tab save that changes the display precision first sets Frappe's", async () => {
+test("a System tab save that changes the display precision then sets Frappe's", async () => {
   const settings = newFrappeDoc('SystemSettings');
   const saved = { ...settings.getFrappeValues(), display_precision: 2 };
   const requests = stubFrappe(({ method, body }) => {
@@ -282,7 +282,8 @@ test("a System tab save that changes the display precision first sets Frappe's",
   await settings.set('display_precision', 3);
   requests.length = 0;
   await settings.sync();
-  const [setPrecision, save] = requests;
+  const [save, setPrecision, reload] = requests;
+  assert.equal(reload.method, 'GET');
   assert.equal(
     setPrecision.path,
     '/api/method/frappe_books.frappe_books.doctype.books_system_settings.books_system_settings.set_display_precision'
@@ -291,6 +292,27 @@ test("a System tab save that changes the display precision first sets Frappe's",
   assert.deepEqual(
     [save.method, save.path],
     ['PUT', '/api/v2/document/Books System Settings/Books System Settings']
+  );
+});
+
+test('a failed System tab save leaves the display precision alone', async () => {
+  const settings = newFrappeDoc('SystemSettings');
+  const saved = { ...settings.getFrappeValues(), display_precision: 2 };
+  const requests = stubFrappe(({ method }) => {
+    if (method === 'PUT') {
+      return { status: 417, body: { errors: [{ message: 'Invalid locale' }] } };
+    }
+
+    return method === 'GET' ? { data: saved } : { message: null };
+  });
+  await settings.load();
+  await settings.set('display_precision', 3);
+
+  requests.length = 0;
+  await assert.rejects(settings.sync());
+  assert.deepEqual(
+    requests.map(({ method }) => method),
+    ['PUT']
   );
 });
 
@@ -401,7 +423,7 @@ test("the Print tab font is Frappe's print font, set through its method when cha
   await settings.set('font', 'Monospace');
   requests.length = 0;
   await settings.sync();
-  assert.deepEqual(requests.map(({ path, body }) => [path, body]).slice(0, 1), [
+  assert.deepEqual(requests.map(({ path, body }) => [path, body]).slice(1, 2), [
     [
       '/api/method/frappe_books.frappe_books.doctype.books_print_settings.books_print_settings.set_font',
       { font: 'Monospace' },

@@ -208,6 +208,7 @@ export class PaymentEntry extends FrappeDoc {
         getDocStatusListColumn(),
         'party',
         'posting_date',
+        'payment_type',
         'paid_amount',
       ],
     };

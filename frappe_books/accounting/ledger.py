@@ -31,6 +31,10 @@ class LedgerPosting:
 	def credit(self, account, amount, party=None, party_type=None):
 		self._add(self.credits, account, amount, party, party_type)
 
+	def is_empty(self):
+		"""Whether every entry rounds to zero."""
+		return not (_rounded_entries(self.debits) or _rounded_entries(self.credits))
+
 	def post(self):
 		debits = _rounded_entries(self.debits)
 		credits = _rounded_entries(self.credits)

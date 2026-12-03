@@ -99,6 +99,7 @@ test('features and totals show the fields that go with them', () => {
     },
   });
   const invoice = newInvoice('SalesInvoice', {
+    discount_after_tax_amount: fyo.pesa(3),
     loyalty_amount: fyo.pesa(5),
     conversion_rate: 80,
     base_grand_total: fyo.pesa(800),
@@ -116,6 +117,7 @@ test('features and totals show the fields that go with them', () => {
   assert.deepEqual(layout.Main.Totals, [
     'net_total',
     'total_taxes_and_charges',
+    'discount_after_tax_amount',
     'loyalty_amount',
     'base_grand_total',
     'grand_total',
@@ -594,6 +596,25 @@ test('a new date fetches the exchange rate for it again', async () => {
   assert.equal('price_list_rate' in sent.items[0], false);
 });
 
+test("a new date or exchange rate keeps a return's rates", async () => {
+  setSettings();
+  const invoice = newInvoice('SalesInvoice', {
+    customer: 'Acme',
+    currency: 'USD',
+    conversion_rate: 80,
+    return_against: 'SINV-1001',
+  });
+  invoice.push('items', { item_code: 'Pen', price_list_rate: fyo.pesa(5) });
+
+  await invoice.set('posting_date', new Date('2026-01-15'));
+  await invoice.set('conversion_rate', 82);
+  const sent = invoice.getMethodDocument({
+    keepRowNames: true,
+    clearServerFilled: true,
+  });
+  assert.equal(Number(sent.items[0].price_list_rate), 5);
+});
+
 test('a return takes quantities back, however they are typed', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice', { return_against: 'SINV-1001' });
@@ -674,6 +695,7 @@ test('amounts show in the party currency, base amounts in the company one', () =
   assert.equal(invoice.getCurrencies.grand_total(), 'USD');
   assert.equal(invoice.getCurrencies.base_grand_total(), 'INR');
   assert.equal(invoice.getCurrencies.outstanding_amount(), 'INR');
+  assert.equal(invoice.getCurrencies.loyalty_amount(), 'INR');
   assert.equal(invoice.items[0].getCurrencies.amount(), 'USD');
   assert.equal(invoice.taxes[0].getCurrencies.tax_amount(), 'USD');
   invoice.conversion_rate = 1;

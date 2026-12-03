@@ -208,6 +208,24 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			frappe.ValidationError, "made from invoice", make_receipt_invoice, receipt.name
 		)
 
+	def test_a_zero_value_invoice_posts_no_ledger_entries_and_still_moves_stock(self):
+		for make in (self._sales_invoice, self._purchase_invoice):
+			with self.subTest(make=make.__name__):
+				invoice, _item = make(make_auto_stock_transfer=1)
+				invoice.items[0].update(
+					{
+						"price_list_rate": 0,
+						"is_manual_rate": 1,
+						"discount_percentage": 0,
+						"discount_amount": 0,
+					}
+				)
+				invoice.save().submit()
+
+				self.assertEqual(ledger_entries(invoice.doctype, invoice.name), [])
+				self.assertEqual(invoice.db_get("status"), "Paid")
+				self.assertEqual(made_transfer(invoice).docstatus, 1)
+
 	def test_a_duplicate_delivery_note_is_not_linked_to_the_invoice(self):
 		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)
 		invoice.submit()

@@ -45,7 +45,7 @@ export default defineComponent({
   },
   methods: {
     getAmountLabel(status: string): string | undefined {
-      // Both in the company currency, as the server keeps them.
+      // All in the company currency, as the server keeps them.
       const outstanding = this.doc.outstanding_amount as Money | undefined;
       const baseGrandTotal = this.doc.base_grand_total as Money | undefined;
       if (status === 'Unpaid' && outstanding) {
@@ -53,7 +53,9 @@ export default defineComponent({
       }
 
       if (status === 'Partly Paid' && outstanding && baseGrandTotal) {
-        const paid = baseGrandTotal.sub(outstanding);
+        // Redeemed loyalty points are not a payment.
+        const loyalty = (this.doc.loyalty_amount as Money | undefined) ?? 0;
+        const paid = baseGrandTotal.sub(loyalty).sub(outstanding);
         return this.t`Partly Paid ${this.formatAmount(paid)}`;
       }
 

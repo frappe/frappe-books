@@ -9,6 +9,7 @@ from frappe_books.commerce.pricing import row_pricing_rule
 from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_opening_entry import (
 	start_pos_shift,
 )
+from frappe_books.frappe_books.doctype.books_quotation.books_quotation import make_sales_invoice
 from frappe_books.tests.accounting import (
 	ensure_user,
 	foreign_currency,
@@ -338,20 +339,41 @@ class IntegrationTestPricing(IntegrationTestCase):
 				self.assertEqual([row.stock_qty for row in free_rows], [free_quantity])
 				self.assertEqual(len(invoice.pricing_rules), 1)
 
-	def test_rule_discount_amount_is_capped_at_the_row_amount(self):
+	def test_rule_discount_amount_is_per_unit_and_capped_at_the_unit_rate(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
-		self._pricing_rule(rate_or_discount="Discount Amount", discount_amount=10)
-		invoice = make_invoice(
-			"Books Sales Invoice",
-			self.party.name,
-			self.receivable.name,
-			self.item.name,
-			self.income.name,
-			items=[{"item_code": self.item.name, "qty": 1, "price_list_rate": 4}],
-		)
+		self._pricing_rule(rate_or_discount="Discount Amount", discount_amount=5)
+		for rate, discount, total in ((33.33, 5, Decimal("84.99")), (4, 4, 0)):
+			with self.subTest(rate=rate):
+				invoice = make_invoice(
+					"Books Sales Invoice",
+					self.party.name,
+					self.receivable.name,
+					self.item.name,
+					self.income.name,
+					items=[{"item_code": self.item.name, "qty": 3, "price_list_rate": rate}],
+				)
 
-		self.assertEqual(invoice.items[0].discount_amount, 4)
-		self.assertEqual(invoice.grand_total, 0)
+				self.assertEqual(invoice.items[0].discount_amount, discount)
+				self.assertEqual(invoice.grand_total, total)
+
+	def test_quote_applies_pricing_rules_as_its_invoice_does(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		rule = self._pricing_rule(rate_or_discount="Discount Percentage", discount_percentage=25)
+		quote = make_invoice(
+			"Books Quotation",
+			self.party.name,
+			None,
+			self.item.name,
+			None,
+			quotation_to="Books Customer",
+			items=[{"item_code": self.item.name, "qty": 2, "price_list_rate": 100}],
+		)
+		quote.submit()
+		invoice = make_sales_invoice(quote.name)
+
+		self.assertEqual(row_pricing_rule(quote.items[0]), rule.name)
+		self.assertEqual([row.pricing_rule for row in quote.pricing_rules], [rule.name])
+		self.assertEqual((quote.grand_total, invoice.grand_total), (150, 150))
 
 	def test_a_disabled_rule_does_not_apply(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)

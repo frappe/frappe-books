@@ -520,7 +520,15 @@ export async function commonDocDelete(
 }
 
 export async function commonDocCancel(doc: FrappeDoc): Promise<boolean> {
-  const linkedDocs = await getDocsToCancel(doc);
+  let linkedDocs: LinkedDoc[];
+  try {
+    // The server refuses here what blocks the cancellation, such as a submitted return.
+    linkedDocs = await getDocsToCancel(doc);
+  } catch (err) {
+    await handleErrorWithDialog(err as Error, doc, true);
+    return false;
+  }
+
   const cancelled = await cancelDocWithPrompt(doc, linkedDocs);
   if (cancelled) {
     showActionToast(doc, 'cancel');

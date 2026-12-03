@@ -18,7 +18,8 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { InvoiceItem } from './InvoiceItem';
 import type { TaxesAndCharges } from './TaxesAndCharges';
 
-// A new rate for rows priced by the server follows these and the party.
+// A new rate for rows priced by the server follows these and the party;
+// a return keeps its original's rates.
 const RATE_SOURCE_FIELDS = [
   'posting_date',
   'transaction_date',
@@ -26,6 +27,12 @@ const RATE_SOURCE_FIELDS = [
   'buying_price_list',
   'currency',
   'conversion_rate',
+];
+// The server keeps these in the company currency.
+const COMPANY_CURRENCY_FIELDS = [
+  'base_grand_total',
+  'outstanding_amount',
+  'loyalty_amount',
 ];
 /** Invoice and quote fields: links that offer no Create, items edited in the row editor, and a narrow tax template. */
 export const INVOICE_FIELDS = {
@@ -89,8 +96,9 @@ export abstract class Invoice extends FrappeDoc {
   constructor(schema: Schema, data: DocValueMap, fyo: Fyo) {
     super(schema, data, fyo);
     setCurrencies(this, () => this.documentCurrency);
-    this.getCurrencies.base_grand_total = () => this.companyCurrency;
-    this.getCurrencies.outstanding_amount = () => this.companyCurrency;
+    for (const fieldname of COMPANY_CURRENCY_FIELDS) {
+      this.getCurrencies[fieldname] = () => this.companyCurrency;
+    }
   }
 
   /** Invoices post ledger entries, which the form offers to show after submit. */
@@ -224,6 +232,13 @@ export abstract class Invoice extends FrappeDoc {
     return !this.fyo.isFeatureOn('enable_inventory');
   }
 
+  /** Rules of the fields sales and quotes have and purchases lack. */
+  get salesHidden(): HiddenMap {
+    return {
+      pricing_rules: () => !this.fyo.isFeatureOn('enable_pricing_rule'),
+    };
+  }
+
   /** Rules of the fields invoices have and quotes lack: follow-ups on submit, and returns. */
   get postingHidden(): HiddenMap {
     return {
@@ -260,7 +275,9 @@ export abstract class Invoice extends FrappeDoc {
       );
     }
 
-    if (isPartyChange || RATE_SOURCE_FIELDS.includes(arg.changed ?? '')) {
+    const isRateSourceChange =
+      isPartyChange || RATE_SOURCE_FIELDS.includes(arg.changed ?? '');
+    if (isRateSourceChange && !this.isReturn) {
       this.repriceRows();
     }
 

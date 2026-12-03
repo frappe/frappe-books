@@ -148,13 +148,33 @@ class IntegrationTestUnits(IntegrationTestCase):
 					(120, 10, 24, 240),
 				)
 
-	def test_invoice_row_rate_of_the_stock_unit_is_rounded(self):
+	def test_invoice_row_rate_of_the_stock_unit_is_not_rounded(self):
 		party = make_customer(make_account("Unit Receivable", account_type="Receivable").name).name
 		row = {"item_code": self.item.name, "uom": self.box, "qty": 1, "price_list_rate": 40}
 		invoice = insert({"doctype": "Books Sales Invoice", "customer": party, "items": [row]})
 
 		saved = frappe.get_doc("Books Sales Invoice", invoice["name"]).items[0]
-		self.assertEqual((saved.price_list_rate, saved.stock_uom_rate), (40, 3.33))
+		self.assertEqual((saved.price_list_rate, saved.stock_uom_rate), (40, 3.333333333))
+
+	def test_a_rate_per_unit_below_a_cent_is_not_rounded_away(self):
+		customer = make_customer(make_account("Unit Receivable", account_type="Receivable").name).name
+		payable = make_account("Unit Payable", root_type="Liability", account_type="Payable").name
+		gram = make_uom("Gram")
+		item = make_item(
+			self.income.name,
+			self.expense.name,
+			stock_uom=make_uom("Kilogram"),
+			standard_rate=2,
+			uoms=[{"uom": gram, "conversion_factor": 0.001}],
+		)
+		row = {"item_code": item.name, "uom": gram, "qty": 750}
+		for doctype, values in (
+			("Books Sales Invoice", {"customer": customer}),
+			("Books Purchase Invoice", {"supplier": make_supplier(payable).name, "credit_to": payable}),
+		):
+			with self.subTest(doctype=doctype):
+				saved = insert({"doctype": doctype, "items": [row], **values})
+				self.assertEqual((saved["items"][0]["price_list_rate"], saved["grand_total"]), (0.002, 1.5))
 
 	def test_a_manual_rate_per_box_is_kept(self):
 		party = make_customer(make_account("Unit Receivable", account_type="Receivable").name).name
@@ -165,7 +185,8 @@ class IntegrationTestUnits(IntegrationTestCase):
 		saved = insert({**values, "items": [{**row, "price_list_rate": 100}]})["items"][0]
 		for result in (previewed.items[0].as_dict(), saved):
 			self.assertEqual(
-				(result["price_list_rate"], result["stock_uom_rate"], result["amount"]), (100, 8.33, 200)
+				(result["price_list_rate"], round(result["stock_uom_rate"], 9), result["amount"]),
+				(100, 8.333333333, 200),
 			)
 
 	def test_row_unit_must_be_a_unit_of_the_item(self):

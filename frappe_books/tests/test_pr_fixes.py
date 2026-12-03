@@ -15,6 +15,7 @@ from frappe_books.tests.accounting import (
 	make_invoice,
 	make_item,
 	make_supplier,
+	make_tax,
 	restored_company_settings,
 	set_company_value,
 )
@@ -128,12 +129,31 @@ class IntegrationTestPrFixes(IntegrationTestCase):
 			)
 			invoice.save().submit()
 			self.assertEqual(invoice.grand_total, total)
+			discount = invoice.discount_after_tax_amount
+			self.assertEqual(invoice.net_total + invoice.total_taxes_and_charges - discount, total)
 			row_tax = sum(detail.amount for detail in invoice.item_wise_tax_details)
 			self.assertEqual(invoice.items[0].amount + row_tax, taxed_total)
 			entries = ledger_entries(invoice.doctype, invoice.name)
 			self.assertEqual(
 				sum(Decimal(str(row.debit or 0)) - Decimal(str(row.credit or 0)) for row in entries), 0
 			)
+
+	def test_a_discount_after_tax_takes_at_most_the_row_with_its_taxes(self):
+		invoice, _, _ = self.make_invoice("Receive")
+		invoice.discount_after_tax = 1
+		invoice.items[0].update(
+			{
+				"price_list_rate": 100,
+				"item_tax_template": make_tax(self.income.name).name,
+				"discount_amount": 110,
+			}
+		)
+		invoice.save()
+		self.assertEqual(invoice.grand_total, 0)
+
+		invoice.items[0].discount_amount = 111
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed the row amount with taxes"):
+			invoice.save()
 
 	def test_currency_precision_follows_currency_not_country(self):
 		for country, currency, precision in (("Japan", "USD", 2), ("India", "JPY", 0), ("Japan", "JPY", 0)):

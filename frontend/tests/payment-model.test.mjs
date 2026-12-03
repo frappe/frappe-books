@@ -305,6 +305,7 @@ test('the payment lists show, filter and open by party type', () => {
     'status',
     'party',
     'posting_date',
+    'payment_type',
     'paid_amount',
   ]);
   // A transfer has no party; both lists show it.

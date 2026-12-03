@@ -22,7 +22,7 @@ from frappe_books.accounting.money import (
 )
 from frappe_books.accounting.party import PartyDocumentMixin, party_account
 from frappe_books.accounting.payment import default_payment_account, map_invoice_payment
-from frappe_books.accounting.taxes import calculate_taxes, set_taxes
+from frappe_books.accounting.taxes import TaxCalculation, calculate_taxes, set_taxes
 from frappe_books.commerce import pricing
 from frappe_books.commerce.pos import pos_customer
 from frappe_books.company import company_value
@@ -79,6 +79,11 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 	def document_date(self):
 		return self.get(self.date_field)
 
+	@property
+	def discount_after_tax_amount(self):
+		"""The discounts the totals take off after tax, so that they add up to the grand total."""
+		return item_discount(self) if self.discount_after_tax else 0
+
 	def calculate(self, drop_invalid_coupons=False):
 		"""Fill defaults, apply pricing and set the taxes and totals, without writing anything."""
 		returns.set_quantity_signs(self.items, bool(self.get("return_against")))
@@ -87,8 +92,14 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		calculate_invoice(self)
 
 	def set_prices(self, drop_invalid_coupons=False):
-		"""Fill the defaults, standard rates included; sales also apply pricing rules."""
-		self.populate_defaults()
+		"""Fill the defaults, standard rates included; sales and quotes also apply pricing rules and coupons.
+
+		A return keeps its original's prices.
+		"""
+		if self.is_purchase or self.get("return_against"):
+			self.populate_defaults()
+		else:
+			pricing.price(self, drop_invalid_coupons)
 
 	def populate_defaults(self):
 		"""Fill the POS, party and row defaults."""
@@ -135,6 +146,7 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
 
 
+INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 INVOICE_FEATURES = {
 	"return_against": "enable_invoice_returns",
 	"coupon_code": "enable_coupon_code",
@@ -215,7 +227,10 @@ class PostingInvoiceController(InvoiceController):
 		settlement.open_balance(self)
 
 	def on_submit(self):
-		self.get_ledger_posting().post()
+		posting = self.get_ledger_posting()
+		# A zero-value invoice posts nothing, as in ERPNext; its stock still moves.
+		if not posting.is_empty():
+			posting.post()
 		settlement.refresh_party(self.party_type, self.party)
 		invoice_transfer.on_invoice_submit(self)
 		if self.return_against:
@@ -246,6 +261,7 @@ class PostingInvoiceController(InvoiceController):
 		self.reload()
 
 	def before_cancel(self):
+		returns.validate_no_submitted_returns(self.doctype, self.name)
 		invoice_transfer.before_invoice_cancel(self)
 		settlement.clear_balance(self)
 
@@ -274,12 +290,21 @@ class PostingInvoiceController(InvoiceController):
 
 @frappe.whitelist()
 def get_payments_to_cancel(doctype: str, name: str) -> list[dict]:
-	"""Return the submitted payments that cancelling an invoice also cancels.
+	"""Return the submitted payments of an invoice, which cancelling it also cancels.
 
-	Other submitted documents that link to the invoice, like returns, still block its cancellation.
+	A submitted return blocks the cancellation, so it is reported before the user confirms.
 	"""
-	linked = linked_with.get_submitted_linked_docs(doctype, name)
-	return [doc for doc in linked["docs"] if doc["doctype"] == "Books Payment Entry"]
+	if doctype not in INVOICE_DOCTYPES:
+		frappe.throw(_("Only invoices list the payments their cancellation cancels."))
+	frappe.has_permission(doctype, "cancel", doc=name, throw=True)
+	returns.validate_no_submitted_returns(doctype, name)
+	payments = frappe.get_all(
+		"Books Payment Entry Reference",
+		filters={"reference_doctype": doctype, "reference_name": name, "docstatus": 1},
+		pluck="parent",
+		distinct=True,
+	)
+	return [{"doctype": "Books Payment Entry", "name": payment, "docstatus": 1} for payment in payments]
 
 
 def calculate_invoice(invoice):
@@ -294,7 +319,9 @@ def calculate_invoice(invoice):
 
 def _calculate_row(invoice, row):
 	"""ERPNext's row: the rate is the price list rate less the discount per unit, and the amount is
-	the rate times the quantity. Discounts after tax leave the rate at the price list rate."""
+	the rate times the quantity. Discounts after tax leave the rate at the price list rate.
+
+	Only the amount rounds to the currency, as a rate per unit can be less than its smallest unit."""
 	currency = invoice.get("currency")
 	price = as_decimal(row.price_list_rate)
 	percentage = as_decimal(row.discount_percentage)
@@ -302,9 +329,9 @@ def _calculate_row(invoice, row):
 		row.discount_amount = rounded(price * percentage / 100, currency)
 	discount = 0 if invoice.discount_after_tax else _unit_discount(row, price)
 	rate = price - discount
-	row.rate = row.net_rate = rounded(rate, currency)
+	row.rate = row.net_rate = rate
 	row.amount = row.net_amount = rounded(rate * as_decimal(row.qty), currency)
-	row.stock_uom_rate = rounded(rate / as_decimal(row.conversion_factor or 1), currency)
+	row.stock_uom_rate = rate / as_decimal(row.conversion_factor or 1)
 
 
 def _unit_discount(row, price):
@@ -367,6 +394,8 @@ def validate_invoice(invoice):
 		)
 	for row in invoice.items:
 		_validate_row(invoice, row)
+	if invoice.discount_after_tax:
+		_validate_after_tax_discounts(invoice)
 	_validate_row_accounts(invoice)
 	validate_tax_accounts(invoice.taxes)
 	_validate_total_sign(invoice)
@@ -442,6 +471,21 @@ def _validate_row_discount(invoice, row):
 		frappe.throw(_("Item discount amount cannot exceed the row rate."))
 
 
+def _validate_after_tax_discounts(invoice):
+	"""A row's discount amount after tax takes at most the row's amount with its taxes; a percentage
+	of up to 100 cannot take more."""
+	calculation = TaxCalculation(invoice)
+	currency = invoice.get("currency")
+	for row in invoice.items:
+		if as_decimal(row.discount_percentage):
+			continue
+		discount = as_decimal(row.discount_amount) * abs(as_decimal(row.qty))
+		if rounded(discount, currency) > rounded(abs(calculation.taxed_total(row)), currency):
+			frappe.throw(
+				_("Row #{0}: Item discount cannot exceed the row amount with taxes.").format(row.idx)
+			)
+
+
 class InvoicePosting(LedgerPosting):
 	"""An invoice's ledger entries, in base currency, on the party's side or the items' side.
 
@@ -502,13 +546,29 @@ def _party_defaults(invoice):
 
 
 def _populate_currency(invoice, party_currency):
-	"""Bill in the party's currency; the company currency needs no exchange rate."""
+	"""Bill in the party's currency; the company currency needs no exchange rate.
+
+	A saved draft that a new party moves to another currency takes that currency's exchange rate and
+	standard rates.
+	"""
 	company = company_currency()
 	invoice.currency = party_currency or company
+	saved = invoice.get_doc_before_save()
+	if saved and saved.currency != invoice.currency:
+		invoice.conversion_rate = None
+		if not invoice.get("return_against"):
+			_clear_standard_rates(invoice.get("items", []))
 	if invoice.currency == company:
 		invoice.conversion_rate = 1
 	elif not invoice.get("conversion_rate"):
 		invoice.conversion_rate = exchange_rate(invoice.currency, company, invoice.document_date)
+
+
+def _clear_standard_rates(rows):
+	"""Let rows take the standard rate again, except free rows and rates the user set."""
+	for row in rows:
+		if not (row.is_manual_rate or row.get("is_free_item")):
+			row.price_list_rate = None
 
 
 def _populate_row(invoice, row, item, rates):
@@ -520,7 +580,7 @@ def _populate_row(invoice, row, item, rates):
 	if row.get("item_tax_template") is None:
 		row.item_tax_template = item.item_tax_template
 	if not row.price_list_rate and not (row.is_manual_rate or row.get("is_free_item")):
-		row.price_list_rate = pricing.standard_rate(invoice, row, rates)
+		row.price_list_rate = pricing.standard_rate(row, rates)
 	account_field = invoice.item_account_field
 	if account_field and not row.get(account_field):
 		row.set(account_field, item.get(account_field))

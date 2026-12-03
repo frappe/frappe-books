@@ -97,6 +97,15 @@ def set_quantity_signs(rows, is_return):
 				row.set(fieldname, sign * abs(flt(row.get(fieldname))))
 
 
+def validate_no_submitted_returns(doctype, name):
+	"""An invoice with submitted returns cannot be cancelled before them."""
+	names = frappe.get_all(doctype, filters={"return_against": name, "docstatus": 1}, pluck="name")
+	if names:
+		frappe.throw(
+			_("Cancel the returns of {0} first: {1}.").format(name, ", ".join(names)), frappe.LinkExistsError
+		)
+
+
 def validate_return(invoice):
 	original = frappe.get_doc(invoice.doctype, invoice.return_against, for_update=True)
 	if original.docstatus != 1 or original.get("return_against"):

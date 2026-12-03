@@ -21,12 +21,14 @@
   "totals_section",
   "net_total",
   "total_taxes_and_charges",
+  "discount_after_tax_amount",
   "base_grand_total",
   "grand_total",
   "currency",
   "conversion_rate",
   "references_section_break_24",
   "terms",
+  "pricing_rules",
   "item_wise_tax_details",
   "amended_from",
   "settings_tab_break_19",
@@ -144,6 +146,14 @@
    "read_only": 1
   },
   {
+   "depends_on": "discount_after_tax_amount",
+   "fieldname": "discount_after_tax_amount",
+   "fieldtype": "Currency",
+   "is_virtual": 1,
+   "label": "Discount",
+   "read_only": 1
+  },
+  {
    "depends_on": "eval:doc.conversion_rate != 1 && doc.base_grand_total",
    "fieldname": "base_grand_total",
    "fieldtype": "Currency",
@@ -182,6 +192,14 @@
    "fieldtype": "Text Editor",
    "label": "Notes",
    "placeholder": "Add quote terms"
+  },
+  {
+   "depends_on": "pricing_rules",
+   "fieldname": "pricing_rules",
+   "fieldtype": "Table",
+   "label": "Pricing Rule Detail",
+   "options": "Books Pricing Rule Detail",
+   "read_only": 1
   },
   {
    "fieldname": "item_wise_tax_details",
@@ -226,7 +244,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-07 12:00:00.000000",
+ "modified": "2026-12-03 12:00:01.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Quotation",

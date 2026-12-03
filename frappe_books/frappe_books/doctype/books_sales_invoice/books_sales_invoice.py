@@ -62,6 +62,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		customer: DF.Link
 		debit_to: DF.Link
 		discount_after_tax: DF.Check
+		discount_after_tax_amount: DF.Currency
 		grand_total: DF.Currency
 		is_fully_returned: DF.Check
 		is_pos: DF.Check
@@ -102,13 +103,6 @@ class BooksSalesInvoice(PostingInvoiceController):
 	party_account_field = "debit_to"
 	party_default_fields = (*PostingInvoiceController.party_default_fields, "loyalty_program")
 	item_account_field = "income_account"
-
-	def set_prices(self, drop_invalid_coupons=False):
-		"""Apply pricing rules and coupons too; a return keeps its original's prices."""
-		if self.return_against:
-			super().set_prices()
-		else:
-			pricing.price(self, drop_invalid_coupons)
 
 	def populate_party_defaults(self):
 		"""Also join the customer's loyalty program; a return keeps its original's."""
@@ -246,11 +240,11 @@ class BooksSalesInvoice(PostingInvoiceController):
 	def _validate_pos_rates(self, rows):
 		rates = pricing.standard_rates(self)
 		for row in rows:
-			rate = pricing.standard_rate(self, row, rates)
+			rate = pricing.standard_rate(row, rates)
 			# Rows without a standard rate, or priced by a rule, keep the rate they have.
 			if rate is None or pricing.is_rule_priced(row, "rate"):
 				continue
-			if rounded(row.price_list_rate, self.currency) != rate:
+			if rounded(row.price_list_rate, self.currency) != rounded(rate, self.currency):
 				frappe.throw(
 					_("The POS profile does not allow changing the rate of {0}.").format(row.item_code)
 				)

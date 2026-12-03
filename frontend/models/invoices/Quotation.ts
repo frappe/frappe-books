@@ -1,9 +1,15 @@
 import { Fyo } from 'fyo';
-import { Action, FiltersMap, ListViewSettings } from 'fyo/model/types';
+import {
+  Action,
+  FiltersMap,
+  HiddenMap,
+  ListViewSettings,
+} from 'fyo/model/types';
 import { getDocStatusListColumn, getQuoteActions } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import { INVOICE_FIELDS, Invoice, SALES_FILTERS } from './Invoice';
 import { QuotationItem } from './InvoiceItem';
+import { PricingRuleDetail } from './PricingRuleDetail';
 import { TaxesAndCharges } from './TaxesAndCharges';
 
 /** A quote to a customer or a lead; its Type names the doctype of its party. */
@@ -40,10 +46,15 @@ export class Quotation extends Invoice {
       'terms',
       'status',
       'quotation_to',
+      'pricing_rules',
     ],
   };
   static override partyField = 'party_name';
-  static override rowModels = { items: QuotationItem, taxes: TaxesAndCharges };
+  static override rowModels = {
+    items: QuotationItem,
+    taxes: TaxesAndCharges,
+    pricing_rules: PricingRuleDetail,
+  };
   // The exchange rate is the one on the quote's date.
   static override refills = { transaction_date: ['conversion_rate'] };
 
@@ -52,6 +63,8 @@ export class Quotation extends Invoice {
     ...Invoice.filters,
     selling_price_list: SALES_FILTERS.selling_price_list,
   };
+
+  override hidden: HiddenMap = { ...this.hidden, ...this.salesHidden };
 
   /** Quotes post no ledger entries. */
   override get isTransactional(): boolean {

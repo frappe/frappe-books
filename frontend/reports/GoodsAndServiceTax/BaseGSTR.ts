@@ -63,10 +63,11 @@ export abstract class BaseGSTR extends Report {
         label: t`Place`,
         placeholder: t`Place`,
         fieldname: 'place',
-        // The server boots the states by GST state code.
-        options: Object.entries(this.fyo.store.indianStates).map(
-          ([code, state]) => ({ value: code, label: state })
-        ),
+        // The server boots the states by GST state code. Object.entries puts
+        // codes 10 and up before 01-09, so sort by code.
+        options: Object.entries(this.fyo.store.indianStates)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([code, state]) => ({ value: code, label: state })),
       } as OptionField,
       {
         fieldtype: 'Date',

@@ -234,21 +234,17 @@ def _consume_layers(queue, quantity, rate):
 
 
 def _remove_at_rate(queue, quantity, rate):
-	"""Take stock out at a fixed rate from the layers at that rate, as ERPNext does.
-
-	When too little stock is at that rate, the layers merge into one at the average cost left.
-	"""
+	"""Take stock out of the layers at a fixed rate first, then of the oldest layers at their own
+	rates, as ERPNext does."""
+	value_change = as_decimal(0)
 	remaining = quantity
 	for layer in queue:
 		if layer[1] == rate and remaining:
 			taken = min(remaining, layer[0])
 			layer[0] -= taken
 			remaining -= taken
+			value_change -= taken * rate
 	layers = [layer for layer in queue if layer[0]]
-	if remaining:
-		quantity_left = sum(layer[0] for layer in layers) - remaining
-		value_left = sum(layer[0] * layer[1] for layer in layers) - remaining * rate
-		layers = [[quantity_left, value_left / quantity_left]] if quantity_left > 0 else []
 	queue.clear()
 	queue.extend(layers)
-	return -quantity * rate
+	return value_change + _consume_layers(queue, -remaining, rate)

@@ -58,6 +58,17 @@ class IntegrationTestBooksSetupWizard(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			wizard.save(ignore_permissions=True)
 
+	def test_bank_name_cannot_be_another_account(self):
+		for bank_name in ("Sales", "cash"):
+			with self.subTest(bank_name=bank_name):
+				wizard = self._wizard(bank_name=bank_name)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "already an account", wizard.save, ignore_permissions=True
+				)
+		# A rerun keeps the bank ledger the first run made.
+		bank = make_account("Test Bank", account_type="Bank").name
+		self._wizard(bank_name=bank).save(ignore_permissions=True)
+
 	def test_setup_creates_standard_accounts_and_defaults(self):
 		payment_accounts = ("sales_payment_account", "purchase_payment_account")
 		frappe.db.set_single_value("Books Defaults", dict.fromkeys(payment_accounts))

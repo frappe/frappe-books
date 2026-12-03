@@ -16,7 +16,7 @@ await build({
     contents: `
       export { FrappeDoc, afterPause, setPreviewScheduler } from './src/frappe/document';
       export { registerFrappeModels, isFrappeBacked, getDocType, setDocType } from './src/frappe/doctypes';
-      export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, newFrappeDoc } from './src/frappe/documents';
+      export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, hasUnsavedEdits, newFrappeDoc } from './src/frappe/documents';
       export { useBooksDoc } from './src/frappe/useBooksDoc';
       export { evaluateCondition } from './src/frappe/dependsOn';
       export { getCompanyRow, getCompanyRowValue, setCompanyRowValue } from './src/frappe/companyRow';
@@ -41,6 +41,7 @@ await build({
       export { getSidebarConfig } from './src/utils/sidebarConfig';
       export { getAppMenuItems } from './src/utils/appMenu';
       export { docsPathRef } from './src/utils/refs';
+      export { getRoutePage } from './src/utils/routePage';
       export { deskTheme, getColorScheme } from './src/utils/theme';
       export { default as ListView } from './src/pages/ListView/ListView.vue';
       export { default as POS } from './src/pages/POS/POS.vue';
@@ -153,6 +154,7 @@ export const {
   setDocType,
   getFrappeDoc,
   getFrappeDocOrNew,
+  hasUnsavedEdits,
   newFrappeDoc,
   useBooksDoc,
   evaluateCondition,
@@ -230,6 +232,7 @@ export const {
   getSidebarConfig,
   getAppMenuItems,
   docsPathRef,
+  getRoutePage,
   deskTheme,
   getColorScheme,
   ListView,

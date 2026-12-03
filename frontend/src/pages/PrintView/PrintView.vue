@@ -132,6 +132,7 @@ import {
 import type { FrappeDoc } from 'src/frappe/document';
 import { t } from 'fyo';
 import { Action } from 'fyo/model/types';
+import { NotFoundError } from 'fyo/utils/errors';
 import { snakeCase } from 'lodash';
 import { PrintFormat } from 'models/baseModels/PrintFormat';
 import { ModelNameEnum } from 'models/types';
@@ -214,6 +215,7 @@ export default defineComponent({
   data() {
     return {
       doc: null,
+      isMissing: false,
       scale: 1,
       print: null,
       templateDoc: null,
@@ -222,6 +224,7 @@ export default defineComponent({
       templateRequest: 0,
     } as {
       doc: null | FrappeDoc;
+      isMissing: boolean;
       scale: number;
       print: null | PrintHTML;
       templateDoc: null | PrintFormat;
@@ -232,13 +235,16 @@ export default defineComponent({
   },
   computed: {
     helperMessage() {
+      const label = getSchema(this.schemaName)?.label ?? this.schemaName;
+      if (this.isMissing) {
+        return this.t`${label} ${this.name} not found`;
+      }
+
       if (!this.doc) {
         return '';
       }
 
       if (!this.templateList.length) {
-        const label = getSchema(this.schemaName)?.label ?? this.schemaName;
-
         return this.t`No print templates found for entry type ${label}`;
       }
 
@@ -357,7 +363,15 @@ export default defineComponent({
     async initialize() {
       // The hints wait for the doc, so they don't flash while the list loads.
       await this.setTemplateList();
-      this.doc = await getFrappeDoc(this.schemaName, this.name);
+      try {
+        this.doc = await getFrappeDoc(this.schemaName, this.name);
+      } catch (error) {
+        this.isMissing = error instanceof NotFoundError;
+        if (!this.isMissing) {
+          throw error;
+        }
+        return;
+      }
       await this.setTemplateFromDefault();
       if (!this.templateDoc && this.templateList.length) {
         await this.onTemplateNameChange(this.templateList[0]);
@@ -376,6 +390,7 @@ export default defineComponent({
     reset() {
       this.templateRequest += 1;
       this.doc = null;
+      this.isMissing = false;
       this.print = null;
       this.templateList = [];
       this.templateDoc = null;

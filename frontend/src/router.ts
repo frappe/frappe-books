@@ -5,6 +5,7 @@ import GetStarted from 'src/pages/GetStarted.vue';
 import MobileSearch from 'src/mobile/search/MobileSearch.vue';
 import ImportWizard from 'src/pages/ImportWizard.vue';
 import ListView from 'src/pages/ListView/ListView.vue';
+import NotFound from 'src/pages/NotFound.vue';
 import PrintView from 'src/pages/PrintView/PrintView.vue';
 import ReportPrintView from 'src/pages/PrintView/ReportPrintView.vue';
 import QuickEditForm from 'src/pages/QuickEditForm.vue';
@@ -16,7 +17,7 @@ import type { HistoryState, RouteLocationNormalized } from 'vue-router';
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router';
 import { isDesktopOnly } from './mobile/availability';
 import { historyState, settingsDialog } from './utils/refs';
-import { isMobile } from './utils/viewport';
+import { isDesktopPageOpen, isMobile } from './utils/viewport';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -68,14 +69,9 @@ const routes: RouteRecordRaw[] = [
         const { schemaName } = route.params;
         const pageTitle = route.params.pageTitle ?? '';
 
-        // Frappe filters, as JSON.
-        const filterString = route.query.filters;
-        const filters =
-          typeof filterString === 'string' ? JSON.parse(filterString) : [];
-
         return {
           schemaName,
-          filters,
+          filters: parseFilters(route.query.filters),
           pageTitle,
         };
       },
@@ -160,7 +156,23 @@ const routes: RouteRecordRaw[] = [
       edit: (route) => route.query,
     },
   },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'Not Found',
+    component: NotFound,
+  },
 ];
+
+/** Frappe filters, as JSON; a link with others opens the list unfiltered. */
+function parseFilters(filters: unknown): unknown[] {
+  try {
+    const parsed: unknown =
+      typeof filters === 'string' ? JSON.parse(filters) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 const router = createRouter({
   routes,
@@ -179,6 +191,9 @@ router.beforeEach((to, from) => {
 });
 
 router.afterEach(() => {
+  // Not `to`: a cancelled navigation, like Settings, leaves the page open.
+  const route = router.currentRoute.value;
+  isDesktopPageOpen.value = !isMobile.value && isDesktopOnly(route);
   const state = history.state as HistoryState;
   historyState.forward = !!state.forward;
   historyState.back = !!state.back;

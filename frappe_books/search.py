@@ -173,6 +173,18 @@ def rebuild_search_index():
 
 
 def update_doc_index(doc: Document, method=None):
+	"""Indexes a saved document Books searches once the save commits.
+
+	Frappe only queues it, and indexes the queue every five minutes.
+	"""
+	if doc.doctype not in get_search_doctypes():
+		return
+
+	queue_skipped_doc(doc)
+	frappe.enqueue("frappe.search.sqlite_search.index_docs_in_queue", enqueue_after_commit=True)
+
+
+def queue_skipped_doc(doc: Document):
 	"""Queues a saved document Books searches, when Frappe's own update stops before Books' search."""
 	search = get_skipped_search()
 	if not search or doc.doctype not in search.doc_configs:

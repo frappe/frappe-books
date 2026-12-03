@@ -658,7 +658,8 @@ export default defineComponent({
     },
     async saveTemplate(): Promise<void> {
       const template = this.importer.getCSVTemplate();
-      const templateName = this.importType + ' ' + this.t`Template`;
+      const label = getSchema(this.importType)?.label ?? this.importType;
+      const templateName = label + ' ' + this.t`Template`;
       downloadFile(template, `${templateName}.csv`, 'text/csv;charset=utf-8');
     },
     async preImportValidations(): Promise<boolean> {

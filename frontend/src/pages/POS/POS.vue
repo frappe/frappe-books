@@ -284,7 +284,12 @@ import {
   type POSPermissions,
 } from 'src/utils/posSetup';
 import { usePOSShift } from 'src/utils/posShift';
-import { getFrappeDoc, getMappedDoc, newFrappeDoc } from 'src/frappe/documents';
+import {
+  forgetFrappeDoc,
+  getFrappeDoc,
+  getMappedDoc,
+  newFrappeDoc,
+} from 'src/frappe/documents';
 import { getItemQtyMap } from 'models/inventory/posStock';
 import { POSItem, ItemQtyMap } from 'src/components/POS/types';
 import { ValidationError } from 'fyo/utils/errors';
@@ -442,6 +447,12 @@ export default defineComponent({
     },
   },
   watch: {
+    /** A sale left unsaved is dropped, so leaving the page does not warn of it. */
+    sinvDoc(_current: SalesInvoice, previous?: SalesInvoice) {
+      if (previous?.notInserted) {
+        forgetFrappeDoc(previous);
+      }
+    },
     pricingRules() {
       // A title that cannot be read leaves the row's fallback label.
       loadPricingRuleTitles(this.sinvDoc.items ?? []).catch(() => undefined);

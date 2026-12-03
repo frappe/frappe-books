@@ -115,3 +115,27 @@ test('Fix Failed keeps only the rows Frappe could not save', async ({
   await expect(page.getByText('1 row added.')).toBeVisible();
   await expect(page.getByRole('textbox').first()).toHaveValue(existing);
 });
+
+test('a narrow window keeps the open import', async ({ page }) => {
+  await page.getByRole('combobox').first().click();
+  await page.getByRole('option', { name: 'Customer', exact: true }).click();
+  await page.setViewportSize({ width: 600, height: 900 });
+
+  await expect(page).toHaveURL(/\/books\/import-wizard/);
+  await expect(page.getByRole('combobox').first()).toHaveValue('Customer');
+});
+
+test('a template file takes its entry type label', async ({ page }) => {
+  await page.getByRole('combobox').first().click();
+  await page
+    .getByRole('option', { name: 'Sales Invoice', exact: true })
+    .click();
+  const download = page.waitForEvent('download');
+  await page
+    .getByRole('button', { name: 'Save template', exact: true })
+    .click();
+
+  expect((await download).suggestedFilename()).toBe(
+    'Sales Invoice Template.csv'
+  );
+});

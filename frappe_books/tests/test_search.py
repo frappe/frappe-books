@@ -47,6 +47,12 @@ class IntegrationTestSearchPalette(IntegrationTestCase):
 
 		self.assertEqual(self._found(item.split()[-1], [INVOICE]), [invoice.name])
 
+	def test_a_save_starts_the_index_queue_job_after_its_commit(self):
+		with patch.object(frappe, "enqueue") as enqueue:
+			make_customer(self.receivable)
+
+		enqueue.assert_any_call("frappe.search.sqlite_search.index_docs_in_queue", enqueue_after_commit=True)
+
 	def test_results_are_readable_rows_with_cancelled_ones_last(self):
 		item, cancelled = self._make_invoice()
 		cancelled.cancel()

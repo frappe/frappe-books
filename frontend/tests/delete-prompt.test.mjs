@@ -3,12 +3,16 @@ import { test } from 'node:test';
 import { getBooksMeta } from './helpers/doctypes.mjs';
 import { stubFrappe } from './helpers/frappe.mjs';
 import {
+  commonDocDelete,
   deleteDocWithPrompt,
   dialog,
   frappeModels,
   loadFrappeDocTypes,
   newFrappeDoc,
+  historyState,
   registerFrappeModels,
+  router,
+  toast,
 } from './helpers/ui.mjs';
 
 stubFrappe(({ body }) => ({ message: getBooksMeta(body.doctypes) }));
@@ -106,4 +110,22 @@ test('deleting an account group offers to keep the group', () => {
 
   assert.equal(keepLabel(1), 'Keep Group');
   assert.equal(keepLabel(0), 'Keep Account');
+});
+
+test('deleting a record opened by link opens its list, else goes back', async () => {
+  toast.success = () => {};
+  const routes = [];
+  router.back = () => routes.push('back');
+  router.replace = async (route) => routes.push(route);
+  const deleteWithHistory = async (back) => {
+    const calls = captureDangerDialogs();
+    historyState.back = back;
+    const deleted = commonDocDelete(makeDoc());
+    await calls[0].onConfirm();
+    await deleted;
+  };
+
+  await deleteWithHistory(false);
+  await deleteWithHistory(true);
+  assert.deepEqual(routes, ['/list/SalesInvoice', 'back']);
 });

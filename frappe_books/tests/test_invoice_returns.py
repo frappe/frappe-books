@@ -77,6 +77,18 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 		credit_note = map_return(invoice.doctype, invoice.name).insert()
 		self.assertEqual(credit_note.grand_total, -100)
 
+	def test_a_return_row_without_a_rate_takes_the_rate_it_was_sold_at(self):
+		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name
+		item = make_item(self.income.name, expense, standard_rate=100).name
+		invoice = self._submitted_invoice(item)
+		frappe.db.set_value("Books Item", item, "standard_rate", 80)
+
+		credit_note = map_return(invoice.doctype, invoice.name)
+		credit_note.items[0].price_list_rate = None
+		credit_note.insert()
+
+		self.assertEqual((credit_note.items[0].price_list_rate, credit_note.grand_total), (100, -200))
+
 	def test_a_new_invoice_cannot_be_saved_as_returned(self):
 		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name
 		item = make_item(self.income.name, expense).name

@@ -16,7 +16,7 @@ import type { HistoryState, RouteLocationNormalized } from 'vue-router';
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router';
 import { isDesktopOnly } from './mobile/availability';
 import { historyState, settingsDialog } from './utils/refs';
-import { isMobile } from './utils/viewport';
+import { isDesktopPageOpen, isMobile } from './utils/viewport';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -179,6 +179,9 @@ router.beforeEach((to, from) => {
 });
 
 router.afterEach(() => {
+  // Not `to`: a cancelled navigation, like Settings, leaves the page open.
+  const route = router.currentRoute.value;
+  isDesktopPageOpen.value = !isMobile.value && isDesktopOnly(route);
   const state = history.state as HistoryState;
   historyState.forward = !!state.forward;
   historyState.back = !!state.back;

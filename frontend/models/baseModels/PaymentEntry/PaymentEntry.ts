@@ -1,7 +1,6 @@
 import { Fyo } from 'fyo';
 import {
   Action,
-  ChangeArg,
   FiltersMap,
   HiddenMap,
   ListViewSettings,
@@ -26,8 +25,9 @@ export const PARTY_TYPE_OPTIONS = [
 
 /**
  * Books Payment Entry, served by Frappe. Its `preview` fills the party type,
- * payment type, accounts and amounts that a save would, while the user edits.
- * The form's Write Off is the payment's deductions, kept positive.
+ * payment type, accounts and amounts that a save would, and again after each
+ * edit they follow. The form's Write Off is the payment's one deduction,
+ * shown positive; the server signs it by the payment type.
  */
 export class PaymentEntry extends FrappeDoc {
   static override doctype = 'Books Payment Entry';
@@ -95,11 +95,6 @@ export class PaymentEntry extends FrappeDoc {
     references: PaymentEntryReference,
     realised_taxes: RealisedTax,
   };
-  // What Books formulas recalculated after each edit; see `change` for the party's and the mode's.
-  static override refills = {
-    party_type: ['payment_type', 'paid_from', 'paid_to'],
-    payment_type: ['paid_from', 'paid_to'],
-  };
 
   get isTransactional() {
     return true;
@@ -110,12 +105,6 @@ export class PaymentEntry extends FrappeDoc {
     write_off: () =>
       this.isTransfer || (!this.canEdit && this.write_off.isZero()),
   };
-
-  /** The invoice of the first reference, which the server types the payment by. */
-  get firstInvoice(): string | undefined {
-    const [row] = (this.references ?? []) as FrappeDoc[];
-    return (row?.reference_name as string | undefined) || undefined;
-  }
 
   get isTransfer(): boolean {
     return this.payment_type === PaymentTypeEnum.InternalTransfer;
@@ -132,52 +121,21 @@ export class PaymentEntry extends FrappeDoc {
     }
   }
 
-  /** Keeps a write-off as one deduction, negative on a payment out, as ERPNext signs it; the server picks its account. */
+  /** Keeps a write-off as one deduction, which the server signs; it picks the account too. */
   setDeductions(value: Money | null) {
     if (!value || value.isZero() || this.isTransfer) {
       this.deductions = [];
       return;
     }
 
-    const amount =
-      this.payment_type === PaymentTypeEnum.Pay ? value.neg() : value;
     const [row] = (this.deductions ?? []) as FrappeDoc[];
     if (!row) {
-      this.push('deductions', { amount });
+      this.push('deductions', { amount: value });
       return;
     }
 
-    row.amount = amount;
+    row.amount = value;
     this.deductions = [row];
-  }
-
-  override async change(arg: ChangeArg) {
-    const { changed } = arg;
-    if (changed === 'payment_type') {
-      this.setDeductions(this.write_off);
-    }
-
-    // The party fills its ledger, the mode of payment the cash or bank account.
-    if (changed === 'party') {
-      this.leaveToServer([getPartyAccountField(this.payment_type as string)]);
-    }
-
-    if (changed === 'mode_of_payment') {
-      this.leaveToServer([getPaymentAccountField(this.payment_type as string)]);
-    }
-
-    // Books' server totals the references and types the payment by the first invoice;
-    // without one it has nothing to type it by, so the type stays.
-    if (changed === 'references') {
-      this.leaveToServer(['paid_amount']);
-      if (this.firstInvoice) {
-        this.leaveToServer(['payment_type']);
-      } else {
-        this._serverFilled.delete('payment_type');
-      }
-    }
-
-    await super.change(arg);
   }
 
   static filters: FiltersMap = {
@@ -213,16 +171,6 @@ export class PaymentEntry extends FrappeDoc {
       ],
     };
   }
-}
-
-/** The field of the party's ledger: money comes from a customer's and goes to a supplier's. */
-function getPartyAccountField(paymentType: string): string {
-  return paymentType === PaymentTypeEnum.Receive ? 'paid_from' : 'paid_to';
-}
-
-/** The field of the cash or bank account that the mode of payment fills, as ERPNext's form does. */
-function getPaymentAccountField(paymentType: string): string {
-  return paymentType === PaymentTypeEnum.Receive ? 'paid_to' : 'paid_from';
 }
 
 /** Cash modes take cash accounts; other modes cash or bank, as the server checks. */

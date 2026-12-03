@@ -9,6 +9,7 @@ from frappe.utils.pdf import read_options_from_html
 from frappe.utils.print_utils import get_print
 
 from frappe_books.accounting.money import company_currency
+from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_defaults.books_defaults import (
 	PRINT_FORMAT_FIELDS,
 	set_print_formats,
@@ -24,6 +25,7 @@ from frappe_books.printing import (
 	preview_print_format,
 	set_default_print_format,
 )
+from frappe_books.reports.gst import place_of_supply
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,
@@ -135,6 +137,55 @@ class IntegrationTestPrinting(IntegrationTestCase):
 				self.assertIn(books_format(3100, "Currency", doc.currency), html)
 				self.assertNotIn(books_format(62, "Currency", doc.currency), html)
 
+	def test_returns_print_as_notes_against_their_invoice(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_invoice_returns", 1)
+		payable = make_account("Print Payable", root_type="Liability", account_type="Payable").name
+		supplier = make_party(payable, role="Supplier").name
+		purchase = make_invoice(
+			"Books Purchase Invoice", supplier, payable, self.item.name, self.expense.name
+		).submit()
+		for invoice, print_format, invoice_title, note_title in (
+			(self.make_invoice(), "Business - Sales Invoice", "Sales Invoice", "Credit Note"),
+			(self.make_invoice(), "Business-POS - Sales Invoice", "Invoice", "Credit Note"),
+			(purchase, "Business - Purchase Invoice", "Purchase Invoice", "Debit Note"),
+		):
+			with self.subTest(print_format=print_format):
+				note = map_return(invoice.doctype, invoice.name).insert()
+				html = get_print(note.doctype, note.name, print_format=print_format)
+
+				self.assertIn(f">{note_title}<", html)
+				self.assertNotIn(f">{invoice_title}<", html)
+				self.assertIn(f"Against {invoice.name}", html)
+
+	def test_gst_invoice_prints_its_place_of_supply_and_tax_rates(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1ZJ")
+		address = frappe.get_doc(
+			{
+				"doctype": "Books Address",
+				"name": unique_name("Address"),
+				"address_line1": "1 Road",
+				"city": "City",
+				"state": "Karnataka",
+				"country": "India",
+			}
+		).insert()
+		self.party = make_party(self.receivable.name, address=address.name)
+		invoice = self.make_invoice()
+
+		for print_format in ("Business - Sales Invoice", "Business-POS - Sales Invoice"):
+			with self.subTest(print_format=print_format):
+				html = get_print(invoice.doctype, invoice.name, print_format=print_format)
+
+				self.assertIn("Place of Supply", html)
+				self.assertIn("Karnataka", html)
+				self.assertIn(f"{self.tax_account.name} 10%", html)
+
+	def test_in_state_tax_gives_a_party_with_no_address_the_company_state(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1ZJ")
+		frappe.db.set_value("Books Account", self.tax_account.name, "gst_head", "CGST")
+
+		self.assertEqual(place_of_supply(self.make_invoice()), "Maharashtra")
+
 	def test_a_quote_to_a_lead_prints_the_lead_as_its_party(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_lead", 1)
 		lead = frappe.get_doc({"doctype": "Books Lead", "name": unique_name("Print Lead")}).insert()
@@ -220,12 +271,12 @@ class IntegrationTestPrinting(IntegrationTestCase):
 			}
 		).insert()
 		frappe.db.set_single_value("Books Print Settings", "address", address.name)
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1ZJ")
 
 		settings = get_print_settings()
 
 		self.assertEqual(settings["address"], address.address_display)
-		self.assertEqual(settings["gstin"], "27AAACB1234A1Z5")
+		self.assertEqual(settings["gstin"], "27AAACB1234A1ZJ")
 
 	def test_print_font_is_frappes_print_settings_font(self):
 		frappe_options = frappe.get_meta("Print Settings").get_options("font")

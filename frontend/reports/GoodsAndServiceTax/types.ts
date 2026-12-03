@@ -1,9 +1,11 @@
 export enum TransferTypeEnum {
   'B2B' = 'B2B',
+  'B2BUR' = 'B2BUR',
   'B2CL' = 'B2CL',
   'B2CS' = 'B2CS',
   'CDNR' = 'CDNR',
   'CDNUR' = 'CDNUR',
+  'EXP' = 'EXP',
   'NR' = 'NR',
 }
 

@@ -7,10 +7,13 @@ from frappe.utils import getdate
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.regional import INDIAN_STATES
+from frappe_books.reports.gst import OTHER_COUNTRIES
 
 GSTR_REPORTS = ("Books GSTR-1", "Books GSTR-2")
-STATE_CODES = {state: code for code, state in INDIAN_STATES.items()}
+STATE_CODES = {**{state: code for code, state in INDIAN_STATES.items()}, OTHER_COUNTRIES: "96"}
 TAX_AMOUNTS = {"iamt": "igst_amount", "camt": "cgst_amount", "samt": "sgst_amount"}
+# Exports with and without payment of IGST, and their credit notes' types.
+EXPORT_NOTE_TYPES = {"WPAY": "EXPWP", "WOPAY": "EXPWOP"}
 
 
 @frappe.whitelist()
@@ -66,19 +69,50 @@ def _b2cl(rows) -> list[dict]:
 	return [{"pos": state, "inv": invoices} for state, invoices in invoices_by_state.items()]
 
 
+def _exp(rows) -> list[dict]:
+	"""Return the exports, grouped by whether they pay IGST. Their items have no number."""
+	invoices_by_type = defaultdict(list)
+	for invoice_rows in _rows_by_invoice(rows):
+		invoice = _invoice(invoice_rows, ("iamt",))
+		invoice["itms"] = [item["itm_det"] for item in invoice["itms"]]
+		invoices_by_type[_export_type(invoice_rows)].append(invoice)
+	return [{"exp_typ": export_type, "inv": invoices} for export_type, invoices in invoices_by_type.items()]
+
+
 def _cdnur(rows) -> list[dict]:
-	"""Return the credit notes of B2C-Large invoices, the only unregistered notes Books makes."""
-	return [
-		{"typ": "B2CL", "pos": _state_code(note_rows[0]), **_note(note_rows, ("iamt",))}
-		for note_rows in _rows_by_invoice(rows)
+	"""Return the credit notes of B2C-Large invoices and of exports, the only unregistered notes Books makes."""
+	return [_unregistered_note(note_rows) for note_rows in _rows_by_invoice(rows)]
+
+
+def _unregistered_note(rows):
+	note = _note(rows, ("iamt",))
+	if rows[0]["place"] == OTHER_COUNTRIES:
+		return {"typ": EXPORT_NOTE_TYPES[_export_type(rows)], **note}
+	return {"typ": "B2CL", "pos": _state_code(rows[0]), **note}
+
+
+def _export_type(rows):
+	return "WPAY" if any(row.get("igst_amount") for row in rows) else "WOPAY"
+
+
+def _b2bur(rows) -> list[dict]:
+	"""Return the purchases from unregistered suppliers, as GSTR-2 takes them."""
+	invoices = [
+		{
+			**_invoice(invoice_rows, ("iamt", "camt", "samt")),
+			"pos": _state_code(invoice_rows[0]),
+			"sply_ty": _supply_type(invoice_rows[0]),
+		}
+		for invoice_rows in _rows_by_invoice(rows)
 	]
+	return [{"inv": invoices}]
 
 
 def _b2cs(rows) -> list[dict]:
 	"""Return the supplies summed by supply type, place of supply and rate, as the portal expects."""
 	summaries = {}
 	for row in rows:
-		supply_type = "INTRA" if row["in_state"] else "INTER"
+		supply_type = _supply_type(row)
 		key = (supply_type, _state_code(row), row["rate"])
 		summary = summaries.setdefault(
 			key,
@@ -88,6 +122,10 @@ def _b2cs(rows) -> list[dict]:
 		for field, amount in {**_tax_amounts(row, TAX_AMOUNTS), "csamt": 0}.items():
 			summary[field] = summary.get(field, as_decimal(0)) + amount
 	return list(summaries.values())
+
+
+def _supply_type(row):
+	return "INTRA" if row["in_state"] else "INTER"
 
 
 def _rows_by_invoice(rows):
@@ -137,8 +175,20 @@ def _tax_amounts(row, fields):
 
 def _state_code(row):
 	if row["place"] not in STATE_CODES:
-		frappe.throw(_("Set the place of supply for invoice {0}.").format(row["invoice_no"]))
+		frappe.throw(
+			_("Invoice {0} has no place of supply. Set a state in the address of {1}.").format(
+				row["invoice_no"], row["party"]
+			)
+		)
 	return STATE_CODES[row["place"]]
 
 
-SECTIONS = {"B2B": _b2b, "B2CL": _b2cl, "B2CS": _b2cs, "CDNR": _cdnr, "CDNUR": _cdnur}
+SECTIONS = {
+	"B2B": _b2b,
+	"B2BUR": _b2bur,
+	"B2CL": _b2cl,
+	"B2CS": _b2cs,
+	"CDNR": _cdnr,
+	"CDNUR": _cdnur,
+	"EXP": _exp,
+}

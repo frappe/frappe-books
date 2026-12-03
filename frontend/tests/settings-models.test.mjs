@@ -180,7 +180,7 @@ test('the General tab shows the fields, placeholders and sections it showed', ()
   ]);
   assert.deepEqual(layout.slice(-2), [
     'tax_id | CHE-123.456.789 | Default |',
-    'gstin | 27AAAAA0000A1Z5 | Default |',
+    'gstin | 27AAAAA0000A1Z2 | Default |',
   ]);
 });
 

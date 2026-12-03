@@ -42,7 +42,7 @@ test('the Item form shows the fields, labels, placeholders and sections it showe
     'income_account | Sales Acc. | Income | Accounts',
     'expense_account | Purchase Acc. | Expense | Accounts',
     'tax | Tax | Tax | Accounts',
-    'hsn_code | HSN/SAC | HSN/SAC Code | Inventory',
+    'hsn_code | HSN/SAC | HSN/SAC Code | Accounts',
     'barcode | Barcode | Barcode | Inventory',
     'track_item | Track Inventory |  | Inventory',
     'has_batch | Has Batch |  | Inventory',
@@ -105,19 +105,18 @@ test('the item form shows bad values at their fields, as the server refuses them
   fyo.singles.AccountingSettings = { country: 'India' };
   const item = newFrappeDoc('Item', { name: 'Mug' });
   await assert.rejects(item.set('barcode', '123'), errors.ValidationError);
-  await assert.rejects(item.set('hsn_code', '12A'), errors.ValidationError);
   await assert.rejects(item.set('rate', fyo.pesa(-1)), errors.ValidationError);
 });
 
-test('HSN/SAC shows and is checked only for an Indian company', async () => {
+test('HSN/SAC shows only for an Indian company, and keeps a bad code for the server to refuse', async () => {
   fyo.singles.AccountingSettings = { country: 'United States' };
   const item = newFrappeDoc('Item', { name: 'Kettle' });
 
   assert.equal(hidden(item, 'hsn_code'), true);
-  await item.set('hsn_code', '12A');
   fyo.singles.AccountingSettings = { country: 'India' };
   assert.equal(hidden(item, 'hsn_code'), false);
-  await assert.rejects(item.set('hsn_code', '12B'), errors.ValidationError);
+  await item.set('hsn_code', '123');
+  assert.equal(item.hsn_code, '123');
 });
 
 test('item links filter and create items by Frappe fieldnames', async () => {

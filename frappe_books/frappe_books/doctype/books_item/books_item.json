@@ -23,8 +23,8 @@
   "income_account",
   "expense_account",
   "tax",
-  "inventory_section_break_15",
   "hsn_code",
+  "inventory_section_break_15",
   "barcode",
   "track_item",
   "has_batch",
@@ -136,17 +136,17 @@
    "placeholder": "Tax"
   },
   {
-   "fieldname": "inventory_section_break_15",
-   "fieldtype": "Section Break",
-   "label": "Inventory"
-  },
-  {
    "fetch_from": "item_group.hsn_code",
    "fetch_if_empty": 1,
    "fieldname": "hsn_code",
    "fieldtype": "Data",
    "label": "HSN/SAC",
    "placeholder": "HSN/SAC Code"
+  },
+  {
+   "fieldname": "inventory_section_break_15",
+   "fieldtype": "Section Break",
+   "label": "Inventory"
   },
   {
    "fieldname": "barcode",
@@ -210,7 +210,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-07 12:00:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Item",

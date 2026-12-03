@@ -213,13 +213,13 @@ class IntegrationTestPrinting(IntegrationTestCase):
 	def test_print_settings_show_the_company_address_and_gstin(self):
 		address = make_address(address_line1="12 MG Road", city="Mumbai")
 		frappe.db.set_single_value("Books Print Settings", "address", address.name)
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1ZJ")
 
 		settings = get_print_settings()
 
 		self.assertEqual(settings["address"], get_address_display(address.name))
 		self.assertIn("12 MG Road", settings["address"])
-		self.assertEqual(settings["gstin"], "27AAACB1234A1Z5")
+		self.assertEqual(settings["gstin"], "27AAACB1234A1ZJ")
 
 	def test_print_font_is_frappes_print_settings_font(self):
 		frappe_options = frappe.get_meta("Print Settings").get_options("font")

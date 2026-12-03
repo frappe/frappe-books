@@ -262,6 +262,17 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		preview = _preview(values, changed=["taxes.tax-1.rate"])
 		self.assertEqual(_tax_amounts(preview), [10])
 
+	def test_preview_shows_the_totals_before_and_after_the_row_discounts(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
+		row = {"item_code": self.item.name, "qty": 2, "price_list_rate": 100, "discount_percentage": 10}
+
+		preview = _preview(self._draft([row]))
+
+		# 200 less 10%, and the item template's 10% tax on 180.
+		self.assertEqual((preview["gross_total"], preview["total_discount"]), (200, 20))
+		self.assertEqual((preview["payable_amount"], preview["grand_total"]), (198, 198))
+		self.assertEqual(preview["items"][0]["gross_amount"], 200)
+
 	def test_only_whitelisted_methods_run(self):
 		with self.assertRaisesRegex(frappe.PermissionError, "not whitelisted"):
 			run_doc_method("calculate", _new_document(self.values))

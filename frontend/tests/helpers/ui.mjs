@@ -38,6 +38,7 @@ await build({
       export { default as Link } from './src/components/Controls/Link.vue';
       export { default as MultiLabelLink } from './src/components/Controls/MultiLabelLink.vue';
       export { default as GetStarted } from './src/pages/GetStarted.vue';
+      export { default as ReportPrintView } from './src/pages/PrintView/ReportPrintView.vue';
     `,
     resolveDir: frontend,
   },
@@ -58,7 +59,7 @@ await build({
         }));
         // Components under test keep their script; the rest are stubs.
         const tested =
-          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
+          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|ReportPrintView|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
         builder.onLoad({ filter: tested }, async (args) => ({
           contents: (await readFile(args.path, 'utf8')).match(
             /<script[^>]*>([\s\S]*?)<\/script>/
@@ -104,6 +105,7 @@ export const {
   Link,
   MultiLabelLink,
   GetStarted,
+  ReportPrintView,
 } = createRequire(import.meta.url)(output);
 
 // No scheduled preview runs by itself, so none reaches a later test's stub.

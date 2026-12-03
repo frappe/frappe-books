@@ -41,6 +41,11 @@ export abstract class StockTransfer extends FrappeDoc {
     return !!this.return_against;
   }
 
+  /** Its returns take back all it moved. */
+  get isFullyReturned(): boolean {
+    return Number(this.per_returned ?? 0) >= 100;
+  }
+
   static filters: FiltersMap = {
     naming_series: (doc) => [['reference_type', '=', doc.schemaName]],
   };

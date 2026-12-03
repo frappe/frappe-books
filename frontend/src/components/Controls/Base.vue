@@ -31,7 +31,8 @@
     :min="isNumeric(df) ? df.minvalue : undefined"
     :style="textInputStyles"
     tabindex="0"
-    @blur="onBlur"
+    @blur="commit"
+    @keydown.enter="commit"
     @focus="onFocus"
     @input="onInput"
   >
@@ -257,7 +258,8 @@ export default defineComponent({
     this.labelObserver?.disconnect();
   },
   methods: {
-    onBlur(e: FocusEvent) {
+    /** Leaving the field or pressing Enter sets its value. */
+    commit(e: Event) {
       const target = e.target;
       if (!(target instanceof HTMLInputElement)) {
         return;

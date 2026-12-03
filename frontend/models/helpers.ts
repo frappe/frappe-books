@@ -145,10 +145,11 @@ export function getMakeInvoiceAction(
         return doc.isSubmitted && doc.quotation_to === 'Books Customer';
       }
 
-      // A transfer made from an invoice is fully billed.
+      // A transfer made from an invoice is fully billed, and a fully returned one has nothing to bill.
       return (
         doc.isSubmitted &&
         !doc.return_against &&
+        !doc.isFullyReturned &&
         ((doc.per_billed as number) ?? 0) < 100
       );
     },

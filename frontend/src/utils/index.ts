@@ -104,10 +104,9 @@ export function getErrorMessage(e: Error, doc?: FrappeDoc): string {
 
   const label = getSchema(schemaName)?.label ?? schemaName;
   if (e instanceof LinkValidationError) {
+    // A message other than Frappe's link check, such as a return to cancel first, says it best.
     const linked = getLinkedRecord(errorMessage);
-    return linked
-      ? t`${label} ${name} is linked with ${linked}.`
-      : t`${label} ${name} is linked with existing records.`;
+    return linked ? t`${label} ${name} is linked with ${linked}.` : errorMessage;
   } else if (e instanceof DuplicateEntryError) {
     return t`${label} ${name} already exists.`;
   }

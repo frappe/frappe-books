@@ -353,7 +353,8 @@ test('cart values fit and expanded item fields open a usable keypad', async ({
     .getByRole('textbox', { name: 'Quantity', exact: true })
     .fill('-1');
   await keypad.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(keypad).toContainText('cannot be negative');
+  // The cart's check, which the server's quantity rule mirrors.
+  await expect(keypad).toContainText('Quantity must be greater than zero.');
   await page.screenshot({
     animations: 'disabled',
     path: test.info().outputPath('keypad-validation.png'),

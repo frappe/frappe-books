@@ -376,9 +376,10 @@ test('a cart row in boxes shows and takes its rate per box', async ({
   await keypad.getByRole('textbox', { name: 'Rate', exact: true }).fill('3000');
   await keypad.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(keypad).toBeHidden();
-  // The typed rate is the row's price list rate, per box, which the server keeps.
-  const sent = await page.evaluate(() => {
+  // The typed rate is the row's price list rate, per box, which the server keeps as the row's own.
+  const sent = await page.evaluate(async () => {
     const { invoice } = (window as any).posFixture.state;
+    await invoice.whenFilled();
     const [row] = invoice.getMethodDocument({
       keepRowNames: true,
       clearServerFilled: true,

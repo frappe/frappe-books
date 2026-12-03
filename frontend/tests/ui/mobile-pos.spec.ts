@@ -139,11 +139,9 @@ test('the cart lists every amount between subtotal and grand total', async ({
   page,
 }) => {
   await page.evaluate(() => {
-    const { fyo, state } = (window as any).posFixture;
     (window as any).posFixture.fillCart();
     // The rows' amounts before their discounts total 250 more than the grand total.
-    state.invoice.grand_total = state.invoice.grand_total.sub(250);
-    state.invoice.loyalty_amount = fyo.pesa(50);
+    (window as any).posFixture.discountSale(250, 50);
   });
   await page.getByRole('button', { name: /\d+ items?/ }).click();
   const cart = page.getByRole('dialog', { name: 'Cart', exact: true });
@@ -166,12 +164,8 @@ test('the payment screen explains the amount due', async ({ page }) => {
   // Nothing changes the subtotal yet, so the amount due stands alone.
   await expect(page.getByText('Subtotal', { exact: true })).toBeHidden();
 
-  await page.evaluate(() => {
-    const { fyo, state } = (window as any).posFixture;
-    // The rows' amounts before their discounts total 250 more than the grand total.
-    state.invoice.grand_total = state.invoice.grand_total.sub(250);
-    state.invoice.loyalty_amount = fyo.pesa(50);
-  });
+  // The rows' amounts before their discounts total 250 more than the grand total.
+  await page.evaluate(() => (window as any).posFixture.discountSale(250, 50));
   for (const label of ['Subtotal', 'Discount', 'Loyalty Amount']) {
     await expect(page.getByText(label, { exact: true })).toBeVisible();
   }

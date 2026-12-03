@@ -324,6 +324,44 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 
 		self.assertEqual(make_delivery_note(credit_note.name).return_against, shipment.name)
 
+	def test_return_takes_stock_back_to_each_delivery_note_that_shipped_it(self):
+		invoice, item = self._sales_invoice()
+		shipments = self._ship_one_at_a_time(invoice)
+		credit_note = make_sales_return(invoice.name)
+		credit_note.make_auto_stock_transfer = 1
+		credit_note.insert().submit()
+
+		returned = frappe.get_all(
+			"Books Delivery Note",
+			filters={"return_against": ["in", shipments], "docstatus": 1},
+			pluck="return_against",
+		)
+		self.assertEqual(sorted(returned), sorted(shipments))
+		self.assertEqual(stock_quantity(item, "Stores"), 5)
+		credit_note.cancel()
+		self.assertEqual(stock_quantity(item, "Stores"), 3)
+
+	def test_delivery_note_of_a_return_takes_back_one_delivery_note_at_a_time(self):
+		invoice, _item = self._sales_invoice()
+		shipments = self._ship_one_at_a_time(invoice)
+		credit_note = make_sales_return(invoice.name)
+		credit_note.insert().submit()
+
+		for shipment in shipments:
+			returned = make_delivery_note(credit_note.name)
+			self.assertEqual((returned.return_against, [row.qty for row in returned.items]), (shipment, [-1]))
+			returned.insert().submit()
+
+	def _ship_one_at_a_time(self, invoice):
+		"""Submit the invoice and ship each unit of its two on its own delivery note."""
+		invoice.submit()
+		shipments = []
+		for _ in range(2):
+			shipment = make_delivery_note(invoice.name)
+			shipment.items[0].update({"qty": 1, "stock_qty": 1})
+			shipments.append(shipment.insert().submit().name)
+		return shipments
+
 	def _purchase_invoice(self, **values):
 		# Inventory is on in tests, so a test asks for the automatic transfer it wants.
 		values.setdefault("make_auto_stock_transfer", 0)

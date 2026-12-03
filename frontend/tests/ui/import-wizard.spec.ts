@@ -123,11 +123,11 @@ test('Fix Failed keeps only the rows Frappe could not save', async ({
 
 test('a narrow window keeps the open import', async ({ page }) => {
   await page.getByRole('combobox').first().click();
-  await page.getByRole('option', { name: 'Customer', exact: true }).click();
+  await page.getByRole('option', { name: 'Party', exact: true }).click();
   await page.setViewportSize({ width: 600, height: 900 });
 
   await expect(page).toHaveURL(/\/books\/import-wizard/);
-  await expect(page.getByRole('combobox').first()).toHaveValue('Customer');
+  await expect(page.getByRole('combobox').first()).toHaveValue('Party');
 });
 
 test('a template file takes its entry type label', async ({ page }) => {

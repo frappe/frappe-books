@@ -12,7 +12,9 @@ When Books differs from ERPNext and nobody decided that here, treat the differen
 
 ## Where rules live
 
-The server owns every business rule. The client shows what the server decides. A client check is allowed only as fast feedback for a server rule, with the same message. `docs/server-rules.md` lists each rule the client holds and what the server does with it.
+The server owns every business rule. The client shows what the server decides. A client check is allowed only as fast feedback for a server rule, with the same message.
+
+When the user edits a form, the client sends the edited fields to the server preview. The server decides which values follow from the edit. `docs/server-rules.md` lists each rule the client holds and what the server does with it.
 
 ## Numbers
 
@@ -33,7 +35,7 @@ The server owns every business rule. The client shows what the server decides. A
 ## Returns
 
 - A return keeps the rates of its original invoice. A return row without a rate gets the rate it was sold at.
-- A return cannot take back more quantity or value than was sold, less earlier returns.
+- Each return row links to its original row. A return row cannot take back more quantity than its original row has left, or at a higher rate.
 - A return of serial numbered items takes the serial numbers that the original delivery note or receipt moved.
 - An invoice return moves stock back to each delivery note or receipt that moved it.
 

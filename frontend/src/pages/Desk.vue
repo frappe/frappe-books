@@ -2,6 +2,7 @@
 import HorizontalResizer from 'src/components/HorizontalResizer.vue';
 import { languageDirectionKey } from 'src/utils/injectionKeys';
 import { settingsDialog, showSidebar, sidebarWidth } from 'src/utils/refs';
+import { getRoutePage } from 'src/utils/routePage';
 import { computed, inject, ref } from 'vue';
 
 // Wide enough for the icons and short labels; narrow enough to leave the page room.
@@ -45,7 +46,7 @@ const isResizingSidebar = ref(false);
       <router-view v-slot="{ Component }">
         <keep-alive>
           <component
-            :is="Component"
+            :is="getRoutePage($route, Component)"
             :key="$route.path"
             class="min-w-0 flex-1"
           />

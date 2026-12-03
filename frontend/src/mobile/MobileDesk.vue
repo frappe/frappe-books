@@ -2,7 +2,7 @@
   <FrappeMobileShell>
     <router-view v-slot="{ Component }">
       <keep-alive>
-        <component :is="Component" :key="$route.path" />
+        <component :is="getRoutePage($route, Component)" :key="$route.path" />
       </keep-alive>
     </router-view>
     <template #nav>
@@ -26,6 +26,7 @@
 <script setup lang="ts">
 import { MobileShell as FrappeMobileShell } from 'frappe-ui';
 import { openNavSheetKey } from 'src/utils/injectionKeys';
+import { getRoutePage } from 'src/utils/routePage';
 import { computed, provide, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import InstallSheet from './InstallSheet.vue';

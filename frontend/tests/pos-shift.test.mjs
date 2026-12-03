@@ -174,3 +174,25 @@ test('an opening shift takes its cash amount from the server preview', async () 
     ['preview', 'Books Pos Opening Shift']
   );
 });
+
+test('a new shift starts with its defaults, with no edit to ask about on unload', (t) => {
+  const { Defaults, POSSettings } = fyo.singles;
+  t.after(() => Object.assign(fyo.singles, { Defaults, POSSettings }));
+  fyo.singles.Defaults = {
+    pos_cash_denominations: [{ denomination: fyo.pesa(50) }],
+  };
+  fyo.singles.POSSettings = { pos_profile: 'Counter' };
+
+  const shift = posShift.newOpeningShift(['Cash', 'Card']);
+
+  assert.deepEqual(
+    [
+      shift.pos_profile,
+      shift.opening_cash.map((row) => [row.denomination.float, row.count]),
+      shift.opening_amounts.map((row) => row.payment_method),
+    ],
+    ['Counter', [[50, 0]], ['Cash', 'Card']]
+  );
+  // Earlier tests leave edited documents open, so check this one's own edits.
+  assert.equal(shift._edits, 0);
+});

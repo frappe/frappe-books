@@ -16,7 +16,7 @@ await build({
     contents: `
       export { FrappeDoc, afterPause, setPreviewScheduler } from './src/frappe/document';
       export { registerFrappeModels, isFrappeBacked, getDocType } from './src/frappe/doctypes';
-      export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, newFrappeDoc } from './src/frappe/documents';
+      export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, hasUnsavedEdits, newFrappeDoc } from './src/frappe/documents';
       export { useBooksDoc } from './src/frappe/useBooksDoc';
       export { evaluateCondition } from './src/frappe/dependsOn';
       export { getFrappeListPage, getFrappeRows, isSortableField } from './src/frappe/list';
@@ -142,6 +142,7 @@ export const {
   getDocType,
   getFrappeDoc,
   getFrappeDocOrNew,
+  hasUnsavedEdits,
   newFrappeDoc,
   useBooksDoc,
   evaluateCondition,

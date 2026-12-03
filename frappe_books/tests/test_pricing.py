@@ -447,6 +447,16 @@ class IntegrationTestPricing(IntegrationTestCase):
 				invoice.save()
 				self.assertEqual(invoice.items[0].rate, rate)
 
+	def test_item_price_cannot_be_negative(self):
+		price_list = frappe.get_doc(
+			{
+				"doctype": "Books Price List",
+				"name": unique_name("Price List"),
+				"price_list_item": [{"item": self.item.name, "unit": "Unit", "rate": -1}],
+			}
+		)
+		self.assertRaises(frappe.NonNegativeError, price_list.insert)
+
 	def test_price_list_is_for_selling_or_buying(self):
 		price_list = frappe.get_doc(
 			{"doctype": "Books Price List", "name": unique_name("Price List"), "is_sales": 0}

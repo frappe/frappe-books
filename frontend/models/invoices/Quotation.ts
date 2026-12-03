@@ -55,8 +55,6 @@ export class Quotation extends Invoice {
     taxes: TaxesAndCharges,
     pricing_rules: PricingRuleDetail,
   };
-  // The exchange rate is the one on the quote's date.
-  static override refills = { transaction_date: ['conversion_rate'] };
 
   // A quote has no party account.
   static override filters: FiltersMap = {

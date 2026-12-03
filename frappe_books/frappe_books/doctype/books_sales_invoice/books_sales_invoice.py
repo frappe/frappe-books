@@ -127,9 +127,9 @@ class BooksSalesInvoice(PostingInvoiceController):
 		return posting
 
 	@frappe.whitelist()
-	def preview(self, check_coupons: bool = False):
+	def preview(self, check_coupons: bool = False, changed: list[str] | None = None):
 		"""Also give a POS sale's serialised rows serial numbers in stock where it ships from."""
-		super().preview(check_coupons)
+		super().preview(check_coupons, changed)
 		if self.is_pos and not self.return_against:
 			fill_serial_numbers(self.items, default_location(self))
 

@@ -70,7 +70,7 @@ def get_data(doctype, filters) -> list[dict]:
 	items = _items(doctype, [invoice.name for invoice in invoices])
 	details = _tax_details({item.tax for item in items if item.tax})
 	places = _party_places({invoice.party for invoice in invoices})
-	company_state = _gstin_state(frappe.db.get_single_value("Books Accounting Settings", "gstin"))
+	company_state = _company_state()
 	originals = _originals(
 		doctype, {invoice.return_against for invoice in invoices if invoice.return_against}
 	)
@@ -84,6 +84,18 @@ def get_data(doctype, filters) -> list[dict]:
 		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header, company_state)
 	transfer_type = _purchase_transfer_type if doctype == "Books Purchase Invoice" else _transfer_type
 	return [row for row in rows if _matches(row, filters, transfer_type)]
+
+
+def place_of_supply(invoice) -> str:
+	"""The place of supply the GSTR reports give a sales invoice, for its print."""
+	_gstin, place = _party_places({invoice.party}).get(invoice.party, ("", ""))
+	accounts = [tax.account for tax in invoice.taxes]
+	heads = frappe.get_all("Books Account", filters={"name": ["in", accounts]}, pluck="gst_head")
+	return _supply_place(place, heads, _company_state())
+
+
+def _company_state():
+	return _gstin_state(frappe.db.get_single_value("Books Accounting Settings", "gstin"))
 
 
 def _invoices(doctype, filters):
@@ -215,9 +227,17 @@ def _invoice_rows(invoice, items, details, header, company_state):
 
 
 def _set_in_state_place(row, company_state):
-	"""A supply to a party with no known state is in the company's state when it charges CGST or SGST."""
-	if not row["place"] and any(TAX_AMOUNT_FIELDS[head] in row for head in IN_STATE_HEADS):
-		row.update(place=company_state, in_state=bool(company_state))
+	heads = [head for head, field in TAX_AMOUNT_FIELDS.items() if field in row]
+	place = _supply_place(row["place"], heads, company_state)
+	if place != row["place"]:
+		row.update(place=place, in_state=True)
+
+
+def _supply_place(place, heads, company_state):
+	"""The party's place; a party with no known state is in the company's state when charged CGST or SGST."""
+	if place or not set(heads) & set(IN_STATE_HEADS):
+		return place
+	return company_state
 
 
 def _add_tax(row, detail, base, currency):

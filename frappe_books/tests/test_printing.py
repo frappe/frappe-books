@@ -11,6 +11,7 @@ from frappe.utils.pdf import get_print_format_styles
 from frappe.utils.print_utils import get_print
 
 from frappe_books.accounting.money import company_currency
+from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_defaults.books_defaults import (
 	PRINT_FORMAT_FIELDS,
 	set_print_formats,
@@ -137,6 +138,26 @@ class IntegrationTestPrinting(IntegrationTestCase):
 
 				self.assertIn(books_format(300, "Currency", invoice.currency), html)
 				self.assertNotIn(books_format(270, "Currency", invoice.currency), html)
+
+	def test_returns_print_as_notes_against_their_invoice(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_invoice_returns", 1)
+		payable = make_account("Print Payable", root_type="Liability", account_type="Payable").name
+		supplier = make_supplier(payable).name
+		purchase = make_invoice(
+			"Books Purchase Invoice", supplier, payable, self.item.name, self.expense.name
+		).submit()
+		for invoice, print_format, invoice_title, note_title in (
+			(self.make_invoice(), "Business - Sales Invoice", "Sales Invoice", "Credit Note"),
+			(self.make_invoice(), "Business-POS - Sales Invoice", "Invoice", "Credit Note"),
+			(purchase, "Business - Purchase Invoice", "Purchase Invoice", "Debit Note"),
+		):
+			with self.subTest(print_format=print_format):
+				note = map_return(invoice.doctype, invoice.name).insert()
+				html = get_print(note.doctype, note.name, print_format=print_format)
+
+				self.assertIn(f">{note_title}<", html)
+				self.assertNotIn(f">{invoice_title}<", html)
+				self.assertIn(f"Against {invoice.name}", html)
 
 	def test_a_quote_to_a_lead_prints_the_lead_as_its_party(self):
 		lead = frappe.get_doc({"doctype": "Books Lead", "lead_name": unique_name("Print Lead")}).insert()

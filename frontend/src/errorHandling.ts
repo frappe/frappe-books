@@ -44,9 +44,8 @@ export async function handleErrorWithDialog(
     return;
   }
 
+  // The dialog alone shows the error; a toast of its name would repeat it.
   const errorMessage = getErrorMessage(error, doc);
-  await handleError(false, error);
-
   const label = getErrorLabel(error);
   const options: DialogOptions = {
     title: label,

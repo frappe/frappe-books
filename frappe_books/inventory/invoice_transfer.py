@@ -8,6 +8,7 @@ from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.commerce.pos import pos_profile
+from frappe_books.commerce.pricing import in_invoice_currency
 from frappe_books.inventory.returns import (
 	batch_quantities,
 	remaining_quantities,
@@ -359,13 +360,15 @@ def _bill_transfer(transfer, invoice):
 	billed_serials = {serial for row in billed_rows for serial in parse_serial_numbers(row.serial_no)}
 	sources = {row.name: row for row in transfer.items}
 	detail_field = ROW_LINK_FIELDS[invoice.doctype][1]
+	# The party's currency and exchange rate, which the transfer's rates convert to.
+	invoice.populate_party_defaults()
 	rows = []
 	for row in invoice.items:
 		key = (row.item_code, row.batch_no or "")
 		quantity = min(abs(as_decimal(row.stock_qty)), left[key])
 		left[key] -= quantity
 		if quantity > 0:
-			_bill_row(row, sources[row.get(detail_field)], quantity)
+			_bill_row(invoice, row, sources[row.get(detail_field)], quantity)
 			row.serial_no = _unbilled_serials(row.serial_no, billed_serials, quantity)
 			rows.append(row)
 	if not rows:
@@ -374,14 +377,15 @@ def _bill_transfer(transfer, invoice):
 	invoice.fill_mapped_values()
 
 
-def _bill_row(row, source, stock_qty):
+def _bill_row(invoice, row, source, stock_qty):
 	row.stock_qty = stock_qty
 	row.qty = stock_qty / as_decimal(row.conversion_factor or 1)
-	# A transfer row's rate is net of its discount per unit, as an invoice row's is.
-	row.price_list_rate = as_decimal(source.rate) + as_decimal(source.discount_amount)
+	# A transfer row's rate is net of its discount per unit, as an invoice row's is, in the company currency.
+	price = as_decimal(source.rate) + as_decimal(source.discount_amount)
+	row.price_list_rate = in_invoice_currency(invoice, price)
 	row.discount_percentage = source.discount_percentage
 	if not as_decimal(source.discount_percentage):
-		row.discount_amount = source.discount_amount
+		row.discount_amount = in_invoice_currency(invoice, source.discount_amount)
 
 
 def _unbilled_serials(value, billed_serials, stock_qty):

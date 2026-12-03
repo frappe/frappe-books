@@ -1,3 +1,4 @@
+from decimal import Decimal
 from unittest.mock import patch
 
 import frappe
@@ -52,6 +53,18 @@ class IntegrationTestExchangeRate(IntegrationTestCase):
 
 		self.assertEqual(invoice.conversion_rate, 80)
 		rate.assert_called_with(invoice.currency, company_currency(), invoice.posting_date)
+
+	def test_invoice_stores_its_rate_rounded_to_nine_decimals(self):
+		receivable = make_account("FX Receivable", account_type="Receivable")
+		income = make_account("FX Sales", root_type="Income", account_type="Income Account")
+		item = make_item(income.name, make_account("FX Expense", root_type="Expense").name)
+		party = make_customer(receivable.name, default_currency=foreign_currency())
+
+		with patch("frappe_books.accounting.invoice.exchange_rate", return_value=0.01198567894):
+			invoice = make_invoice("Books Sales Invoice", party.name, receivable.name, item.name, income.name)
+
+		self.assertEqual(invoice.conversion_rate, Decimal("0.011985679"))
+		self.assertEqual(invoice.meta.get_field("conversion_rate").precision, "9")
 
 	def test_invoice_dated_by_a_date_object_fetches_its_rate(self):
 		# Data Import sets dates as date objects.

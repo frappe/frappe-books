@@ -55,3 +55,16 @@ test('GSTR shows the server rows and asks the server for the JSON export', async
   assert.deepEqual(JSON.parse(await getGstrJsonData(report)), gstrJson);
   assert.deepEqual(calls.at(-1).args, { report_name: 'Books GSTR-1', filters });
 });
+
+test('GSTR lists the places by GST state code', async () => {
+  const fyo = await makeFyo();
+  fyo.store.indianStates = { 10: 'Bihar', 27: 'Maharashtra', '07': 'Delhi' };
+  const report = new GSTR1(fyo);
+
+  const place = report.getFilters().find((f) => f.fieldname === 'place');
+
+  assert.deepEqual(
+    place.options.map((option) => option.value),
+    ['07', '10', '27']
+  );
+});

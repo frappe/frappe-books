@@ -69,10 +69,9 @@ export class SalesInvoice extends Invoice {
 
   override hidden: HiddenMap = {
     ...this.hidden,
+    ...this.salesHidden,
     ...this.postingHidden,
     coupons: () => !this.fyo.singles.AccountingSettings?.enable_coupon_code,
-    pricing_rule_detail: () =>
-      !this.fyo.singles.AccountingSettings?.enable_pricing_rule,
   };
 
   /** A cashier makes sales only through the POS, so a new POS sale needs only the right to create sales. */

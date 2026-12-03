@@ -71,8 +71,14 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		calculate_invoice(self)
 
 	def set_prices(self, drop_invalid_coupons=False):
-		"""Fill the defaults, standard rates included; sales also apply pricing rules."""
-		self.populate_defaults()
+		"""Fill the defaults, standard rates included; sales and quotes also apply pricing rules and coupons.
+
+		A return keeps its original's prices.
+		"""
+		if self.is_purchase or self.get("return_against"):
+			self.populate_defaults()
+		else:
+			pricing.price(self, drop_invalid_coupons)
 
 	def populate_defaults(self):
 		"""Fill the POS, party and row defaults."""

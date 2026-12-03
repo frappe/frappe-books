@@ -17,6 +17,9 @@ class BooksSalesQuote(InvoiceController):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		from frappe_books.frappe_books.doctype.books_pricing_rule_detail.books_pricing_rule_detail import (
+			BooksPricingRuleDetail,
+		)
 		from frappe_books.frappe_books.doctype.books_sales_quote_item.books_sales_quote_item import (
 			BooksSalesQuoteItem,
 		)
@@ -39,6 +42,7 @@ class BooksSalesQuote(InvoiceController):
 		outstanding_amount: DF.Currency
 		party: DF.DynamicLink
 		price_list: DF.Link | None
+		pricing_rule_detail: DF.Table[BooksPricingRuleDetail]
 		reference_type: DF.Link
 		status: DF.Literal["Saved", "Submitted", "Cancelled"]
 		taxes: DF.Table[BooksTaxSummary]

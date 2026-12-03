@@ -168,6 +168,14 @@ export abstract class Invoice extends FrappeDoc {
       (!this.canEdit && !this.price_list),
   };
 
+  /** Rules of the fields sales and quotes have and purchases lack. */
+  get salesHidden(): HiddenMap {
+    return {
+      pricing_rule_detail: () =>
+        !this.fyo.singles.AccountingSettings?.enable_pricing_rule,
+    };
+  }
+
   /** Rules of the fields invoices have and quotes lack: follow-ups on submit, and returns. */
   get postingHidden(): HiddenMap {
     const inventoryOff = () =>

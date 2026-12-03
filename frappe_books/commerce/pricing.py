@@ -12,7 +12,7 @@ from frappe_books.settings import require_feature
 
 
 def price(invoice, drop_invalid_coupons=False):
-	"""Fill a sale's defaults and apply its best pricing rules afresh, free rows included.
+	"""Fill a sale's or quote's defaults and apply its best pricing rules afresh, free rows included.
 
 	`drop_invalid_coupons` takes off coupons that cannot apply instead of refusing them.
 	"""
@@ -209,7 +209,7 @@ def update_coupon_usage(invoice, delta):
 
 def _validated_coupons(invoice, order_value, drop_invalid):
 	"""Return the coupons that can apply, by pricing rule."""
-	names = [row.coupons for row in invoice.get("coupons", []) if row.coupons]
+	names = [row.coupons for row in invoice.get("coupons") or [] if row.coupons]
 	if len(names) != len(set(names)):
 		frappe.throw(_("The same coupon cannot be applied more than once."))
 	if not names:

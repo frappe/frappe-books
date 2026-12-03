@@ -18,6 +18,7 @@ class BooksSalesQuoteItem(InvoiceItemController):
 		batch: DF.Link | None
 		description: DF.Text | None
 		hsn_code: DF.Data | None
+		is_free_item: DF.Check
 		is_manual_rate: DF.Check
 		item: DF.Link
 		item_code: DF.Data | None
@@ -28,6 +29,7 @@ class BooksSalesQuoteItem(InvoiceItemController):
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data
+		pricing_rule: DF.Data | None
 		qty: DF.Float
 		quantity: DF.Float
 		rate: DF.Currency

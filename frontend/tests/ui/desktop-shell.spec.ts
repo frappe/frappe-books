@@ -38,6 +38,14 @@ test('a page without a sidebar entry highlights none', async ({ page }) => {
   await expect(current).toHaveCount(0);
 });
 
+test('list pagination shows inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/books/list/Account');
+  await expect(
+    page.getByRole('button', { name: 'Next page' })
+  ).toBeInViewport();
+});
+
 test('only the current page header shows after moving between cached pages', async ({
   page,
 }) => {

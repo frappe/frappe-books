@@ -210,6 +210,7 @@ class IntegrationTestUnits(IntegrationTestCase):
 				"only one",
 			),
 			([{"uom": self.box, "conversion_factor": 0}], "greater than zero"),
+			([{"uom": "Unit", "conversion_factor": 2}], "must be 1"),
 		):
 			with self.subTest(message=message):
 				self.assertRaisesRegex(

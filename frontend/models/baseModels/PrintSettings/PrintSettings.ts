@@ -1,7 +1,7 @@
 import { ReadOnlyMap } from 'fyo/model/types';
 import { hasDocTypePermission } from 'fyo/utils/permissions';
+import { syncThenSet } from 'models/helpers';
 import { FrappeDoc } from 'src/frappe/document';
-import { call } from 'src/web/api';
 
 const SET_FONT =
   'frappe_books.frappe_books.doctype.books_print_settings.books_print_settings.set_font';
@@ -46,11 +46,9 @@ export class PrintSettings extends FrappeDoc {
       ),
   };
 
-  /** The font is Frappe's; a save that changes it sets it first. */
-  override async beforeSync() {
-    await super.beforeSync();
-    if (this.isChanged('font')) {
-      await call(SET_FONT, { font: this.font });
-    }
+  /** The font is Frappe's; a save that changes it sets it after. */
+  override async sync(): Promise<FrappeDoc> {
+    const args = this.isChanged('font') ? { font: this.font } : null;
+    return await syncThenSet(this, () => super.sync(), SET_FONT, args);
   }
 }

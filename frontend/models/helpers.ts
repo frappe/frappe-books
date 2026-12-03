@@ -20,6 +20,7 @@ import { toFrappeValue } from 'src/frappe/values';
 import { DateTime } from 'luxon';
 import { reports } from 'reports';
 import { canOpenReport } from 'reports/serverReport';
+import { call } from 'src/web/api';
 
 // POS.vue imports it from here.
 
@@ -465,4 +466,23 @@ export async function addItem(name: string, doc: FrappeDoc, quantity = 1) {
   if (quantity !== 1) {
     await added.set('quantity', quantity);
   }
+}
+
+/**
+ * Saves `doc` by `save`, then sets the values Frappe keeps in another doctype
+ * through `method`, so a failed save sets none. No `args` sets nothing.
+ */
+export async function syncThenSet(
+  doc: FrappeDoc,
+  save: () => Promise<FrappeDoc>,
+  method: string,
+  args: Record<string, unknown> | null
+): Promise<FrappeDoc> {
+  await save();
+  if (args) {
+    await call(method, args);
+    // The save returned the values from before the call.
+    await doc.load();
+  }
+  return doc;
 }

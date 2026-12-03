@@ -422,6 +422,22 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 				self.assertEqual(self._balance(realised), tax_amount)
 				self.assertEqual(self._balance(unrealised), 0)
 
+	def test_realised_tax_adds_up_to_the_tax_when_a_cancelled_payment_is_paid_again(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		# 198 with 18 tax; each payment realises its share of the tax, rounded.
+		invoice = self._taxed_invoice(unrealised, realised, discount_after_tax=0)
+		payments = [
+			self._payment(invoice, amount=amount).insert().submit() for amount in (66.05, 66.05, 65.90)
+		]
+		payments[1].cancel()
+		self._payment(invoice, amount=66.05).insert().submit()
+
+		self.assertEqual(invoice.db_get("outstanding_amount"), 0)
+		self.assertEqual(self._balance(realised), Decimal("18"))
+		self.assertEqual(self._balance(unrealised), 0)
+
 	def _taxed_invoice(self, unrealised, realised, discount_after_tax):
 		tax = frappe.get_doc(
 			{

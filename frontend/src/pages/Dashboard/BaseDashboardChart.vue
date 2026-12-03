@@ -1,5 +1,6 @@
 <script lang="ts">
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE } from 'fyo/utils/consts';
+import { latinDigitsLocale } from 'fyo/utils/format';
 import { fyo } from 'src/initFyo';
 import { getAxisLabels, getCompactCurrencyFormat } from 'src/utils/chart';
 import { PeriodKey } from 'src/utils/types';
@@ -49,9 +50,9 @@ export default defineComponent({
       };
     },
     locale(): string {
-      return (
+      return latinDigitsLocale(
         (fyo.singles.SystemSettings?.locale as string | undefined) ??
-        DEFAULT_LOCALE
+          DEFAULT_LOCALE
       );
     },
     axisLabels() {

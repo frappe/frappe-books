@@ -327,6 +327,32 @@ test('a cart discount amount cannot exceed the rate, as the server checks', asyn
   assert.equal(row.discount_amount.float, 40);
 });
 
+test('a cart rate or discount the server refuses at save is refused as typed', async () => {
+  const [row] = makeSale([
+    { item_code: tea, stock_qty: 1, price_list_rate: 40 },
+  ]).items;
+  for (const [field, value, message] of [
+    ['price_list_rate', fyo.pesa(-1), /rate cannot be negative/],
+    ['discount_percentage', 101, /between 0 and 100/],
+    ['discount_percentage', -1, /between 0 and 100/],
+    ['discount_amount', fyo.pesa(-1), /cannot exceed the row rate/],
+  ]) {
+    await assert.rejects(
+      posCart.setPOSRowValue(row, field, value),
+      message,
+      field
+    );
+  }
+  assert.deepEqual(
+    [
+      row.price_list_rate.float,
+      row.discount_percentage,
+      row.discount_amount.float,
+    ],
+    [40, 0, 0]
+  );
+});
+
 function setUOMConversions(isEnabled) {
   fyo.singles.InventorySettings = { enable_uom_conversions: isEnabled };
 }

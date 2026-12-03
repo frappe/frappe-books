@@ -181,7 +181,7 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 		payable = make_account("Test Creditors", root_type="Liability", account_type="Payable")
 		supplier = make_supplier(payable.name)
 		for party_type, party, message in (
-			("Books Supplier", supplier.name, "different account types"),
+			("Books Supplier", supplier.name, "Party Type Supplier have different account types"),
 			("Books Supplier", None, "Party is mandatory"),
 		):
 			with self.subTest(party_type=party_type, party=party):

@@ -96,6 +96,14 @@ test('a missing document opens a new one, but other load errors surface', async 
   );
 });
 
+test('a form opened as new asks the server for no record', async () => {
+  const requests = stubFrappe(() => ({}));
+  const created = await getFrappeDocOrNew('Item', 'new');
+
+  assert.ok(created.notInserted);
+  assert.equal(requests.filter(({ method }) => method === 'GET').length, 0);
+});
+
 test('depends_on, read_only_depends_on and mandatory_depends_on apply to the form', async () => {
   const item = newFrappeDoc('Item', { item_type: 'Service' });
   const trackItem = field(item, 'track_item');

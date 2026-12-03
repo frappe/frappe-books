@@ -236,6 +236,18 @@ class IntegrationTestPosPayments(IntegrationTestCase):
 		sold_at = posting_datetime(invoice.posting_date, invoice.posting_time)
 		self.assertEqual(transacted_amounts(sold_at, now_datetime(), frappe.session.user), {"Cash": 0})
 
+	def test_a_refund_cannot_pay_back_more_than_is_due(self):
+		invoice = self.make_pos_invoice(payments=[{"mode_of_payment": "Cash", "amount": 180}])
+		invoice.submit()
+		refund = map_return(invoice.doctype, invoice.name)
+		refund.append("payments", {"mode_of_payment": "Cash", "amount": 200})
+
+		self.assertRaisesRegex(frappe.ValidationError, "Refund amount cannot exceed", refund.insert)
+		refund.payments = []
+		refund.insert().submit()
+		with self.assertRaisesRegex(frappe.ValidationError, "Refund amount cannot exceed"):
+			pay_pos_invoice(refund.name, [{"mode_of_payment": "Cash", "amount": 200}])
+
 	def test_pos_cash_without_a_shift_goes_to_the_methods_account(self):
 		invoice = self.make_pos_invoice()
 		invoice.submit()

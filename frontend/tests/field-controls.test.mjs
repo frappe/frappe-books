@@ -59,6 +59,21 @@ test('an AutoComplete keeps only a listed value, as Frappe desk does, unless it 
   assert.deepEqual(getChange('Goa', { ...df, options: [] }), []);
 });
 
+test('a typed search lists the current value only after the options it matches', () => {
+  const getOptions = (value, searchQuery) =>
+    getControl(AutoComplete, {
+      df: { fieldtype: 'AutoComplete', fieldname: 'locale' },
+      value,
+      searchQuery,
+      linkValue: '',
+      suggestions: [{ label: 'Germany (de-DE)', value: 'de-DE' }],
+    }).comboboxOptions.map(({ value }) => value);
+
+  assert.deepEqual(getOptions('en-IN', ''), ['en-IN', 'de-DE']);
+  assert.deepEqual(getOptions('en-IN', 'Germany'), ['de-DE']);
+  assert.deepEqual(getOptions('Germany', 'Germany'), ['de-DE', 'Germany']);
+});
+
 test('a Color takes a hex value, and an emptied one clears it, as Frappe desk does', () => {
   const changes = [];
   const color = getControl(Color, {

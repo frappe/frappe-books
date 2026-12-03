@@ -27,7 +27,7 @@ await build({
       export { getErrorMessage, sortByFuzzyMatch } from './src/utils';
       export { LinkValidationError } from './fyo/utils/errors';
       export { fyo } from './src/initFyo';
-      export { parseNumber } from './fyo/utils/format';
+      export { latinDigitsLocale, parseNumber } from './fyo/utils/format';
       export { default as FilterLinkInput } from './src/components/FilterLinkInput.vue';
       export { default as FilterValueInput } from './src/components/FilterValueInput.vue';
       export { default as StatusPill } from './src/components/StatusPill.vue';
@@ -102,6 +102,7 @@ export const {
   LinkValidationError,
   sortByFuzzyMatch,
   fyo,
+  latinDigitsLocale,
   parseNumber,
   FilterLinkInput,
   FilterValueInput,

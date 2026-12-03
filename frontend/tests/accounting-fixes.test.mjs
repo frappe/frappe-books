@@ -155,6 +155,8 @@ test('list and form statuses come from the stored status', () => {
   );
   const shift = getSchema('POSOpeningEntry');
   assert.equal(getDocStatus({ schema: shift, submitted: true }), 'Submitted');
+  const movement = getSchema('StockEntry');
+  assert.equal(getDocStatus({ schema: movement, docstatus: 0 }), 'Draft');
   assert.equal(
     getDocStatus({ schema: getSchema('Lead'), status: 'Open' }),
     'Saved'

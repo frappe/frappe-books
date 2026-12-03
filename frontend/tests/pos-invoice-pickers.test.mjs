@@ -4,6 +4,7 @@ import { loadFrappeModels } from './helpers/frappeModels.mjs';
 import {
   frappeModels,
   pos,
+  SavedInvoiceModal,
   setLanguageMapOnTranslationString,
 } from './helpers/frappe.mjs';
 
@@ -57,6 +58,17 @@ test('without a search a picker loads every matching POS invoice', async () => {
     ['docstatus', '=', 1],
   ]);
   assert.equal(body.limit_page_length, 0);
+});
+
+test('the submitted tab lists sales still owed and returns still to refund', async () => {
+  const modal = { invoiceSearchTerm: '' };
+  await SavedInvoiceModal.methods.setInvoices.call(modal);
+
+  assert.deepEqual(requests.at(-1).body.filters, [
+    ['is_pos', '=', 1],
+    ['docstatus', 'in', [1, 2]],
+    ['outstanding_amount', '!=', 0],
+  ]);
 });
 
 test('the picker columns are translated', () => {

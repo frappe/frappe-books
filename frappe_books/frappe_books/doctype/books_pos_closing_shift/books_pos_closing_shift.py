@@ -121,25 +121,26 @@ class BooksPosClosingShift(Document):
 		return frappe.db.get_value("Books Pos Opening Shift", self.opening_shift, "owner")
 
 	def set_closing_amounts(self):
-		"""Close the shift now: a row per opening amount, expecting it plus the shift's POS payments.
+		"""Close the shift now: a row per method it opened with or took, expecting its opening amount plus the shift's POS payments.
 
 		A method's row keeps its counted amount and its name, so a preview updates the rows it was sent.
 		"""
 		self.closing_date = now_datetime()
 		opening = frappe.get_doc("Books Pos Opening Shift", self.opening_shift)
 		transactions = transacted_amounts(opening.opening_date, self.closing_date, opening.owner)
+		opening_amounts = {row.payment_method: row.amount for row in opening.opening_amounts}
 		counted = {row.payment_method: row for row in self.closing_amounts}
 		rows = []
-		for row in opening.opening_amounts:
-			closing_row = counted.get(row.payment_method) or frappe._dict(payment_method=row.payment_method)
+		for method in opening_amounts | transactions:
+			closing_row = counted.get(method) or frappe._dict(payment_method=method)
 			closing = rounded(closing_row.closing_amount)
 			if closing < 0:
-				frappe.throw(_("Closing {0} Amount can not be negative.").format(row.payment_method))
-			expected = rounded(as_decimal(row.amount) + as_decimal(transactions.get(row.payment_method)))
+				frappe.throw(_("Closing {0} Amount can not be negative.").format(method))
+			expected = rounded(as_decimal(opening_amounts.get(method)) + as_decimal(transactions.get(method)))
 			closing_row.update(
 				{
 					"idx": len(rows) + 1,
-					"opening_amount": rounded(row.amount),
+					"opening_amount": rounded(opening_amounts.get(method)),
 					"closing_amount": closing,
 					"expected_amount": expected,
 					"difference_amount": closing - expected,

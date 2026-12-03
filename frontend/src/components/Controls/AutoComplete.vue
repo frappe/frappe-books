@@ -224,10 +224,7 @@ export default {
         };
       }
       if (this.value && !selected) {
-        suggestions.unshift({
-          label: this.linkValue || String(this.value),
-          value: this.value,
-        });
+        this.addCurrentValue(suggestions);
       }
       return this.groupComboboxOptions(suggestions);
     },
@@ -322,6 +319,21 @@ export default {
         .filter(({ isMatch }) => isMatch)
         .sort((left, right) => left.distance - right.distance)
         .map(({ item }) => item);
+    },
+    /**
+     * Lists the unlisted value so the field can show it. While typing, it goes
+     * after the matches, and only if it matches: Enter picks the first option.
+     */
+    addCurrentValue(suggestions) {
+      const current = {
+        label: this.linkValue || String(this.value),
+        value: this.value,
+      };
+      if (!this.searchQuery) {
+        suggestions.unshift(current);
+      } else if (fuzzyMatch(this.searchQuery, current.label).isMatch) {
+        suggestions.push(current);
+      }
     },
     groupComboboxOptions(suggestions) {
       const ungrouped = [];

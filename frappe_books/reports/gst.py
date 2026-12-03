@@ -12,6 +12,8 @@ from frappe_books.reports.filters import datetime_conditions
 # The amount field of each GST head an account holds.
 TAX_AMOUNT_FIELDS = {"IGST": "igst_amount", "CGST": "cgst_amount", "SGST": "sgst_amount"}
 IN_STATE_HEADS = ("CGST", "SGST")
+# GSTR-1's place of supply, code 96, for a party abroad.
+OTHER_COUNTRIES = "Other Countries"
 # CGST rule 59(4): interstate B2C invoices above this value are listed one by one. Notification
 # 12/2024-Central Tax lowered it from 2,50,000 to 1,00,000 from 1 August 2024.
 LARGE_B2C_INVOICE = 100000
@@ -141,8 +143,12 @@ def _party_places(parties):
 	"""Return each party's GSTIN and place of supply."""
 	rows = _get_list_in("Books Party", "name", parties, fields=["name", "gstin", "address"])
 	addresses = {row.address for row in rows if row.address}
-	positions = dict(_get_list_in("Books Address", "name", addresses, fields=["name", "pos"], as_list=True))
-	return {row.name: (row.gstin or "", _place(row, positions)) for row in rows}
+	fields = ["name", "pos", "country"]
+	places = {
+		row.name: _address_place(row)
+		for row in _get_list_in("Books Address", "name", addresses, fields=fields)
+	}
+	return {row.name: (row.gstin or "", _place(row, places)) for row in rows}
 
 
 def _get_list_in(doctype, fieldname, values, filters=None, **kwargs):
@@ -153,9 +159,16 @@ def _get_list_in(doctype, fieldname, values, filters=None, **kwargs):
 	return rows
 
 
-def _place(party, positions):
-	"""The state of the party's address, or else of its GSTIN."""
-	return positions.get(party.address) or _gstin_state(party.gstin)
+def _address_place(address):
+	"""The GST state of an Indian address; an address abroad is in other countries."""
+	if address.country and address.country != "India":
+		return OTHER_COUNTRIES
+	return address.pos
+
+
+def _place(party, places):
+	"""The place of the party's address, or else the state of its GSTIN."""
+	return places.get(party.address) or _gstin_state(party.gstin)
 
 
 def _gstin_state(gstin):
@@ -224,6 +237,8 @@ def _in_company_currency(row, exchange_rate):
 
 def _transfer_type(row):
 	"""Return the one GSTR section a row belongs to."""
+	if row["place"] == OTHER_COUNTRIES:
+		return "CDNUR" if row["return_against"] else "EXP"
 	if row["rate"] == 0:
 		return "NR"
 	if row["gstin"]:

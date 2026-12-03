@@ -7,10 +7,13 @@ from frappe.utils import getdate
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.regional import INDIAN_STATES
+from frappe_books.reports.gst import OTHER_COUNTRIES
 
 GSTR_REPORTS = ("Books GSTR-1", "Books GSTR-2")
 STATE_CODES = {state: code for code, state in INDIAN_STATES.items()}
 TAX_AMOUNTS = {"iamt": "igst_amount", "camt": "cgst_amount", "samt": "sgst_amount"}
+# Exports with and without payment of IGST, and their credit notes' types.
+EXPORT_NOTE_TYPES = {"WPAY": "EXPWP", "WOPAY": "EXPWOP"}
 
 
 @frappe.whitelist()
@@ -66,12 +69,30 @@ def _b2cl(rows) -> list[dict]:
 	return [{"pos": state, "inv": invoices} for state, invoices in invoices_by_state.items()]
 
 
+def _exp(rows) -> list[dict]:
+	"""Return the exports, grouped by whether they pay IGST. Their items have no number."""
+	invoices_by_type = defaultdict(list)
+	for invoice_rows in _rows_by_invoice(rows):
+		invoice = _invoice(invoice_rows, ("iamt",))
+		invoice["itms"] = [item["itm_det"] for item in invoice["itms"]]
+		invoices_by_type[_export_type(invoice_rows)].append(invoice)
+	return [{"exp_typ": export_type, "inv": invoices} for export_type, invoices in invoices_by_type.items()]
+
+
 def _cdnur(rows) -> list[dict]:
-	"""Return the credit notes of B2C-Large invoices, the only unregistered notes Books makes."""
-	return [
-		{"typ": "B2CL", "pos": _state_code(note_rows[0]), **_note(note_rows, ("iamt",))}
-		for note_rows in _rows_by_invoice(rows)
-	]
+	"""Return the credit notes of B2C-Large invoices and of exports, the only unregistered notes Books makes."""
+	return [_unregistered_note(note_rows) for note_rows in _rows_by_invoice(rows)]
+
+
+def _unregistered_note(rows):
+	note = _note(rows, ("iamt",))
+	if rows[0]["place"] == OTHER_COUNTRIES:
+		return {"typ": EXPORT_NOTE_TYPES[_export_type(rows)], **note}
+	return {"typ": "B2CL", "pos": _state_code(rows[0]), **note}
+
+
+def _export_type(rows):
+	return "WPAY" if any(row.get("igst_amount") for row in rows) else "WOPAY"
 
 
 def _b2cs(rows) -> list[dict]:
@@ -145,4 +166,4 @@ def _state_code(row):
 	return STATE_CODES[row["place"]]
 
 
-SECTIONS = {"B2B": _b2b, "B2CL": _b2cl, "B2CS": _b2cs, "CDNR": _cdnr, "CDNUR": _cdnur}
+SECTIONS = {"B2B": _b2b, "B2CL": _b2cl, "B2CS": _b2cs, "CDNR": _cdnr, "CDNUR": _cdnur, "EXP": _exp}

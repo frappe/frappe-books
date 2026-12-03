@@ -23,6 +23,7 @@
   "discount_amount",
   "rate",
   "amount",
+  "gross_amount",
   "net_rate",
   "net_amount",
   "stock_uom_rate",
@@ -149,6 +150,14 @@
    "read_only": 1
   },
   {
+   "fieldname": "gross_amount",
+   "fieldtype": "Currency",
+   "hidden": 1,
+   "is_virtual": 1,
+   "label": "Gross Amount",
+   "read_only": 1
+  },
+  {
    "fieldname": "net_rate",
    "fieldtype": "Currency",
    "hidden": 1,
@@ -228,7 +237,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-03 13:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Sales Invoice Item",

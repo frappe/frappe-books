@@ -114,6 +114,16 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		return self.get(self.date_field)
 
 	@property
+	def gross_total(self):
+		"""The rows' total before their discounts."""
+		return sum_decimal(gross_amount(self, row) for row in self.items)
+
+	@property
+	def total_discount(self):
+		"""The rows' discounts, before or after tax."""
+		return item_discount(self)
+
+	@property
 	def discount_after_tax_amount(self):
 		"""The discounts the totals take off after tax, so that they add up to the grand total."""
 		return item_discount(self) if self.discount_after_tax else 0
@@ -459,8 +469,7 @@ def gross_amount(invoice, row):
 
 def item_discount(invoice):
 	"""The invoice's item discounts, before or after tax, signed like its total."""
-	gross = sum_decimal(gross_amount(invoice, row) for row in invoice.items)
-	return gross + as_decimal(invoice.total_taxes_and_charges) - as_decimal(invoice.grand_total)
+	return invoice.gross_total + as_decimal(invoice.total_taxes_and_charges) - as_decimal(invoice.grand_total)
 
 
 def validate_invoice(invoice):

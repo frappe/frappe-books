@@ -320,27 +320,9 @@ export interface CostLine {
   isDiscount?: boolean;
 }
 
-/** The rows' total before their discounts, which the rows' amounts are net of. */
-export function getGrossTotal(invoice: SalesInvoice): Money {
-  return (invoice.items ?? []).reduce(
-    (total, row) => total.add(getRowGrossAmount(invoice, row)),
-    fyo.pesa(0)
-  );
-}
-
-/** The item discounts, before or after tax, as the server posts them. */
-export function getItemDiscount(invoice: SalesInvoice): Money {
-  return getGrossTotal(invoice)
-    .add(invoice.total_taxes_and_charges ?? 0)
-    .sub(invoice.grand_total ?? 0);
-}
-
-/** What the customer pays: the grand total less what redeemed points pay. */
+/** What the customer pays: the grand total less what redeemed points pay, as the server works it out. */
 export function getPayableTotal(invoice: SalesInvoice): Money {
-  const loyalty = (invoice.loyalty_amount ?? fyo.pesa(0)).div(
-    invoice.conversion_rate || 1
-  );
-  return (invoice.grand_total ?? fyo.pesa(0)).sub(loyalty);
+  return invoice.payable_amount ?? fyo.pesa(0);
 }
 
 /** What the Pay or Refund button takes, as a positive amount: what a submitted sale still owes, else its payable total. */
@@ -356,7 +338,7 @@ export function getCostLines(invoice: SalesInvoice): CostLine[] {
   const getLabel = (fieldname: string) =>
     getField(invoice.schemaName, fieldname)?.label ?? fieldname;
   const changes = [
-    { label: t`Discount`, value: getItemDiscount(invoice), isDiscount: true },
+    { label: t`Discount`, value: invoice.total_discount, isDiscount: true },
     {
       label: getLabel('taxes'),
       value: invoice.total_taxes_and_charges,
@@ -369,7 +351,8 @@ export function getCostLines(invoice: SalesInvoice): CostLine[] {
   ].filter((line): line is CostLine => !!line.value && !line.value.isZero());
 
   // Not Net Total, which is after discounts; the receipt calls it Subtotal too.
-  return [{ label: t`Subtotal`, value: getGrossTotal(invoice) }, ...changes];
+  const subtotal = invoice.gross_total ?? fyo.pesa(0);
+  return [{ label: t`Subtotal`, value: subtotal }, ...changes];
 }
 
 /** Titles of the pricing rules cart rows got, by rule name; see `loadPricingRuleTitles`. */
@@ -417,14 +400,7 @@ export async function loadPricingRuleTitles(rows: SalesInvoiceItem[]) {
   }
 }
 
-/** A row's amount before its discount, as the cart lists it above the discount. */
-export function getRowGrossAmount(
-  invoice: SalesInvoice,
-  row: SalesInvoiceItem
-): Money {
-  if (invoice.discount_after_tax) {
-    return row.amount ?? fyo.pesa(0);
-  }
-
-  return (row.price_list_rate ?? fyo.pesa(0)).mul(row.qty ?? 0).clip();
+/** A row's amount before its discount, as the server works it out, which the cart lists above the discount. */
+export function getRowGrossAmount(row: SalesInvoiceItem): Money {
+  return row.gross_amount ?? fyo.pesa(0);
 }

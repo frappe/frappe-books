@@ -68,6 +68,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		discount_after_tax: DF.Check
 		discount_after_tax_amount: DF.Currency
 		grand_total: DF.Currency
+		gross_total: DF.Currency
 		is_fully_returned: DF.Check
 		is_pos: DF.Check
 		is_return: DF.Check
@@ -81,6 +82,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		naming_series: DF.Link
 		net_total: DF.Currency
 		outstanding_amount: DF.Currency
+		payable_amount: DF.Currency
 		payments: DF.Table[BooksSalesInvoicePayment]
 		posting_date: DF.Date
 		pos_profile: DF.Link | None
@@ -96,6 +98,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		taxes: DF.Table[BooksSalesTaxesandCharges]
 		taxes_and_charges: DF.Link | None
 		terms: DF.TextEditor | None
+		total_discount: DF.Currency
 		total_taxes_and_charges: DF.Currency
 	# end: auto-generated types
 
@@ -121,10 +124,20 @@ class BooksSalesInvoice(PostingInvoiceController):
 			loyalty.set_return_redemption(self)
 		self.loyalty_amount = loyalty.redemption_amount(self)
 
+	@property
+	def redeemed_amount(self):
+		"""What redeemed points pay, in the invoice currency."""
+		return as_decimal(self.loyalty_amount) / as_decimal(self.conversion_rate or 1)
+
+	@property
+	def payable_amount(self):
+		"""What the customer pays: the grand total less what redeemed points pay."""
+		return rounded(as_decimal(self.grand_total) - self.redeemed_amount, self.currency)
+
 	def get_ledger_posting(self):
 		"""Also expense the redeemed loyalty points, which pay part of what the party owes."""
 		posting = super().get_ledger_posting()
-		redeemed = as_decimal(self.loyalty_amount) / as_decimal(self.conversion_rate or 1)
+		redeemed = self.redeemed_amount
 		if redeemed:
 			posting.on_party_side(loyalty.loyalty_expense_account(self), redeemed)
 			posting.on_item_side(self.debit_to, redeemed, self.party)

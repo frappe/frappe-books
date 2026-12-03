@@ -92,6 +92,8 @@ export class InvoiceItem extends FrappeDoc {
   price_list_rate?: Money;
   rate?: Money;
   amount?: Money;
+  /** The server's amount before the discount; sales rows only. */
+  gross_amount?: Money;
   item_tax_template?: string;
   qty?: number;
   stock_qty?: number;

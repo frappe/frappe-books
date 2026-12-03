@@ -102,6 +102,28 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		self.assertEqual(stock_value_change(purchase_return), Decimal("-1"))
 		self.assertEqual(stock_value(item), Decimal("1"))
 
+	def test_purchase_return_takes_the_stock_at_its_receipt_rate_not_its_rounded_value(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+		).name
+		now = now_datetime()
+		move_stock(
+			item, "Material Receipt", 3, add_to_date(now, hours=-2), t_warehouse="Stores", basic_rate=5
+		)
+		# 3 at 0.333 is worth 1.00, or 0.3333 each.
+		receipt = make_receipt(item, quantity=3, rate="0.333", date=add_to_date(now, hours=-1))
+
+		purchase_return = make_receipt(item, quantity=-1, rate="0.333", return_against=receipt.name)
+
+		self.assertEqual(stock_value_change(purchase_return), Decimal("-0.33"))
+
 	def test_purchase_return_cannot_exceed_the_received_quantity(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,

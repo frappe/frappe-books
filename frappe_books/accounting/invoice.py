@@ -532,13 +532,29 @@ def _party_defaults(invoice):
 
 
 def _populate_currency(invoice, party_currency):
-	"""Bill in the party's currency; the company currency needs no exchange rate."""
+	"""Bill in the party's currency; the company currency needs no exchange rate.
+
+	A saved draft that a new party moves to another currency takes that currency's exchange rate and
+	standard rates.
+	"""
 	company = company_currency()
 	invoice.currency = party_currency or company
+	saved = invoice.get_doc_before_save()
+	if saved and saved.currency != invoice.currency:
+		invoice.conversion_rate = None
+		if not invoice.get("return_against"):
+			_clear_standard_rates(invoice.get("items", []))
 	if invoice.currency == company:
 		invoice.conversion_rate = 1
 	elif not invoice.get("conversion_rate"):
 		invoice.conversion_rate = exchange_rate(invoice.currency, company, invoice.document_date)
+
+
+def _clear_standard_rates(rows):
+	"""Let rows take the standard rate again, except free rows and rates the user set."""
+	for row in rows:
+		if not (row.is_manual_rate or row.get("is_free_item")):
+			row.price_list_rate = None
 
 
 def _populate_row(invoice, row, item, rates):

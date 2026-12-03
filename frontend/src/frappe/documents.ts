@@ -104,12 +104,15 @@ export async function getFrappeDoc(
   return doc;
 }
 
-/** The open document, the saved one, or a new one when there is no saved one by `name`. */
+/**
+ * The open document, the saved one, or a new one when there is no saved one
+ * by `name`. A form opened at /edit/<schema>/new is new, as in Frappe desk.
+ */
 export async function getFrappeDocOrNew(
   schemaName: string,
   name?: string
 ): Promise<FrappeDoc> {
-  if (!name) {
+  if (!name || name === 'new') {
     return newFrappeDoc(schemaName);
   }
 

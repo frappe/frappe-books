@@ -25,7 +25,8 @@ await build({
       export { loadFrappeDocTypes } from './src/frappe/registry';
       export { Search } from './src/utils/search';
       export { getErrorMessage, sortByFuzzyMatch } from './src/utils';
-      export { LinkValidationError } from './fyo/utils/errors';
+      export { LinkValidationError, NotFoundError } from './fyo/utils/errors';
+      export { handleErrorWithDialog } from './src/errorHandling';
       export { fyo } from './src/initFyo';
       export { latinDigitsLocale, parseNumber } from './fyo/utils/format';
       export { default as FilterLinkInput } from './src/components/FilterLinkInput.vue';
@@ -101,6 +102,8 @@ export const {
   Search,
   getErrorMessage,
   LinkValidationError,
+  NotFoundError,
+  handleErrorWithDialog,
   sortByFuzzyMatch,
   fyo,
   latinDigitsLocale,

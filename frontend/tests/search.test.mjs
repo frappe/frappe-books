@@ -301,3 +301,19 @@ test('link options keep every server match, closest first', () => {
   ]);
   assert.equal(sortByFuzzyMatch('', options, getValues), options);
 });
+
+test('a link option equal to or starting with the typed text comes before a fuzzy match', () => {
+  const options = [
+    { label: 'Audit Address A-Billing' },
+    { label: 'Audit Address B-Billing' },
+    { label: 'audit address b' },
+  ];
+  const labels = (items) => items.map(({ label }) => label);
+
+  assert.deepEqual(
+    labels(
+      sortByFuzzyMatch('Audit Address B', options, ({ label }) => [label])
+    ),
+    ['audit address b', 'Audit Address B-Billing', 'Audit Address A-Billing']
+  );
+});

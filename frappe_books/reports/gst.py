@@ -11,6 +11,7 @@ from frappe_books.reports.filters import datetime_conditions
 
 # The amount field of each GST head an account holds.
 TAX_AMOUNT_FIELDS = {"IGST": "igst_amount", "CGST": "cgst_amount", "SGST": "sgst_amount"}
+IN_STATE_HEADS = ("CGST", "SGST")
 # CGST rule 59(4): interstate B2C invoices above this value are listed one by one. Notification
 # 12/2024-Central Tax lowered it from 2,50,000 to 1,00,000 from 1 August 2024.
 LARGE_B2C_INVOICE = 100000
@@ -78,7 +79,7 @@ def get_data(doctype, filters) -> list[dict]:
 	for invoice in invoices:
 		gstin, place = places[invoice.party]
 		header = _row_header(invoice, gstin, place, company_state, originals.get(invoice.return_against))
-		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header)
+		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header, company_state)
 	return [row for row in rows if _matches(row, filters)]
 
 
@@ -184,7 +185,7 @@ def _is_above_b2c_limit(invoice):
 	return as_decimal(invoice.base_grand_total) > limit
 
 
-def _invoice_rows(invoice, items, details, header):
+def _invoice_rows(invoice, items, details, header, company_state):
 	rows = {}
 	for item in items:
 		item_details = details[item.tax] if item.tax else []
@@ -194,7 +195,15 @@ def _invoice_rows(invoice, items, details, header):
 		row["taxable_value"] += base
 		for detail in item_details:
 			_add_tax(row, detail, base, invoice.currency)
+	for row in rows.values():
+		_set_in_state_place(row, company_state)
 	return [_in_company_currency(row, invoice.exchange_rate) for row in rows.values()]
+
+
+def _set_in_state_place(row, company_state):
+	"""A supply to a party with no known state is in the company's state when it charges CGST or SGST."""
+	if not row["place"] and any(TAX_AMOUNT_FIELDS[head] in row for head in IN_STATE_HEADS):
+		row.update(place=company_state, in_state=bool(company_state))
 
 
 def _add_tax(row, detail, base, currency):

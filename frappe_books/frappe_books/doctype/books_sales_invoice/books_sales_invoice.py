@@ -238,7 +238,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 			# Rows without a standard rate, or priced by a rule, keep the rate they have.
 			if rate is None or pricing.is_rule_priced(row, "rate"):
 				continue
-			if rounded(row.rate, self.currency) != rate:
+			if rounded(row.rate, self.currency) != rounded(rate, self.currency):
 				frappe.throw(_("The POS profile does not allow changing the rate of {0}.").format(row.item))
 
 	def _validate_pos_discounts(self, rows):

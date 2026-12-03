@@ -87,14 +87,17 @@ def validate_price_list(invoice):
 
 
 def standard_rate(invoice, row, rates):
-	"""Return the row's standard rate per stock unit from `standard_rates` in the invoice currency, or None."""
+	"""Return the row's standard rate per stock unit from `standard_rates` in the invoice currency, or None.
+
+	A rate per unit is not rounded: a unit of an item priced per box can cost a fraction of a cent.
+	"""
 	rate = _stock_unit_rate(row, rates)
 	return in_invoice_currency(invoice, rate) if rate else None
 
 
 def in_invoice_currency(invoice, amount):
-	"""Convert a company-currency amount, such as a rate or a rule value, to the invoice currency."""
-	return rounded(as_decimal(amount) / as_decimal(invoice.exchange_rate or 1), invoice.get("currency"))
+	"""Convert a company-currency rate or rule value to the invoice currency, unrounded as a rate per unit."""
+	return as_decimal(amount) / as_decimal(invoice.exchange_rate or 1)
 
 
 def _stock_unit_rate(row, rates):
@@ -312,7 +315,8 @@ def _apply_price_discount(invoice, row, rule):
 	elif rule.price_discount_type == "amount":
 		row.set_item_discount_amount = 1
 		row_amount = rounded(_row_value(row), invoice.get("currency"))
-		row.item_discount_amount = min(in_invoice_currency(invoice, rule.discount_amount), row_amount)
+		discount = rounded(in_invoice_currency(invoice, rule.discount_amount), invoice.get("currency"))
+		row.item_discount_amount = min(discount, row_amount)
 	else:
 		frappe.throw(_("Pricing rule {0} has no price discount type.").format(rule.name))
 

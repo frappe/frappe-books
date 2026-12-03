@@ -93,8 +93,9 @@ def validate_moved_quantities(transfer, rows, message, moved=None):
 			frappe.throw(message.format(label, format_quantity(moved[(item, batch)]), transfer.name))
 
 
-def _validate_serial_numbers(original, returned, rows):
-	moved = _serial_numbers(original.items)
+def _validate_serial_numbers(original, returned, rows, moved_rows=None):
+	"""The rows return only serial numbers the original's rows, or `moved_rows`, moved and none returned."""
+	moved = _serial_numbers(original.items if moved_rows is None else moved_rows)
 	already_returned = _serial_numbers(returned)
 	for item, serial_number in sorted(_serial_numbers(rows)):
 		if (item, serial_number) not in moved:

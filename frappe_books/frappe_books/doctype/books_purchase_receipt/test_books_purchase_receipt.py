@@ -78,6 +78,30 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		make_receipt(item.name, quantity=1, rate=5, date=add_to_date(now_datetime(), hours=-1))
 		self.assertEqual(stock_value_change(purchase_return), Decimal("-20"))
 
+	def test_purchase_return_of_stock_already_used_takes_the_oldest_stock(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+		).name
+		now = now_datetime()
+		receipt = make_receipt(item, quantity=1, rate=100, date=add_to_date(now, hours=-3))
+		move_stock(item, "Material Issue", 1, add_to_date(now, hours=-2), s_warehouse="Stores")
+		move_stock(
+			item, "Material Receipt", 2, add_to_date(now, hours=-1), t_warehouse="Stores", basic_rate=1
+		)
+
+		purchase_return = make_receipt(item, quantity=-1, rate=100, return_against=receipt.name)
+
+		# No stock is left at 100, so the return takes stock at 1, as ERPNext does, and none goes below zero.
+		self.assertEqual(stock_value_change(purchase_return), Decimal("-1"))
+		self.assertEqual(stock_value(item), Decimal("1"))
+
 	def test_purchase_return_cannot_exceed_the_received_quantity(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,
@@ -214,3 +238,19 @@ def stock_value_change(transaction):
 		pluck="stock_value_difference",
 	)
 	return sum(Decimal(str(value)) for value in values)
+
+
+def move_stock(item, purpose, quantity, date, **row):
+	values = {"doctype": "Books Stock Entry", "purpose": purpose, **posting_values(date)}
+	frappe.get_doc({**values, "items": [{"item_code": item, "qty": quantity, **row}]}).insert().submit()
+
+
+def stock_value(item):
+	"""The item's stock value in Stores, from its latest stock ledger entry."""
+	value = frappe.db.get_value(
+		"Books Stock Ledger Entry",
+		{"item_code": item, "warehouse": "Stores"},
+		"stock_value",
+		order_by="posting_datetime desc, name desc",
+	)
+	return Decimal(str(value))

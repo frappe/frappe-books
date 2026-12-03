@@ -29,6 +29,7 @@ export abstract class BaseGSTR extends Report {
       B2CS: 'B2C-Small',
       CDNR: 'Credit/Debit Notes (Registered)',
       CDNUR: 'Credit/Debit Notes (Unregistered)',
+      EXP: 'Exports',
       NR: 'Nil Rated, Exempted and Non GST supplies',
     };
   }

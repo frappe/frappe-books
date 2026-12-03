@@ -87,7 +87,8 @@
         class="min-w-24"
         variant="solid"
         @click="submitForm"
-        >{{ t`Submit` }}</FrappeButton>
+        >{{ t`Submit` }}</FrappeButton
+      >
     </template>
   </Modal>
 </template>
@@ -103,7 +104,6 @@ import Link from 'src/components/Controls/Link.vue';
 import Text from 'src/components/Controls/Text.vue';
 import Data from 'src/components/Controls/Data.vue';
 import { ModelNameEnum } from 'models/types';
-import { getDocuments } from 'src/frappe/api';
 import { newFrappeDoc } from 'src/frappe/documents';
 
 /** An enquiry's values by Books Item Enquiry fieldname. */
@@ -151,12 +151,11 @@ export default defineComponent({
     },
   },
   methods: {
+    /** The contact the server gives an enquiry of the customer. */
     async updateCustomerContact(customer: string) {
-      const [record] = await getDocuments('Books Customer', {
-        fields: ['mobile_no'],
-        filters: [['name', '=', customer]],
-      });
-      this.ItemEnquiry.contact = (record?.mobile_no as string) || '';
+      const enquiry = newFrappeDoc(ModelNameEnum.ItemEnquiry, { customer });
+      await enquiry.preview();
+      this.ItemEnquiry.contact = (enquiry.contact as string) || '';
     },
 
     async submitForm() {

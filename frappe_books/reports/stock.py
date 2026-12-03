@@ -1,10 +1,11 @@
+from collections import defaultdict
 from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
 from frappe.utils import get_datetime, get_system_timezone
 
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
 from frappe_books.reports.filters import datetime_conditions
 
 DOCTYPE = "Books Stock Ledger Entry"
@@ -34,6 +35,8 @@ VALUE_COLUMNS = {
 	"opening_value",
 	"incoming_value",
 	"outgoing_value",
+	"item_balance_value",
+	"total_balance_value",
 }
 
 
@@ -150,7 +153,24 @@ def get_balance_data(filters) -> list[dict]:
 	_add_movement(balances, key_fields, [*period, ["actual_qty", "<", 0]], "outgoing")
 	rows = [_balance_row(key, key_fields, movement) for key, movement in sorted(balances.items())]
 	rows = [row for row in rows if _matches_serial_filter(row, filters.get("serial_number_filter"))]
-	return _visible_values(_numbered(rows))
+	return _visible_values(_numbered(_with_totals(rows)))
+
+
+def _with_totals(rows):
+	"""Give each row its item's balance, and the balance value of all rows, which no column shows.
+
+	A phone lists the rows under their item with these totals; items differ in unit, so only values add up
+	across them.
+	"""
+	items = defaultdict(lambda: [as_decimal(0), as_decimal(0)])
+	for row in rows:
+		items[row["item_code"]][0] += row["balance_quantity"]
+		items[row["item_code"]][1] += row["balance_value"]
+	total_value = sum_decimal(row["balance_value"] for row in rows)
+	for row in rows:
+		quantity, value = items[row["item_code"]]
+		row.update(item_balance_quantity=quantity, item_balance_value=value, total_balance_value=total_value)
+	return rows
 
 
 def _grouped(rows, group_by):

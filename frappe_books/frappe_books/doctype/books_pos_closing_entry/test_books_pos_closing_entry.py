@@ -159,7 +159,9 @@ class IntegrationTestBooksPOSClosingEntry(IntegrationTestCase):
 		cash_row = cash_amounts(draft)
 		self.assertEqual(cash_row.opening_amount, 100)
 		self.assertEqual(cash_row.expected_amount, 100 + invoice.base_grand_total)
-		self.assertEqual(cash_row.difference, -cash_row.expected_amount)
+		# The count starts from the opening one, so only the cash taken since is missing.
+		self.assertEqual([(row.denomination, row.count) for row in draft.closing_cash], [(100, 1)])
+		self.assertEqual(cash_row.difference, -invoice.base_grand_total)
 
 	def test_preview_keeps_the_counted_rows_it_was_sent(self):
 		open_shift(100)

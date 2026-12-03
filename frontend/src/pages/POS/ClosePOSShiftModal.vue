@@ -255,19 +255,14 @@ export default defineComponent({
       this.isValuesSeeded = true;
     },
     /**
-     * Counts start from the opening cash. The server's preview, again after
-     * each edit, fills the expected amounts, shares the counted cash among the
-     * cash methods and works out the differences.
+     * The server's preview, again after each edit, starts the count from the
+     * opening cash, fills the expected amounts, shares the counted cash among
+     * the cash methods and works out the differences.
      */
     async prepareBooksShift() {
-      const openingCash = this.shift.openShift?.opening_cash ?? [];
-      const closingCash = openingCash.map(({ count, denomination }) => ({
-        count,
-        denomination,
-      }));
-      this.posClosingShiftDoc = newFrappeDoc(ModelNameEnum.POSClosingEntry, {
-        closing_cash: closingCash,
-      }) as POSClosingEntry;
+      this.posClosingShiftDoc = newFrappeDoc(
+        ModelNameEnum.POSClosingEntry
+      ) as POSClosingEntry;
       await this.preview();
     },
     async preview() {

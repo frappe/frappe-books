@@ -189,6 +189,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   previewError?: string;
   /** Rows edited since the server last answered a preview. */
   _rowsSincePreview = new Set<FrappeDoc>();
+  /** Fields edited since the server last answered a preview; it fills again what follows from them. */
+  _changedSincePreview = new Set<string>();
 
   validations: ValidationMap = {};
   required: RequiredMap = {};
@@ -755,7 +757,21 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
       validateOptions(field, value as string, this);
     }
 
+    // The controller's checks run before Frappe's, as on the server.
     await this.validations[field.fieldname]?.(value);
+    this._validateNonNegative(field, value);
+  }
+
+  /** Frappe refuses a negative value of a non-negative field on save; shown here at the field. */
+  _validateNonNegative(field: Field, value: DocValue) {
+    const number = isPesa(value) ? value.float : value;
+    const minvalue = 'minvalue' in field ? field.minvalue : undefined;
+    if (minvalue === 0 && typeof number === 'number' && number < 0) {
+      throw new ValidationError(
+        this.fyo
+          .t`Value cannot be negative for ${this.doctype}: ${field.label}`
+      );
+    }
   }
 
   async load() {
@@ -794,6 +810,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     await this._syncValues(data);
     this._setDirty(false);
     this._notInserted = false;
+    this._changedSincePreview.clear();
     this._rememberSavedRows();
   }
 
@@ -896,6 +913,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     this._unschedulePreview();
     this._isPreviewDue = false;
     this._serverFilled.clear();
+    this._changedSincePreview.clear();
     await this._syncValues(this.toDocValues(values), action);
     this._rememberSavedRows();
   }
@@ -1070,6 +1088,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
   async change({ changed }: ChangeArg) {
     if (changed) {
+      this._changedSincePreview.add(changed);
       this._serverFilled.delete(changed);
       const { refills } = this.constructor as typeof FrappeDoc;
       this.leaveToServer(refills[changed] ?? []);
@@ -1192,13 +1211,18 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
       keepRowNames: true,
       clearServerFilled: true,
     });
-    const previewed = await this._fetchPreview(document, kwargs);
+    const changed = [...this._changedSincePreview];
+    const previewed = await this._fetchPreview(document, {
+      changed,
+      ...kwargs,
+    });
     if (edits !== this._edits || !this.dirty) {
       return;
     }
 
     this._isPreviewDue = false;
     this._rowsSincePreview.clear();
+    this._changedSincePreview.clear();
 
     if (previewed) {
       this.applyPreview(this.toDocValues(previewed));

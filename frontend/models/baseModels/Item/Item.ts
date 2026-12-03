@@ -6,14 +6,11 @@ import {
   HiddenMap,
   LinkedRecords,
   ListViewSettings,
-  ValidationMap,
 } from 'fyo/model/types';
-import { ValidationError } from 'fyo/utils/errors';
 import { getMappedDocAction } from 'models/helpers';
 import { getItemPrices } from 'models/baseModels/ItemPrice/ItemPrice';
 import { isHsnCodeHidden } from 'models/regionalModels/in/hsnCode';
 import { ModelNameEnum } from 'models/types';
-import { Money } from 'pesa';
 import { getCompanyRowValue, setCompanyRowValue } from 'src/frappe/companyRow';
 import { FrappeDoc } from 'src/frappe/document';
 import type { ClientField, Presentation } from 'src/frappe/schema';
@@ -105,16 +102,7 @@ export class Item extends FrappeDoc {
   };
   static override previewMethod = 'preview';
 
-  // The server checks these too; mirrored to show the message at the field.
   // HSN/SAC is checked only on save, so a bad code stays in the field to fix.
-  validations: ValidationMap = {
-    standard_rate: (value: DocValue) => {
-      if ((value as Money).isNegative()) {
-        throw new ValidationError(this.fyo.t`Rate can't be negative.`);
-      }
-    },
-  };
-
   static filters: FiltersMap = {
     income_account: () => getIncomeAccountFilters(),
     expense_account: (doc: FrappeDoc) => getExpenseAccountFilters(doc),

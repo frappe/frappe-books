@@ -141,19 +141,48 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		validate_invoice(self)
 
 	@frappe.whitelist()
-	def preview(self, check_coupons: bool = False):
+	def preview(self, check_coupons: bool = False, changed: list[str] | None = None):
 		"""Calculate what a save would store, without saving, for a new document or an edited draft.
 
-		A POS sale's cart changes under its coupons, so its preview takes off the
+		`changed` names the fields the user edited since the last preview; what follows from them is
+		filled again. A POS sale's cart changes under its coupons, so its preview takes off the
 		ones that no longer apply, unless `check_coupons` asks why one does not.
 		"""
 		check_preview_permission(self)
 		self.set_number_series()
 		set_default_terms(self)
+		self.clear_followers(set(changed or ()))
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
+
+	def clear_followers(self, changed):
+		"""Clear what follows from the edited fields, so that `calculate` fills it again.
+
+		A new party gives its account, currency and exchange rate, and a new date its exchange rate. Rows
+		take the rates of a new party, date, price list or exchange rate, except on a return. A new
+		template gives its tax rows. A field the user also edited stays.
+		"""
+		for fieldname in self.followers(changed) - changed:
+			self.set(fieldname, None)
+		if changed & {self.party_field, self.date_field, *RATE_FIELDS} and not self.get("return_against"):
+			_clear_standard_rates(self.items)
+		if "taxes_and_charges" in changed and self.get("taxes_and_charges"):
+			self.set("taxes", [])
+
+	def followers(self, changed):
+		"""The fields the server fills from the edited party and date."""
+		followers = set()
+		if self.party_field in changed:
+			followers.update(
+				field for field in ("currency", "conversion_rate", self.party_account_field) if field
+			)
+		if self.date_field in changed:
+			followers.add("conversion_rate")
+		return followers
 
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
+# Besides the party and the date, the fields that standard rates follow.
+RATE_FIELDS = ("selling_price_list", "buying_price_list", "currency", "conversion_rate")
 INVOICE_FEATURES = {
 	"return_against": "enable_invoice_returns",
 	"coupon_code": "enable_coupon_code",

@@ -318,20 +318,17 @@ test('a cleared row tax template goes to the server empty, so it is not filled a
   assert.equal(sentTax(), null);
 });
 
-test('a new taxes template replaces the rows, and a cleared one keeps them', async () => {
+test('a new or cleared taxes template keeps the rows for the server to replace', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice');
   invoice.push('taxes', { charge_type: 'Actual', account_head: 'Freight' });
   const sent = () => invoice.getMethodDocument({ clearServerFilled: true });
 
   await invoice.set('taxes_and_charges', 'VAT 5%');
-  // The server fills the new template's rows.
-  assert.deepEqual(invoice.taxes, []);
+  assert.equal(invoice.taxes.length, 1);
   assert.equal(sent().taxes_and_charges, 'VAT 5%');
 
-  invoice.push('taxes', { charge_type: 'Actual', account_head: 'Freight' });
   await invoice.set('taxes_and_charges', '');
-  assert.equal(invoice.taxes.length, 1);
   // Not null: the server starts a new document with the default template.
   assert.equal(sent().taxes_and_charges, '');
 });
@@ -577,44 +574,6 @@ test('selected items offer every document made from items', () => {
   assert.deepEqual(offered('Customer', ['Acme']), []);
 });
 
-test('a new date fetches the exchange rate for it again', async () => {
-  setSettings();
-  const invoice = newInvoice('SalesInvoice', {
-    customer: 'Acme',
-    currency: 'USD',
-    conversion_rate: 80,
-  });
-  invoice.push('items', { item_code: 'Pen', price_list_rate: fyo.pesa(5) });
-
-  await invoice.set('posting_date', new Date('2026-01-15'));
-  const sent = invoice.getMethodDocument({
-    keepRowNames: true,
-    clearServerFilled: true,
-  });
-  assert.equal('conversion_rate' in sent, false);
-  assert.equal(sent.currency, 'USD');
-  assert.equal('price_list_rate' in sent.items[0], false);
-});
-
-test("a new date or exchange rate keeps a return's rates", async () => {
-  setSettings();
-  const invoice = newInvoice('SalesInvoice', {
-    customer: 'Acme',
-    currency: 'USD',
-    conversion_rate: 80,
-    return_against: 'SINV-1001',
-  });
-  invoice.push('items', { item_code: 'Pen', price_list_rate: fyo.pesa(5) });
-
-  await invoice.set('posting_date', new Date('2026-01-15'));
-  await invoice.set('conversion_rate', 82);
-  const sent = invoice.getMethodDocument({
-    keepRowNames: true,
-    clearServerFilled: true,
-  });
-  assert.equal(Number(sent.items[0].price_list_rate), 5);
-});
-
 test('a return takes quantities back, however they are typed', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice', { return_against: 'SINV-1001' });
@@ -627,46 +586,34 @@ test('a return takes quantities back, however they are typed', async () => {
   assert.equal(row.qty, -4);
 });
 
-test('a new party or price list prices rows again, except manual and free ones', async () => {
+test('a new party, date or price list sends the values shown; the server fills again what follows', async () => {
   setSettings();
-  const invoice = newInvoice('SalesInvoice');
-  invoice.push('items', { item_code: 'Pen', price_list_rate: fyo.pesa(5) });
-  invoice.push('items', {
-    item_code: 'Ink',
-    price_list_rate: fyo.pesa(9),
-    is_manual_rate: true,
-  });
-  invoice.push('items', { item_code: 'Cap', is_free_item: true });
-
-  await invoice.set('customer', 'Acme');
-  const sent = invoice.getMethodDocument({
-    keepRowNames: true,
-    clearServerFilled: true,
-  });
-  assert.equal('debit_to' in sent, false);
-  assert.equal('currency' in sent, false);
-  assert.deepEqual(
-    sent.items.map((row) => 'price_list_rate' in row),
-    [false, true, true]
-  );
-});
-
-test('a new supplier or quote party leaves the party currency to the server', async () => {
-  setSettings();
-  for (const [schemaName, partyField] of [
-    ['PurchaseInvoice', 'supplier'],
-    ['Quotation', 'party_name'],
+  for (const [schemaName, partyField, dateField] of [
+    ['SalesInvoice', 'customer', 'posting_date'],
+    ['PurchaseInvoice', 'supplier', 'posting_date'],
+    ['Quotation', 'party_name', 'transaction_date'],
   ]) {
-    const invoice = newInvoice(schemaName, { currency: 'USD' });
+    const invoice = newInvoice(schemaName, {
+      currency: 'USD',
+      conversion_rate: 80,
+    });
     invoice.push('items', { item_code: 'Pen', price_list_rate: fyo.pesa(5) });
 
     await invoice.set(partyField, 'Acme');
+    await invoice.set(dateField, new Date('2026-01-15'));
+    await invoice.set(invoice.priceListField, 'Retail');
     const sent = invoice.getMethodDocument({
       keepRowNames: true,
       clearServerFilled: true,
     });
-    assert.equal('currency' in sent, false, schemaName);
-    assert.equal('price_list_rate' in sent.items[0], false, schemaName);
+    assert.equal(sent.currency, 'USD', schemaName);
+    assert.equal(sent.conversion_rate, 80, schemaName);
+    assert.equal(Number(sent.items[0].price_list_rate), 5, schemaName);
+    assert.deepEqual(
+      [...invoice._changedSincePreview],
+      [partyField, dateField, invoice.priceListField],
+      schemaName
+    );
   }
 });
 

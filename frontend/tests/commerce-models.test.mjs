@@ -827,17 +827,16 @@ test('stored loyalty program statuses are offered as filters', () => {
   );
 });
 
-test('loyalty program usage shows the message /books showed, as the server does', async () => {
-  const program = newFrappeDoc('LoyaltyProgram', { maximum_use: 2 });
+test("a loyalty program maximum use shows the server's message at the field", async () => {
+  const program = newFrappeDoc('LoyaltyProgram', { maximum_use: 5, used: 3 });
   await assert.rejects(program.set('maximum_use', -1), {
     message: 'Maximum use cannot be negative',
   });
-  await assert.rejects(program.set('used', -1), {
-    message: 'Used count cannot be negative',
-  });
-  await assert.rejects(program.set('used', 3), {
+  await assert.rejects(program.set('maximum_use', 2), {
     message: 'Used count cannot exceed maximum use limit',
   });
+  await program.set('maximum_use', 0);
+  assert.equal(program.maximum_use, 0);
 });
 
 test('item enquiries list as before and are recorded through the REST API', async () => {

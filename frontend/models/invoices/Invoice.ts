@@ -1,7 +1,6 @@
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import {
-  ChangeArg,
   CurrenciesMap,
   FilterFunction,
   FiltersMap,
@@ -18,16 +17,6 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { InvoiceItem } from './InvoiceItem';
 import type { TaxesAndCharges } from './TaxesAndCharges';
 
-// A new rate for rows priced by the server follows these and the party;
-// a return keeps its original's rates.
-const RATE_SOURCE_FIELDS = [
-  'posting_date',
-  'transaction_date',
-  'selling_price_list',
-  'buying_price_list',
-  'currency',
-  'conversion_rate',
-];
 // The server keeps these in the company currency.
 const COMPANY_CURRENCY_FIELDS = [
   'base_grand_total',
@@ -51,7 +40,8 @@ export const INVOICE_FIELDS = {
 
 /**
  * An invoice or quote served by Frappe. Its controller fills defaults,
- * prices, taxes and totals; the `preview` shows them while the user edits.
+ * prices, taxes and totals, and what follows from each edit; the `preview`
+ * shows them while the user edits.
  */
 export abstract class Invoice extends FrappeDoc {
   static override previewMethod = 'preview';
@@ -60,10 +50,6 @@ export abstract class Invoice extends FrappeDoc {
     'make_auto_payment',
     'make_auto_stock_transfer',
   ];
-  // The exchange rate is the one on the invoice date.
-  static override refills: Record<string, string[]> = {
-    posting_date: ['conversion_rate'],
-  };
   static override partyField: string;
   /** The field of the party's ledger account; a quote has none. */
   static partyAccountField?: string;
@@ -267,32 +253,6 @@ export abstract class Invoice extends FrappeDoc {
     taxes_and_charges: () => [['disabled', '=', 0]],
   };
 
-  override async change(arg: ChangeArg) {
-    const { partyField, partyAccountField } = this
-      .constructor as typeof Invoice;
-    const isPartyChange = arg.changed === partyField;
-    if (isPartyChange) {
-      // The server fills these from the party.
-      const fields = ['currency', 'conversion_rate'];
-      this.leaveToServer(
-        partyAccountField ? [partyAccountField, ...fields] : fields
-      );
-    }
-
-    const isRateSourceChange =
-      isPartyChange || RATE_SOURCE_FIELDS.includes(arg.changed ?? '');
-    if (isRateSourceChange && !this.isReturn) {
-      this.repriceRows();
-    }
-
-    if (arg.changed === 'taxes_and_charges' && this.taxes_and_charges) {
-      // A new template replaces the rows, as the server fills them from it.
-      this.taxes = [];
-    }
-
-    await super.change(arg);
-  }
-
   /** A cleared template goes empty, not null, as the server starts a new document with the default one. */
   override _getFrappeValue(field: Field, options: FrappeValueOptions) {
     if (
@@ -303,15 +263,6 @@ export abstract class Invoice extends FrappeDoc {
     }
 
     return super._getFrappeValue(field, options);
-  }
-
-  /** Lets the server price rows again, except free rows and rates the user set. */
-  repriceRows() {
-    for (const row of this.items ?? []) {
-      if (!row.is_free_item && !row.is_manual_rate) {
-        row.leaveToServer(['price_list_rate']);
-      }
-    }
   }
 
   override applyPreview(previewed: DocValueMap) {

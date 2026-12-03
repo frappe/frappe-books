@@ -5,6 +5,8 @@ from frappe import _
 from frappe.utils import add_days, add_months, add_years, cint, format_date, get_last_day, getdate, month_diff
 
 MONTHS = {"Monthly": 1, "Quarterly": 3, "Half Yearly": 6, "Yearly": 12}
+# The first fiscal year a report runs on, as the Books app's year filters allow.
+FIRST_YEAR = 2000
 
 
 def get_fiscal_year(date=None) -> tuple:
@@ -19,6 +21,8 @@ def get_fiscal_year(date=None) -> tuple:
 
 def get_fiscal_years_range(from_year, to_year) -> tuple:
 	"""Return the start of the fiscal year starting in `from_year` and the end of the one ending in `to_year`."""
+	if min(cint(from_year), cint(to_year)) < FIRST_YEAR:
+		frappe.throw(_("From Year and To Year must be {0} or later.").format(FIRST_YEAR))
 	start, end = _fiscal_year_setting()
 	from_date = add_years(start, cint(from_year) - start.year)
 	to_date = add_years(end, cint(to_year) - end.year)

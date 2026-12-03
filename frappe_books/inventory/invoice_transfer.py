@@ -2,6 +2,7 @@ from collections import defaultdict
 
 import frappe
 from frappe import _
+from frappe.model.delete_doc import raise_link_exists_exception
 from frappe.model.mapper import get_mapped_doc
 
 from frappe_books.accounting.money import as_decimal, rounded
@@ -49,9 +50,19 @@ def on_invoice_submit(invoice):
 
 def before_invoice_cancel(invoice):
 	"""Cancel the transfers made automatically from the invoice."""
-	for transfer in auto_transfers(invoice):
+	transfers = auto_transfers(invoice)
+	if transfers:
+		_validate_not_returned(invoice)
+	for transfer in transfers:
 		transfer.ignore_linked_doctypes = (invoice.doctype,)
 		transfer.cancel()
+
+
+def _validate_not_returned(invoice):
+	"""Name the submitted return that keeps the invoice, before the return's transfer stops its transfer's cancel."""
+	name = frappe.db.get_value(invoice.doctype, {"return_against": invoice.name, "docstatus": 1})
+	if name:
+		raise_link_exists_exception(invoice, invoice.doctype, name)
 
 
 def on_invoice_cancel(invoice):

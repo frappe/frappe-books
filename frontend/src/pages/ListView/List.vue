@@ -103,7 +103,7 @@
 
     <!-- Pagination Footer -->
     <div v-if="total" class="mt-auto">
-      <FrappeDivider />
+      <FrappeDivider flex-item />
       <Paginator
         ref="paginator"
         :item-count="total"

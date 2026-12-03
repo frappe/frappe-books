@@ -202,6 +202,7 @@ import MobileFooter from 'src/mobile/MobileFooter.vue';
 import { getCostLines, getTotalQuantity } from 'src/utils/pos';
 import { posCheckoutKey } from 'src/utils/posCheckout';
 import { isCouponOffered, isLoyaltyOffered } from 'src/utils/posDiscounts';
+import { posPermissionsKey } from 'src/utils/posSetup';
 import { computed, inject, type Ref } from 'vue';
 
 /** The phone payment screen, inside PaymentModal; the POS checkout owns its tender. */
@@ -217,9 +218,12 @@ defineEmits<{
 
 const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
 const posCheckout = inject(posCheckoutKey)!;
+const permissions = inject(posPermissionsKey)!;
 
 const showLoyalty = computed(() => isLoyaltyOffered(sinvDoc.value));
-const showCoupon = computed(() => isCouponOffered(sinvDoc.value));
+const showCoupon = computed(() =>
+  isCouponOffered(sinvDoc.value, permissions.value)
+);
 
 const summary = computed(() => {
   const quantity = getTotalQuantity(sinvDoc.value.items ?? []);

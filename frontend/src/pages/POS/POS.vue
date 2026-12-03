@@ -270,6 +270,7 @@ import {
   getPOSProfile,
   posPermissionsKey,
   validateIsPosSettingsSet,
+  type POSPermissions,
 } from 'src/utils/posSetup';
 import { usePOSShift } from 'src/utils/posShift';
 import { getAllDocuments } from 'src/frappe/api';
@@ -319,9 +320,7 @@ export default defineComponent({
       sinvDoc: computed(() => this.sinvDoc),
       appliedCoupons: computed(() => this.sinvDoc.coupons ?? []),
       isDiscountingEnabled: computed(() => this.isDiscountingEnabled),
-      [posPermissionsKey]: computed(() =>
-        getPOSPermissions(this.posProfile as POSProfile | null)
-      ),
+      [posPermissionsKey]: computed(() => this.permissions),
       [posCheckoutKey]: this.posCheckout,
     };
   },
@@ -375,6 +374,9 @@ export default defineComponent({
     };
   },
   computed: {
+    permissions(): POSPermissions {
+      return getPOSPermissions(this.posProfile as POSProfile | null);
+    },
     layout(): POSLayout {
       const posUI =
         this.posProfile?.pos_ui || fyo.singles.POSSettings?.pos_ui;
@@ -653,7 +655,7 @@ export default defineComponent({
       });
 
       this.shortcuts?.shift.set(COMPONENT_NAME, ['KeyC'], () => {
-        if (canApplyCoupon(this.sinvDoc)) {
+        if (canApplyCoupon(this.sinvDoc, this.permissions)) {
           this.toggleModal('CouponCode', true);
         }
       });
@@ -1031,7 +1033,7 @@ export default defineComponent({
       });
     },
     openCouponCode() {
-      if (!canApplyCoupon(this.sinvDoc)) {
+      if (!canApplyCoupon(this.sinvDoc, this.permissions)) {
         return this.showValidationToast('applying coupon');
       }
 

@@ -9,7 +9,7 @@ from frappe.geo.country_info import get_country_info
 from frappe.model.document import Document
 from frappe.utils import add_days, add_years, getdate, momentjs
 
-from frappe_books.coa import chart_options
+from frappe_books.coa import chart_options, load_chart, validate_bank_name
 from frappe_books.dates import validate_fiscal_year
 from frappe_books.permissions import check_preview_permission
 from frappe_books.setup_service import get_books_country_info, run_setup
@@ -71,6 +71,8 @@ class BooksSetupWizard(Document):
 		validate_fiscal_year(self.fiscal_year_start, self.fiscal_year_end)
 		if self.time_zone and self.time_zone not in momentjs.get_all_timezones():
 			frappe.throw(_("{0} is not a valid time zone.").format(self.time_zone))
+		if self.bank_name and self.chart_of_accounts:
+			validate_bank_name(self.bank_name, load_chart(self.chart_of_accounts))
 
 
 def get_country_currency(info: dict) -> str | None:

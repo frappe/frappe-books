@@ -300,7 +300,9 @@ def calculate_invoice(invoice):
 
 def _calculate_row(invoice, row):
 	"""ERPNext's row: the rate is the price list rate less the discount per unit, and the amount is
-	the rate times the quantity. Discounts after tax leave the rate at the price list rate."""
+	the rate times the quantity. Discounts after tax leave the rate at the price list rate.
+
+	Only the amount rounds to the currency, as a rate per unit can be less than its smallest unit."""
 	currency = invoice.get("currency")
 	price = as_decimal(row.price_list_rate)
 	percentage = as_decimal(row.discount_percentage)
@@ -308,9 +310,9 @@ def _calculate_row(invoice, row):
 		row.discount_amount = rounded(price * percentage / 100, currency)
 	discount = 0 if invoice.discount_after_tax else _unit_discount(row, price)
 	rate = price - discount
-	row.rate = row.net_rate = rounded(rate, currency)
+	row.rate = row.net_rate = rate
 	row.amount = row.net_amount = rounded(rate * as_decimal(row.qty), currency)
-	row.stock_uom_rate = rounded(rate / as_decimal(row.conversion_factor or 1), currency)
+	row.stock_uom_rate = rate / as_decimal(row.conversion_factor or 1)
 
 
 def _unit_discount(row, price):
@@ -526,7 +528,7 @@ def _populate_row(invoice, row, item, rates):
 	if row.get("item_tax_template") is None:
 		row.item_tax_template = item.item_tax_template
 	if not row.price_list_rate and not (row.is_manual_rate or row.get("is_free_item")):
-		row.price_list_rate = pricing.standard_rate(invoice, row, rates)
+		row.price_list_rate = pricing.standard_rate(row, rates)
 	account_field = invoice.item_account_field
 	if account_field and not row.get(account_field):
 		row.set(account_field, item.get(account_field))

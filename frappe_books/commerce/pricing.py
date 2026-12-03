@@ -7,7 +7,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 import frappe
 from frappe import _
 
-from frappe_books.accounting.money import as_decimal, company_currency, rounded, sum_decimal
+from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.settings import require_feature
 
@@ -134,15 +134,17 @@ def validate_price_list(invoice):
 		)
 
 
-def standard_rate(invoice, row, rates):
-	"""Return the row's standard rate per its unit from `standard_rates` in the invoice currency, or None."""
-	rate = _unit_rate(row, rates)
-	return rounded(rate, invoice.get("currency")) if rate else None
+def standard_rate(row, rates):
+	"""Return the row's standard rate per its unit from `standard_rates` in the invoice currency, or None.
+
+	A rate per unit is not rounded: a gram of an item priced per kilogram costs less than a cent.
+	"""
+	return _unit_rate(row, rates) or None
 
 
 def in_invoice_currency(invoice, amount):
-	"""Convert a company-currency amount, such as a rate or a rule value, to the invoice currency."""
-	return rounded(_from_company_currency(invoice, amount), invoice.get("currency"))
+	"""Convert a company-currency rate or rule value to the invoice currency, unrounded as a rate per unit."""
+	return _from_company_currency(invoice, amount)
 
 
 def _from_company_currency(invoice, amount):

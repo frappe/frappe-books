@@ -2,6 +2,7 @@ import { DocValue, DocValueMap } from 'fyo/core/types';
 import { ModelNameEnum } from 'models/types';
 import { reports } from 'reports/index';
 import type { Report } from 'reports/Report';
+import { getDefaultFilters } from 'src/components/Report/Mobile/MobileFilters';
 import type { Filter } from 'src/frappe/api';
 import { newFrappeDoc } from 'src/frappe/documents';
 import { getField } from 'src/frappe/registry';
@@ -115,30 +116,24 @@ export async function getReport(
 }
 
 /**
- * Ref filters pick one document, so they last only while a link sets them,
- * as do the dates its ledger link sets with them; cleared dates take defaults.
- */
-function getDocumentFilterResets(report: Report): Record<string, DocValue> {
-  const resets = { referenceType: 'All', referenceName: null };
-  return report.get('referenceName')
-    ? { ...resets, fromDate: null, toDate: null }
-    : resets;
-}
-
-/**
  * Load a report when it is first shown, and refetch its data when shown
- * again. Either way the server runs it once, with the filters set.
+ * again. Given filters replace the user's, and the rest take their defaults.
+ * Either way the server runs it once.
  */
 export async function showReport(
   name: keyof typeof reports,
-  filters: Record<string, DocValue> = {}
+  filters?: Record<string, DocValue>
 ): Promise<Report> {
   const report = fyo.store.reports[name];
   if (!report) {
     return getReport(name, filters);
   }
 
-  await report.setFilters({ ...getDocumentFilterResets(report), ...filters });
+  if (filters) {
+    const defaults = await getDefaultFilters(report);
+    await report.setFilters({ ...defaults, ...filters });
+  }
+
   await report.setReportData(undefined, true);
   return report;
 }

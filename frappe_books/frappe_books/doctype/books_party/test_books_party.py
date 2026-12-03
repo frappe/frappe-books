@@ -35,10 +35,10 @@ class IntegrationTestBooksParty(IntegrationTestCase):
 				"name": unique_name("GST Party"),
 				"role": "Customer",
 				"gst_type": "Registered Regular",
-				"gstin": "27AAAAA0000A1Z5",
+				"gstin": "27AAAAA0000A1Z2",
 			}
 		).insert()
-		self.assertEqual(party.gstin, "27AAAAA0000A1Z5")
+		self.assertEqual(party.gstin, "27AAAAA0000A1Z2")
 
 	def test_registered_party_stores_normalized_gstin(self):
 		party = frappe.get_doc(
@@ -47,11 +47,11 @@ class IntegrationTestBooksParty(IntegrationTestCase):
 				"name": unique_name("GST Party"),
 				"role": "Customer",
 				"gst_type": "Registered Regular",
-				"gstin": " 27aaaaa0000a1z5 ",
+				"gstin": " 27aaaaa0000a1z2 ",
 			}
 		).insert()
-		self.assertEqual(party.gstin, "27AAAAA0000A1Z5")
-		self.assertEqual(party.db_get("gstin"), "27AAAAA0000A1Z5")
+		self.assertEqual(party.gstin, "27AAAAA0000A1Z2")
+		self.assertEqual(party.db_get("gstin"), "27AAAAA0000A1Z2")
 
 	def test_unregistered_party_clears_gstin(self):
 		party = frappe.get_doc(
@@ -60,7 +60,7 @@ class IntegrationTestBooksParty(IntegrationTestCase):
 				"name": unique_name("GST Party"),
 				"role": "Customer",
 				"gst_type": "Unregistered",
-				"gstin": "27AAAAA0000A1Z5",
+				"gstin": "27AAAAA0000A1Z2",
 			}
 		).insert()
 		self.assertFalse(party.gstin)

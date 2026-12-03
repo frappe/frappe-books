@@ -436,7 +436,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		self.assertEqual((row["gstin"], row["reverse_charge"]), ("", "N"))
 
 	def test_interstate_consumer_invoices_above_one_lakh_are_large_from_august_2024(self):
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAAAA0000A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAAAA0000A1Z2")
 		self.party = self._party("Karnataka")
 		igst_25 = _tax(("IGST", 25))
 		invoices = [
@@ -452,7 +452,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		self.assertEqual([invoice.name in small for invoice in invoices], [False, True, True])
 
 	def test_nil_rated_supplies_show_only_as_nil_rated(self):
-		registered = self._party("Karnataka", gstin="29AAAAA0000A1Z5")
+		registered = self._party("Karnataka", gstin="29AAAAA0000A1ZY")
 		unregistered = self._party("Karnataka")
 		gst_0 = _tax(("CGST", 0), ("SGST", 0))
 		invoices = []
@@ -470,7 +470,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		self.assertEqual(shown("NR"), sorted(invoices))
 
 	def test_json_export_refuses_sections_it_cannot_build(self):
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
 
 		with self.assertRaisesRegex(frappe.ValidationError, "JSON"):
 			self._json("NR")
@@ -500,14 +500,14 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 
 	def test_json_takes_the_place_of_supply_and_amounts_from_the_rows(self):
-		self.party = self._party("Karnataka", gstin="27AAAAA0000A1Z5")
+		self.party = self._party("Karnataka", gstin="27AAAAA0000A1Z2")
 		self._invoice((_tax(("IGST", 18)), 100, 1), (_tax(("IGST", 5)), 50, 1), date=GSTR_DATE)
 
 		(customer,) = self._json("B2B")["b2b"]
 
 		(invoice,) = customer["inv"]
 		self.assertEqual(
-			(customer["ctin"], invoice["pos"], invoice["idt"]), ("27AAAAA0000A1Z5", "29", "15-01-2063")
+			(customer["ctin"], invoice["pos"], invoice["idt"]), ("27AAAAA0000A1Z2", "29", "15-01-2063")
 		)
 		self.assertEqual(
 			[(item["num"], item["itm_det"]["txval"], item["itm_det"]["iamt"]) for item in invoice["itms"]],
@@ -515,8 +515,8 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 
 	def test_place_of_supply_falls_back_to_the_gstin_state(self):
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
-		self.party = self._party("Bombay", gstin="27AAAAA0000A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
+		self.party = self._party("Bombay", gstin="27AAAAA0000A1Z2")
 		self._invoice((_tax(("IGST", 18)), 100, 1), date="2064-05-05")
 
 		(customer,) = get_gstr_json(
@@ -526,7 +526,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		self.assertEqual(customer["inv"][0]["pos"], "27")
 
 	def test_json_sums_small_consumer_supplies_by_state_and_rate(self):
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
 		gst_18 = _tax(("CGST", 9), ("SGST", 9))
 		self.party = self._party("Karnataka")
 		self._invoice((gst_18, 100, 1), date=GSTR_DATE)
@@ -541,7 +541,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 
 	def test_in_state_tax_supplies_a_party_with_no_address_in_the_company_state(self):
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
 		# Its own date, as tests in this class share their invoices.
 		date = "2066-01-15"
 		invoice = self._invoice((_tax(("CGST", 9), ("SGST", 9)), 150000, 1), date=date)
@@ -555,8 +555,8 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		self.assertEqual((summary["sply_ty"], summary["pos"]), ("INTRA", "29"))
 
 	def test_registered_credit_notes_show_as_cdnr_not_b2b(self):
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
-		self.party = self._party("Maharashtra", gstin="27AAAAA0000A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
+		self.party = self._party("Maharashtra", gstin="27AAAAA0000A1Z2")
 		invoice = self._invoice((_tax(("IGST", 18)), 100, 1), date="2065-02-10")
 		note = self._credit_note(invoice, "2065-02-11")
 		dates = {"from_date": "2065-02-10", "to_date": "2065-02-11"}
@@ -567,7 +567,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 
 		self.assertEqual([row["invoice_no"] for row in b2b], [invoice.name])
 		self.assertEqual((row["invoice_no"], row["taxable_value"]), (note.name, Decimal(-100)))
-		self.assertEqual(customer["ctin"], "27AAAAA0000A1Z5")
+		self.assertEqual(customer["ctin"], "27AAAAA0000A1Z2")
 		self.assertEqual(
 			customer["nt"],
 			[
@@ -597,7 +597,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 
 	def test_unregistered_credit_notes_follow_the_invoice_they_return(self):
-		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
 		self.party = self._party("Maharashtra")
 		igst = _tax(("IGST", 25))
 		large, small = (self._invoice((igst, rate, 1), date="2065-03-10") for rate in (80001, 100))

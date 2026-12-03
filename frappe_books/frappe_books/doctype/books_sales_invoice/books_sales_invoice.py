@@ -180,7 +180,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 			frappe.throw(_("Only POS invoices take counter payments."))
 		for row in self.payments:
 			validate_payment_details(row.payment_method, row.reference_id, row.clearance_date)
-		counter_payment_amounts(self.payments, settlement.due(self))
+		counter_payment_amounts(self.payments, settlement.due(self), bool(self.return_against))
 
 	def before_submit(self):
 		super().before_submit()
@@ -207,7 +207,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 
 	def pay_at_counter(self, rows):
 		"""Submit a payment for each tendered row and return their names."""
-		amounts = counter_payment_amounts(rows, settlement.due(self))
+		amounts = counter_payment_amounts(rows, settlement.due(self), bool(self.return_against))
 		names = [self.make_counter_payment(row, amount) for row, amount in amounts]
 		settlement.reload_balance(self)
 		return names

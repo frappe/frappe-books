@@ -1,7 +1,8 @@
 import { POSOpeningEntry } from 'models/inventory/Point of Sale/POSOpeningEntry';
 import { ModelNameEnum, ModeOfPaymentType } from 'models/types';
 import { getAllDocuments } from 'src/frappe/api';
-import { getFrappeDoc } from 'src/frappe/documents';
+import { getFrappeDoc, newFrappeDoc } from 'src/frappe/documents';
+import { getCashDenominations } from 'src/utils/posSetup';
 import { call } from 'src/web/api';
 import { computed, reactive, shallowRef } from 'vue';
 
@@ -53,3 +54,14 @@ export function usePOSShift() {
 }
 
 export type POSShift = ReturnType<typeof usePOSShift>;
+
+/** A new shift with a zero count of each cash denomination; these are no edit of the user's. */
+export function newOpeningShift(): POSOpeningEntry {
+  const opening_cash = getCashDenominations().map((denomination) => ({
+    denomination,
+    count: 0,
+  }));
+  return newFrappeDoc(ModelNameEnum.POSOpeningEntry, {
+    opening_cash,
+  }) as POSOpeningEntry;
+}

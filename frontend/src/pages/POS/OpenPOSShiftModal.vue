@@ -132,7 +132,6 @@ import {
   POSOpeningEntry,
   OpeningBalance,
 } from 'models/inventory/Point of Sale/POSOpeningEntry';
-import { newFrappeDoc } from 'src/frappe/documents';
 import { getAllDocuments } from 'src/frappe/api';
 import { getField } from 'src/frappe/registry';
 import type { HistoryState } from 'vue-router';
@@ -140,8 +139,7 @@ import { computed, PropType } from 'vue';
 import { defineComponent } from 'vue';
 import { fyo } from 'src/initFyo';
 import { showToast } from 'src/utils/interactive';
-import { getCashDenominations } from 'src/utils/posSetup';
-import type { POSShift } from 'src/utils/posShift';
+import { newOpeningShift, type POSShift } from 'src/utils/posShift';
 
 export default defineComponent({
   name: 'OpenPOSShift',
@@ -208,9 +206,7 @@ export default defineComponent({
   },
   async mounted() {
     this.isValuesSeeded = false;
-    this.posShiftDoc = newFrappeDoc(
-      ModelNameEnum.POSOpeningEntry
-    ) as POSOpeningEntry;
+    this.posShiftDoc = newOpeningShift();
 
     await this.seedDefaults();
     this.isValuesSeeded = true;
@@ -246,25 +242,11 @@ export default defineComponent({
 
       await this.$router.push('/');
     },
-    async seedDefaultCashDenomiations() {
-      if (!this.posShiftDoc) {
-        return;
-      }
-
-      this.posShiftDoc.opening_cash = [];
-      for (const denomination of getCashDenominations()) {
-        await this.posShiftDoc.append('opening_cash', {
-          denomination,
-          count: 0,
-        });
-      }
-    },
     /** The server's preview lists a row per mode of payment. */
     async seedDefaults() {
       this.profiles = (
         await getAllDocuments('Books POS Profile', { fields: ['name'] })
       ).map(({ name }) => name as string);
-      await this.seedDefaultCashDenomiations();
       await this.preview();
     },
     async preview() {

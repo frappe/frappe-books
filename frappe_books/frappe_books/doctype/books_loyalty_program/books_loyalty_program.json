@@ -92,6 +92,7 @@
    "fieldname": "expense_account",
    "fieldtype": "Link",
    "label": "Expense Account",
+   "link_filters": "[[\"Books Account\",\"is_group\",\"=\",0],[\"Books Account\",\"root_type\",\"=\",\"Expense\"]]",
    "options": "Books Account",
    "reqd": 1
   },
@@ -124,7 +125,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-30 12:00:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Loyalty Program",

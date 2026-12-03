@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
-import { useBooksSession } from './helpers/session';
+import { expect, test, type Page } from '@playwright/test';
+import { insertDocument } from './helpers/records';
+import { useBooksSession, waitForBooks } from './helpers/session';
 
 useBooksSession('/books/list/SalesInvoice');
 
@@ -19,3 +20,42 @@ test('the back shortcut returns to the previous page', async ({ page }) => {
   await page.keyboard.press('Shift+Backspace');
   await expect(page).toHaveURL(/\/books\/list\/SalesInvoice$/);
 });
+
+test('Ctrl+Backspace in a field deletes a word, not the record', async ({
+  page,
+}) => {
+  const name = await openSavedItem(page, 'Shortcut Word');
+  const field = itemName(page);
+  await field.press('End');
+  await field.press('Control+Backspace');
+
+  await expect(field).toHaveValue(name.replace(/\S+$/, ''));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('deleting a record opened by link opens its list', async ({ page }) => {
+  const name = await openSavedItem(page, 'Shortcut Delete');
+  await page.keyboard.press('ControlOrMeta+Backspace');
+  await page
+    .getByRole('dialog', { name: `Delete ${name}?` })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+
+  await expect(page).toHaveURL(/\/books\/list\/Item$/);
+});
+
+const itemName = (page: Page) =>
+  page.getByRole('textbox', { name: 'Item Name', exact: true });
+
+/** Opens a saved item by its link, as from a bookmark. */
+async function openSavedItem(page: Page, label: string): Promise<string> {
+  const name = `${label} ${Date.now()}`;
+  await insertDocument(page, 'Books Item', {
+    item_code: name,
+    standard_rate: 10,
+  });
+  await page.goto(`/books/edit/Item/${encodeURIComponent(name)}`);
+  await waitForBooks(page);
+  await expect(itemName(page)).toHaveValue(name);
+  return name;
+}

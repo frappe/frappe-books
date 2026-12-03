@@ -24,7 +24,8 @@ await build({
       export { frappeModels } from './models';
       export { loadFrappeDocTypes } from './src/frappe/registry';
       export { Search } from './src/utils/search';
-      export { sortByFuzzyMatch } from './src/utils';
+      export { getErrorMessage, sortByFuzzyMatch } from './src/utils';
+      export { LinkValidationError } from './fyo/utils/errors';
       export { fyo } from './src/initFyo';
       export { parseNumber } from './fyo/utils/format';
       export { default as FilterLinkInput } from './src/components/FilterLinkInput.vue';
@@ -97,6 +98,8 @@ export const {
   loadFrappeDocTypes,
   getFieldsGroupedByTabAndSection,
   Search,
+  getErrorMessage,
+  LinkValidationError,
   sortByFuzzyMatch,
   fyo,
   parseNumber,

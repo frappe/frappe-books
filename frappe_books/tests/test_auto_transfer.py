@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import now_datetime
 
 from frappe_books.frappe_books.doctype.books_pos_opening_shift.test_books_pos_opening_shift import (
 	start_pos_shift,
@@ -319,6 +320,42 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			)
 			returned.insert().submit()
 
+	def test_return_takes_back_the_serial_numbers_its_shipment_picked(self):
+		invoice, item = self._sales_invoice(make_auto_stock_transfer=1)
+		frappe.db.set_value("Books Item", item, "has_serial_number", 1)
+		serials = "\n".join(unique_name("SN") for _ in range(2))
+		row = {"item": item, "to_location": "Stores", "quantity": 2, "rate": 10, "serial_number": serials}
+		make_movement("MaterialReceipt", [row]).submit()
+		# The sale ships after the serial numbers arrive.
+		invoice.update({"date": now_datetime()}).save().submit()
+		shipped = made_transfer(invoice).items[0].serial_number.splitlines()
+
+		first = make_sales_return(invoice.name)
+		first.items[0].update({"quantity": -1, "transfer_quantity": -1})
+		first.insert().submit()
+		self.assertEqual(made_transfer(first).items[0].serial_number, shipped[0])
+
+		second = make_sales_return(invoice.name)
+		second.items[0].serial_number = unique_name("SN")
+		self.assertRaisesRegex(frappe.ValidationError, "is not in", second.insert)
+		second.items[0].serial_number = shipped[1]
+		second.insert().submit()
+		self.assertEqual(made_transfer(second).items[0].serial_number, shipped[1])
+
+	def test_purchase_return_takes_back_the_serial_numbers_its_receipt_made(self):
+		invoice, item = self._purchase_invoice(make_auto_stock_transfer=1)
+		frappe.db.set_value(
+			"Books Item", item, {"has_serial_number": 1, "serial_number_series": unique_name("PSN")}
+		)
+		invoice.submit()
+		received = made_transfer(invoice).items[0].serial_number.splitlines()
+
+		purchase_return = make_purchase_return(invoice.name)
+		purchase_return.items[0].update({"quantity": -1, "transfer_quantity": -1})
+		purchase_return.insert().submit()
+
+		self.assertEqual(made_transfer(purchase_return).items[0].serial_number, received[0])
+
 	def _ship_one_at_a_time(self, invoice):
 		"""Submit the invoice and ship each unit of its two on its own shipment."""
 		invoice.submit()
@@ -480,6 +517,12 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			is_pos=1,
 		)
 		return invoice, item, location
+
+
+def made_transfer(invoice):
+	"""The submitted shipment or purchase receipt the invoice made, which links back to it."""
+	doctype = frappe.get_meta(invoice.doctype).get_field("back_reference").options
+	return frappe.get_doc(doctype, {"back_reference": invoice.name, "docstatus": 1})
 
 
 def save_serial_numbers(invoice, serial_numbers):

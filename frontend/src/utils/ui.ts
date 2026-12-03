@@ -674,7 +674,7 @@ function getSubmitSuccessToastAction(doc: FrappeDoc) {
         const route = getLedgerLink(doc, 'StockLedger');
         await routeTo(route);
       },
-      actionText: t`View stock entries`,
+      actionText: t`View stock ledger`,
     };
   }
 
@@ -684,7 +684,7 @@ function getSubmitSuccessToastAction(doc: FrappeDoc) {
         const route = getLedgerLink(doc, 'GeneralLedger');
         await routeTo(route);
       },
-      actionText: t`View accounting entries`,
+      actionText: t`View ledger`,
     };
   }
 

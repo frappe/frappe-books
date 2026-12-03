@@ -50,7 +50,7 @@ test('a stock movement takes its series, rate and warehouses from the server', a
   await expect(page).toHaveURL(/\/books\/edit\/StockEntry\/SMOV-/);
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
-  await expect(page.getByText('View stock entries')).toBeVisible();
+  await expect(page.getByText('View stock ledger')).toBeVisible();
 });
 
 test('form table columns resize by dragging and keep their width', async ({

@@ -110,6 +110,23 @@ export function useSettings() {
     });
   }
 
+  /** Whether closing may drop the changes Save would save; asks when there are some. */
+  async function confirmDiscard(): Promise<boolean> {
+    if (!canSave.value) {
+      return true;
+    }
+
+    return (await showDialog({
+      title: t`Discard unsaved changes?`,
+      detail: t`The changes made to settings will be lost.`,
+      destructive: true,
+      buttons: [
+        { label: t`Discard`, action: () => true, isPrimary: true },
+        { label: t`Cancel`, action: () => false, isEscape: true },
+      ],
+    })) as boolean;
+  }
+
   /** Drops unsaved changes. */
   async function reset() {
     for (const doc of getDocs().filter((doc) => doc.dirty)) {
@@ -139,6 +156,7 @@ export function useSettings() {
     canSave,
     onValueChange,
     sync,
+    confirmDiscard,
     reset,
     setSaveShortcut,
     deleteSaveShortcut,

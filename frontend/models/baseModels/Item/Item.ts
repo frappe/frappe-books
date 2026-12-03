@@ -59,6 +59,7 @@ export class Item extends FrappeDoc {
   static override presentation: Presentation = {
     label: 'Item',
     quickEditFields: [
+      'item_code',
       'standard_rate',
       'stock_uom',
       'item_type',

@@ -122,7 +122,7 @@ export function getGetStartedConfig(): GetStartedConfigItem[] {
         {
           key: 'Create Purchase Invoice',
           label: t`Create Purchase Invoice`,
-          icon: 'lucide-receipt-indian-rupee',
+          icon: 'lucide-receipt',
           description: t`Create your first purchase invoice from the created supplier`,
           action: () => routeTo('/list/PurchaseInvoice'),
           fieldname: 'bill_created',

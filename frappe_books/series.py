@@ -8,6 +8,9 @@ from frappe.model.naming import NamingSeries, make_autoname
 
 INVALID_PREFIX = re.compile(r"[/=?&%]")
 INVALID_PREFIX_CHARACTERS = "/, ?, &, =, %"
+# Frappe reads ., #, { and } as naming pattern parts, so a number series prefix cannot hold them.
+INVALID_SERIES_PREFIX = re.compile(r"[/=?&%.#{}]")
+INVALID_SERIES_PREFIX_CHARACTERS = f"{INVALID_PREFIX_CHARACTERS}, ., #, {{, }}"
 # Doctype: (standard prefix, series reference type, Books Defaults field that selects its series)
 NUMBER_SERIES = {
 	"Books Journal Entry": ("JV-", "JournalEntry", "journal_entry_number_series"),
@@ -66,8 +69,10 @@ def start_series(pattern, start):
 
 
 def validate_prefix(prefix, message):
-	"""A prefix shows in /books URLs and must suit a Frappe naming series."""
-	validate_pattern(series_pattern(prefix, 1), message)
+	"""A prefix shows in /books URLs and names documents as typed."""
+	if INVALID_SERIES_PREFIX.search(prefix):
+		frappe.throw(message)
+	NamingSeries(series_pattern(prefix, 1)).validate()
 
 
 def validate_pattern(pattern, message):

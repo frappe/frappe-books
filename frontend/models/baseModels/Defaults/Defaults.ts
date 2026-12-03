@@ -1,10 +1,10 @@
 import { FiltersMap, HiddenMap } from 'fyo/model/types';
+import { syncThenSet } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { getDocType } from 'src/frappe/doctypes';
 import { FrappeDoc } from 'src/frappe/document';
 import { withoutCreate } from 'src/frappe/schema';
-import { call } from 'src/web/api';
 import { BUTTON_COLOUR_FIELDS } from '../POSProfile/PosProfile';
 
 const SET_PRINT_FORMATS =
@@ -115,15 +115,14 @@ export class Defaults extends FrappeDoc {
     pay_button_colour: this.getPointOfSaleHidden(),
   };
 
-  /** The virtual print format fields are the doctypes'; a save of the settings sets them first. */
-  override async beforeSync() {
-    await super.beforeSync();
+  /** The virtual print format fields are the doctypes'; a save of the settings sets them after. */
+  override async sync(): Promise<FrappeDoc> {
     const printFormats = getDocType(this.schemaName)
       .meta.fields.filter(
         (df) => df.is_virtual && df.options === 'Print Format'
       )
       .map(({ fieldname }) => [fieldname, this[fieldname] || null]);
-    await call(SET_PRINT_FORMATS, {
+    return await syncThenSet(this, () => super.sync(), SET_PRINT_FORMATS, {
       print_formats: Object.fromEntries(printFormats),
     });
   }

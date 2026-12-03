@@ -22,7 +22,7 @@ from frappe_books.frappe_books.doctype.books_pos_settings.books_pos_settings imp
 )
 from frappe_books.frappe_books.doctype.books_setup_wizard.books_setup_wizard import complete_setup
 from frappe_books.setup_service import DEFAULT_ACCOUNTS, run_setup
-from frappe_books.tests.accounting import ensure_user, unique_name
+from frappe_books.tests.accounting import ensure_user, make_account, unique_name
 
 # System Settings fields Frappe's setup fills; tests restore them so cached defaults stay right.
 FRAPPE_SETUP_FIELDS = (
@@ -126,6 +126,17 @@ class IntegrationTestBooksSetupWizard(SetupWizardTestMixin, IntegrationTestCase)
 		wizard = self._wizard(fiscal_year_start="2027-04-01", fiscal_year_end="2027-03-31")
 		with self.assertRaises(frappe.ValidationError):
 			wizard.save(ignore_permissions=True)
+
+	def test_bank_name_cannot_be_another_account(self):
+		for bank_name in ("Sales", "cash"):
+			with self.subTest(bank_name=bank_name):
+				wizard = self._wizard(bank_name=bank_name)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "already an account", wizard.save, ignore_permissions=True
+				)
+		# A rerun keeps the bank ledger the first run made.
+		bank = make_account("Test Bank", account_type="Bank").name
+		self._wizard(bank_name=bank).save(ignore_permissions=True)
 
 	def test_setup_creates_standard_accounts_and_defaults(self):
 		payment_accounts = ("sales_payment_account", "purchase_payment_account")

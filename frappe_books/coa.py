@@ -66,6 +66,22 @@ def ensure_chart(accounts: list[ChartAccount]):
 		)
 
 
+def validate_bank_name(bank_name, accounts):
+	"""Setup makes a bank ledger of this name, so no other account may have it; a rerun keeps its own."""
+	account = frappe.db.get_value("Books Account", bank_name, ["is_group", "account_type"], as_dict=True)
+	if account:
+		taken = account.is_group or account.account_type != "Bank"
+	else:
+		# Names match without case, as the database finds them.
+		taken = bank_name.casefold() in {account.name.casefold() for account in accounts}
+	if taken:
+		frappe.throw(
+			_("Bank Name {0} is already an account in the chart of accounts. Enter another name.").format(
+				bank_name
+			)
+		)
+
+
 def ensure_bank_account(bank_name, accounts, country=None):
 	if frappe.db.exists("Books Account", bank_name):
 		return bank_name

@@ -196,7 +196,8 @@ const ACCOUNT_FIELDS = [
 // A root account's icon, by its root type.
 const rootAccountIcons: Record<string, string> = {
   Asset: 'lucide-landmark',
-  Expense: 'lucide-receipt-indian-rupee',
+  Equity: 'lucide-piggy-bank',
+  Expense: 'lucide-receipt',
   Income: 'lucide-coins',
   Liability: 'lucide-hand-coins',
 };

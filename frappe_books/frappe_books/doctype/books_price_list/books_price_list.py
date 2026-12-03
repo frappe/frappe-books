@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 
 from frappe_books.accounting.money import company_currency
@@ -28,6 +29,10 @@ class BooksPriceList(Document):
 
 	def before_validate(self):
 		self.set_missing_values()
+
+	def validate(self):
+		if not self.buying and not self.selling:
+			frappe.throw(_("Price List must be applicable for Buying or Selling"))
 
 	def set_missing_values(self):
 		self.currency = self.currency or company_currency()

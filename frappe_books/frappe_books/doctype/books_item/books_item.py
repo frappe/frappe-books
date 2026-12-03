@@ -128,6 +128,12 @@ class BooksItem(Document):
 			frappe.throw(_("Each unit can have only one conversion factor."))
 		if any(flt(row.conversion_factor) <= 0 for row in self.uoms):
 			frappe.throw(_("Conversion factors must be greater than zero."))
+		for row in self.uoms:
+			# Invoices take 1 for the stock unit, as in ERPNext.
+			if row.uom == self.stock_uom and flt(row.conversion_factor) != 1:
+				frappe.throw(
+					_("Conversion factor for default Unit of Measure must be 1 in row {0}").format(row.idx)
+				)
 
 	def validate_series(self):
 		for flag, fieldname in ITEM_SERIES.values():

@@ -388,6 +388,16 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 
 		self.assertEqual(made_transfer(purchase_return).items[0].serial_no, received[0])
 
+	def test_invoice_cancel_names_its_return_before_the_return_delivery_note(self):
+		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)
+		invoice.submit()
+		credit_note = make_sales_return(invoice.name).insert()
+		credit_note.submit()
+
+		self.assertRaisesRegex(
+			frappe.LinkExistsError, f"linked with Books Sales Invoice.*{credit_note.name}", invoice.cancel
+		)
+
 	def _ship_one_at_a_time(self, invoice):
 		"""Submit the invoice and ship each unit of its two on its own delivery note."""
 		invoice.submit()

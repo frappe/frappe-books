@@ -105,19 +105,11 @@ export class Item extends FrappeDoc {
   static override previewMethod = 'preview';
 
   // The server checks these too; mirrored to show the message at the field.
+  // HSN/SAC is checked only on save, so a bad code stays in the field to fix.
   validations: ValidationMap = {
     standard_rate: (value: DocValue) => {
       if ((value as Money).isNegative()) {
         throw new ValidationError(this.fyo.t`Rate can't be negative.`);
-      }
-    },
-    gst_hsn_code: (value: DocValue) => {
-      if (isHsnCodeHidden(this.fyo)) {
-        return;
-      }
-
-      if (value && !(value as string).match(/^\d{4,8}$/)) {
-        throw new ValidationError(this.fyo.t`Invalid HSN Code.`);
       }
     },
   };

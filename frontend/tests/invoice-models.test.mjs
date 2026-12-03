@@ -594,6 +594,25 @@ test('a new date fetches the exchange rate for it again', async () => {
   assert.equal('price_list_rate' in sent.items[0], false);
 });
 
+test("a new date or exchange rate keeps a return's rates", async () => {
+  setSettings();
+  const invoice = newInvoice('SalesInvoice', {
+    customer: 'Acme',
+    currency: 'USD',
+    conversion_rate: 80,
+    return_against: 'SINV-1001',
+  });
+  invoice.push('items', { item_code: 'Pen', price_list_rate: fyo.pesa(5) });
+
+  await invoice.set('posting_date', new Date('2026-01-15'));
+  await invoice.set('conversion_rate', 82);
+  const sent = invoice.getMethodDocument({
+    keepRowNames: true,
+    clearServerFilled: true,
+  });
+  assert.equal(Number(sent.items[0].price_list_rate), 5);
+});
+
 test('a return takes quantities back, however they are typed', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice', { return_against: 'SINV-1001' });

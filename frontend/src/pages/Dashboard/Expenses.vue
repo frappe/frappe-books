@@ -47,6 +47,8 @@ import { defineComponent } from 'vue';
 import DashboardChartBase from './BaseDashboardChart.vue';
 import ChartLoadError from './ChartLoadError.vue';
 
+type Expense = { account: string; total: number };
+
 export default defineComponent({
   name: 'Expenses',
   components: {
@@ -55,7 +57,7 @@ export default defineComponent({
   },
   extends: DashboardChartBase,
   data: () => ({
-    expenses: [] as { account: string; total: number }[],
+    expenses: [] as Expense[],
   }),
   computed: {
     totalSpending(): string | undefined {
@@ -68,10 +70,11 @@ export default defineComponent({
     },
   },
   methods: {
-    async setData() {
-      this.expenses = await getDashboardData<
-        { account: string; total: number }[]
-      >('get_top_expenses', this.period);
+    fetchData() {
+      return getDashboardData<Expense[]>('get_top_expenses', this.period);
+    },
+    setData(expenses: Expense[]) {
+      this.expenses = expenses;
     },
   },
 });

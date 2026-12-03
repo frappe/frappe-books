@@ -15,6 +15,8 @@ export default defineComponent({
     return {
       isLoaded: false,
       error: null as string | null,
+      /** Counts loads, so only the latest one shows. */
+      latestLoad: 0,
     };
   },
   computed: {
@@ -74,18 +76,30 @@ export default defineComponent({
   },
   methods: {
     async loadData() {
+      const load = ++this.latestLoad;
       this.error = null;
       try {
-        await this.setData();
+        const data = await this.fetchData();
+        // A newer load, for the period now chosen, shows its data.
+        if (load !== this.latestLoad) {
+          return;
+        }
+
+        this.setData(data);
         this.isLoaded = true;
       } catch (error) {
+        if (load !== this.latestLoad) {
+          return;
+        }
+
         this.error = String(error);
         console.error(error);
       }
     },
-    async setData() {
+    fetchData(): Promise<unknown> {
       return Promise.resolve(null);
     },
+    setData(_data: unknown) {},
   },
 });
 </script>

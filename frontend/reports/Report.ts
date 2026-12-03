@@ -48,6 +48,8 @@ export abstract class Report extends Observable<RawValue> {
   usePagination = false;
   loading = false;
   serverDefaults?: ServerFilters;
+  /** Counts report runs, so only the latest one sets the data. */
+  latestRequest = 0;
 
   constructor(fyo: Fyo) {
     super();
@@ -196,13 +198,23 @@ export abstract class Report extends Observable<RawValue> {
 
   async setReportData(_filter?: string, _force?: boolean): Promise<void> {
     this.loading = true;
+    const request = ++this.latestRequest;
     try {
       const { columns, rows } = await this.runReport();
+      // A newer run, for the filters now set, sets the data.
+      if (request !== this.latestRequest) {
+        return;
+      }
+
       this.columns = columns;
       this.reportData = rows.map((row) =>
         isBlankRow(row) ? this.getEmptyRow() : this.getReportRow(row)
       );
     } catch (error) {
+      if (request !== this.latestRequest) {
+        return;
+      }
+
       // The figures of the previous filters would pass for these.
       this.reportData = [];
       // The dialog stays open until dismissed; the report is done loading.

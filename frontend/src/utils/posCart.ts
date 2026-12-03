@@ -42,8 +42,8 @@ export function addToCart(
 
 /**
  * Sets a cart row's quantity as the cart shows it. Restores it when the POS
- * location cannot supply it, else leaves serial numbers that no longer
- * match to the server.
+ * location cannot supply it or the server refuses it, else leaves serial
+ * numbers that no longer match to the server.
  */
 export function setCartQuantity(row: SalesInvoiceItem, quantity: number) {
   return queueCartChange(getSale(row), () => writeCartQuantity(row, quantity));
@@ -107,13 +107,14 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
     await writeQuantity(row, field, quantity);
     const rows = getItemRows(getSale(row), row.item, row.batch);
     await validateStock(row.item as string, row.batch, rows);
+    refillSerialNumbers(row);
+    // The server refuses some quantities too, such as part of a whole-number unit.
+    await getSale(row).whenFilled();
   } catch (error) {
     await row.set(field, previous[field]);
     row.quantity = previous.quantity;
     throw error;
   }
-
-  refillSerialNumbers(row);
 }
 
 async function stepQuantity(row: SalesInvoiceItem, step: number) {

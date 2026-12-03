@@ -194,6 +194,10 @@ export default defineComponent({
         return;
       }
 
+      if (!open && !(await this.confirmDiscard())) {
+        return;
+      }
+
       settingsDialog.open = open;
     },
   },

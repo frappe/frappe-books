@@ -132,6 +132,11 @@ export function forgetFrappeDoc(doc: FrappeDoc) {
   }
 }
 
+/** Whether the user edited an open document and has not saved it. */
+export function hasUnsavedEdits(): boolean {
+  return [...docs.values()].some((doc) => doc.dirty && doc._edits > 0);
+}
+
 /** The open documents of a schema, e.g. to show a customized form. */
 export function getOpenFrappeDocs(schemaName: string): FrappeDoc[] {
   return [...docs.values()].filter((doc) => doc.schemaName === schemaName);

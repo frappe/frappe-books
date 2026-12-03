@@ -75,6 +75,47 @@ class IntegrationTestPrinting(IntegrationTestCase):
 				# Jinja prints an undefined name back as its tag.
 				self.assertNotIn("{{", html)
 
+	def test_built_in_formats_render_receipts_stock_entries_and_journal_entries(self):
+		received = make_account("Print Received", root_type="Liability").name
+		payable = make_account("Print Payable", root_type="Liability", account_type="Payable").name
+		item = make_item(self.income.name, received, is_stock_item=1).name
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(payable).name,
+				"items": [{"item_code": item, "warehouse": "Stores", "qty": 2, "rate": 10}],
+			}
+		).insert()
+		movement = frappe.get_doc(
+			{
+				"doctype": "Books Stock Entry",
+				"purpose": "Material Receipt",
+				"items": [{"item_code": item, "t_warehouse": "Stores", "qty": 2, "basic_rate": 10}],
+			}
+		).insert()
+		journal_entry = frappe.get_doc(
+			{
+				"doctype": "Books Journal Entry",
+				"posting_date": nowdate(),
+				"user_remark": "Printed remark",
+				"accounts": [
+					{"account": self.cash.name, "debit_in_account_currency": 40},
+					{"account": self.income.name, "credit_in_account_currency": 40},
+				],
+			}
+		).insert()
+
+		for doc, print_format, expected in (
+			(receipt, "Business - Purchase Receipt", receipt.supplier),
+			(movement, "Business - Stock Entry", "Material Receipt"),
+			(journal_entry, "Business - Journal Entry", "Printed remark"),
+		):
+			with self.subTest(print_format=print_format):
+				html = get_print(doc.doctype, doc.name, print_format=print_format)
+				self.assertIn(doc.name, html)
+				self.assertIn(expected, html)
+				self.assertNotIn("{{", html)
+
 	def test_built_in_invoice_formats_print_item_names(self):
 		frappe.db.set_value("Books Item", self.item.name, "item_name", "Printed Item Name")
 		invoice = self.make_invoice()
@@ -204,6 +245,9 @@ class IntegrationTestPrinting(IntegrationTestCase):
 				"Business - Purchase Invoice": "Books Purchase Invoice",
 				"Business - Payment": "Books Payment Entry",
 				"Business - Delivery Note": "Books Delivery Note",
+				"Business - Purchase Receipt": "Books Purchase Receipt",
+				"Business - Stock Entry": "Books Stock Entry",
+				"Business - Journal Entry": "Books Journal Entry",
 				"Business-POS - Sales Invoice": "Books Sales Invoice",
 			},
 		)

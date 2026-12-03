@@ -36,7 +36,7 @@ export default defineComponent({
         this.$emit('focus', e);
       }
     },
-    onBlur(e: FocusEvent) {
+    commit(e: Event) {
       const target = e.target;
       // Desk changes a value only when it was edited.
       if (

@@ -1,5 +1,6 @@
 <script lang="ts">
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE } from 'fyo/utils/consts';
+import { latinDigitsLocale } from 'fyo/utils/format';
 import { fyo } from 'src/initFyo';
 import { getAxisLabels, getCompactCurrencyFormat } from 'src/utils/chart';
 import { PeriodKey } from 'src/utils/types';
@@ -15,6 +16,8 @@ export default defineComponent({
     return {
       isLoaded: false,
       error: null as string | null,
+      /** Counts loads, so only the latest one shows. */
+      latestLoad: 0,
     };
   },
   computed: {
@@ -47,9 +50,9 @@ export default defineComponent({
       };
     },
     locale(): string {
-      return (
+      return latinDigitsLocale(
         (fyo.singles.SystemSettings?.locale as string | undefined) ??
-        DEFAULT_LOCALE
+          DEFAULT_LOCALE
       );
     },
     axisLabels() {
@@ -74,18 +77,30 @@ export default defineComponent({
   },
   methods: {
     async loadData() {
+      const load = ++this.latestLoad;
       this.error = null;
       try {
-        await this.setData();
+        const data = await this.fetchData();
+        // A newer load, for the period now chosen, shows its data.
+        if (load !== this.latestLoad) {
+          return;
+        }
+
+        this.setData(data);
         this.isLoaded = true;
       } catch (error) {
+        if (load !== this.latestLoad) {
+          return;
+        }
+
         this.error = String(error);
         console.error(error);
       }
     },
-    async setData() {
+    fetchData(): Promise<unknown> {
       return Promise.resolve(null);
     },
+    setData(_data: unknown) {},
   },
 });
 </script>

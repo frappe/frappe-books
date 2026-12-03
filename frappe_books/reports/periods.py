@@ -35,7 +35,10 @@ def get_periods(filters) -> list[frappe._dict]:
 	from_date, to_date, count = _date_range(filters, months)
 	date_format = frappe.db.get_single_value("Books System Settings", "date_format")
 	if filters.consolidate_columns:
-		return [_period(from_date, to_date, date_format)]
+		period = _period(from_date, to_date, date_format)
+		# One column covers the whole range, so it names both ends.
+		period.label = _("{0} to {1}").format(format_date(from_date, date_format), period.label)
+		return [period]
 	ends = [_period_end(to_date, -index * months) for index in range(count + 1)]
 	return [
 		_period(max(add_days(ends[index + 1], 1), from_date), ends[index], date_format)

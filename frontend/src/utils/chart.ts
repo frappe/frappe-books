@@ -30,8 +30,9 @@ export function getCompactCurrencyFormat(locale: string, symbol?: string) {
     symbol ? `${symbol} ${compact.format(value)}` : compact.format(value);
 }
 
+/** `locale` is a formatting locale, with Latin digits (`latinDigitsLocale`). */
 function getCompactFormat(locale: string) {
-  return Intl.NumberFormat(`${locale}-u-nu-latn`, {
+  return Intl.NumberFormat(locale, {
     notation: 'compact',
     maximumFractionDigits: 1,
   });

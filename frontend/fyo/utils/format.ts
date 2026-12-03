@@ -309,6 +309,18 @@ function getPrecisionFormatter(fyo: Fyo, precision: number) {
   return formatter;
 }
 
+/**
+ * The locale with Latin digits, as locales like 'ar-SA' use Arabic-Indic ones (٠١٢٣).
+ * An invalid locale, such as one being typed in Settings, gives the default.
+ */
+export function latinDigitsLocale(locale: string): string {
+  try {
+    return Intl.getCanonicalLocales(`${locale}-u-nu-latn`)[0];
+  } catch {
+    return `${DEFAULT_LOCALE}-u-nu-latn`;
+  }
+}
+
 function getNumberFormatter(fyo: Fyo) {
   if (fyo.currencyFormatter) {
     return fyo.currencyFormatter;
@@ -320,11 +332,7 @@ function getNumberFormatter(fyo: Fyo) {
     (fyo.singles.SystemSettings?.display_precision as number) ??
     DEFAULT_DISPLAY_PRECISION;
 
-  // Force Latin (Western) digits for all locales by appending the Unicode
-  // locale extension '-u-nu-latn'. Without this, locales like 'ar-SA' use
-  // Arabic-Indic numerals (٠١٢٣) which are not suitable for accounting.
-  const latnLocale = `${locale}-u-nu-latn`;
-  return (fyo.currencyFormatter = Intl.NumberFormat(latnLocale, {
+  return (fyo.currencyFormatter = Intl.NumberFormat(latinDigitsLocale(locale), {
     style: 'decimal',
     minimumFractionDigits: display,
     maximumFractionDigits: display,

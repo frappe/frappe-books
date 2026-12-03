@@ -2,17 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   appFyo,
+  GeneralLedger,
   getReportDefaultFilters,
+  makeFyo,
   reactive,
   showReport,
   watchSyncEffect,
 } from './helpers/accounting.mjs';
 import { reportResult, stubServer } from './helpers/server.mjs';
+import { ReportPage } from './helpers/ui.mjs';
 
 test('a report shown again refetches its data', async () => {
   const calls = [];
   const report = {
-    get: () => undefined,
     setFilters: async () => {},
     setReportData: async (...args) => calls.push(args),
   };
@@ -77,25 +79,7 @@ test('phone filter defaults reuse the fetched server defaults', async () => {
   delete appFyo.store.reports.GeneralLedger;
 });
 
-test('a report opened without Ref filters drops those it was opened with before', async () => {
-  const calls = stubServer((method) =>
-    method.endsWith('get_default_filters')
-      ? { from_date: '2025-01-01', to_date: '2025-12-31' }
-      : reportResult([['account', 'Data']], [])
-  );
-  const document = { referenceType: 'Books Payment', referenceName: 'PAY-1' };
-  await showReport('GeneralLedger', { ...document, party: 'Acme' });
-
-  const report = await showReport('GeneralLedger');
-
-  const run = calls.filter((c) => c.method === 'frappe.desk.query_report.run');
-  assert.equal(run.at(-1).args.filters.reference_type, 'All');
-  assert.equal(run.at(-1).args.filters.reference_name, undefined);
-  assert.equal(report.get('party'), 'Acme');
-  delete appFyo.store.reports.GeneralLedger;
-});
-
-test('a report opened without Ref filters resets the dates a document link set', async () => {
+test('a link opens a report with only its own filters', async () => {
   const calls = stubServer((method) =>
     method.endsWith('get_default_filters')
       ? { from_date: '2025-01-01', to_date: '2025-12-31' }
@@ -103,16 +87,88 @@ test('a report opened without Ref filters resets the dates a document link set',
   );
   const runs = () =>
     calls.filter((c) => c.method === 'frappe.desk.query_report.run');
-  const day = { fromDate: '2025-03-04', toDate: '2025-03-04' };
-  const document = { referenceType: 'Books Payment', referenceName: 'PAY-1' };
-  await showReport('GeneralLedger', { ...document, ...day });
+  await showReport('GeneralLedger', { party: 'Acme' });
 
-  await showReport('GeneralLedger');
-  assert.equal(runs().at(-1).args.filters.from_date, '2025-01-01');
-  assert.equal(runs().at(-1).args.filters.to_date, '2025-12-31');
+  await showReport('GeneralLedger', {
+    referenceType: 'Books Payment',
+    referenceName: 'PAY-1',
+    fromDate: '2025-03-04',
+    toDate: '2025-03-04',
+  });
+  const documentFilters = runs().at(-1).args.filters;
+  assert.equal(documentFilters.party, undefined);
+  assert.equal(documentFilters.reference_name, 'PAY-1');
 
-  await showReport('GeneralLedger', day);
-  await showReport('GeneralLedger');
-  assert.equal(runs().at(-1).args.filters.from_date, '2025-03-04');
+  await showReport('GeneralLedger', {});
+  const defaultFilters = runs().at(-1).args.filters;
+  assert.equal(defaultFilters.reference_type, 'All');
+  assert.equal(defaultFilters.reference_name, undefined);
+  assert.equal(defaultFilters.from_date, '2025-01-01');
   delete appFyo.store.reports.GeneralLedger;
+});
+
+test('a report shown again without a link keeps the filters the user set', async () => {
+  const calls = stubServer((method) =>
+    method.endsWith('get_default_filters')
+      ? { from_date: '2025-01-01', to_date: '2025-12-31' }
+      : reportResult([['account', 'Data']], [])
+  );
+  const report = await showReport('GeneralLedger', {});
+  await report.setFilters({
+    referenceType: 'Books Payment',
+    referenceName: 'PAY-1',
+    fromDate: '2025-03-04',
+  });
+
+  await showReport('GeneralLedger');
+
+  const run = calls.filter((c) => c.method === 'frappe.desk.query_report.run');
+  assert.equal(run.at(-1).args.filters.reference_name, 'PAY-1');
+  assert.equal(run.at(-1).args.filters.from_date, '2025-03-04');
+  delete appFyo.store.reports.GeneralLedger;
+});
+
+test('the report page takes the filters of a route only when the route is new', () => {
+  const page = { appliedQuery: null };
+  for (const name of ['getNewRouteFilters', 'getRouteFilters']) {
+    page[name] = ReportPage.methods[name].bind(page);
+  }
+  const link = { defaultFilters: JSON.stringify({ party: 'Acme' }) };
+
+  page.$route = { query: link };
+  assert.deepEqual(page.getNewRouteFilters(), { party: 'Acme' });
+  // Back to the same route.
+  page.$route = { query: { ...link } };
+  assert.equal(page.getNewRouteFilters(), undefined);
+  page.$route = { query: {} };
+  assert.deepEqual(page.getNewRouteFilters(), {});
+});
+
+test('a report run that answers after a newer one leaves its data', async () => {
+  const answers = {};
+  stubServer(
+    (_method, args) =>
+      new Promise((resolve) => {
+        answers[args.filters.from_date] = () =>
+          resolve(reportResult([['account', 'Data']], [{ account: 'Cash' }]));
+      })
+  );
+  const report = new GeneralLedger(await makeFyo());
+  report.filters = report.getFilters();
+
+  report.fromDate = '2025-01-01';
+  const older = report.setReportData();
+  report.fromDate = '2025-11-01';
+  const newer = report.setReportData();
+  while (Object.keys(answers).length < 2) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  answers['2025-11-01']();
+  await newer;
+  const rows = report.reportData;
+  answers['2025-01-01']();
+  await older;
+
+  assert.equal(report.reportData, rows);
+  assert.equal(report.loading, false);
 });

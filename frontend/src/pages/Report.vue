@@ -99,6 +99,7 @@ import { canOpen } from 'src/utils/sidebarConfig';
 import { getFormRoute, routeTo } from 'src/utils/ui';
 import { isMobile } from 'src/utils/viewport';
 import { PropType, computed, defineComponent, inject } from 'vue';
+import type { RouteLocationNormalized } from 'vue-router';
 
 export default defineComponent({
   components: {
@@ -137,6 +138,8 @@ export default defineComponent({
       report: null as null | Report,
       filterDefaults: {} as FilterValues,
       filtersOpen: false,
+      /** The route query whose filters the report last took. */
+      appliedQuery: null as null | string,
     };
   },
   computed: {
@@ -165,6 +168,17 @@ export default defineComponent({
       }, {} as Record<string, ActionGroup>);
 
       return Object.values(actionsMap);
+    },
+  },
+  watch: {
+    // A link to the open report changes only the query; it is not activated again.
+    async $route(to: RouteLocationNormalized, from: RouteLocationNormalized) {
+      if (
+        to.path === from.path &&
+        to.params.reportClassName === this.reportClassName
+      ) {
+        await this.setReportData();
+      }
     },
   },
   async activated() {
@@ -199,11 +213,24 @@ export default defineComponent({
       const isNew = !this.report;
       this.report = await showReport(
         this.reportClassName,
-        this.getRouteFilters()
+        this.getNewRouteFilters()
       );
       if (isNew) {
         this.filterDefaults = await getDefaultFilters(this.report as Report);
       }
+    },
+    /**
+     * The filters of a route the report has not shown yet: a link opens it
+     * with them. Coming back to the same route keeps the user's filters.
+     */
+    getNewRouteFilters(): Record<string, DocValue> | undefined {
+      const query = JSON.stringify(this.$route.query);
+      if (query === this.appliedQuery) {
+        return;
+      }
+
+      this.appliedQuery = query;
+      return this.getRouteFilters();
     },
     getRouteFilters(): Record<string, DocValue> {
       const query = this.$route.query as Record<string, DocValue>;

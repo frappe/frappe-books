@@ -24,7 +24,7 @@ await build({
       export { Search } from './src/utils/search';
       export { sortByFuzzyMatch } from './src/utils';
       export { fyo } from './src/initFyo';
-      export { parseNumber } from './fyo/utils/format';
+      export { latinDigitsLocale, parseNumber } from './fyo/utils/format';
       export { default as FilterLinkInput } from './src/components/FilterLinkInput.vue';
       export { default as FilterValueInput } from './src/components/FilterValueInput.vue';
       export { default as StatusPill } from './src/components/StatusPill.vue';
@@ -38,6 +38,9 @@ await build({
       export { default as Link } from './src/components/Controls/Link.vue';
       export { default as MultiLabelLink } from './src/components/Controls/MultiLabelLink.vue';
       export { default as GetStarted } from './src/pages/GetStarted.vue';
+      export { default as ReportPrintView } from './src/pages/PrintView/ReportPrintView.vue';
+      export { default as ReportPage } from './src/pages/Report.vue';
+      export { default as BaseDashboardChart } from './src/pages/Dashboard/BaseDashboardChart.vue';
     `,
     resolveDir: frontend,
   },
@@ -58,7 +61,7 @@ await build({
         }));
         // Components under test keep their script; the rest are stubs.
         const tested =
-          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
+          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|ReportPrintView|pages\/Report|BaseDashboardChart|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
         builder.onLoad({ filter: tested }, async (args) => ({
           contents: (await readFile(args.path, 'utf8')).match(
             /<script[^>]*>([\s\S]*?)<\/script>/
@@ -90,6 +93,7 @@ export const {
   Search,
   sortByFuzzyMatch,
   fyo,
+  latinDigitsLocale,
   parseNumber,
   FilterLinkInput,
   FilterValueInput,
@@ -104,6 +108,9 @@ export const {
   Link,
   MultiLabelLink,
   GetStarted,
+  ReportPrintView,
+  ReportPage,
+  BaseDashboardChart,
 } = createRequire(import.meta.url)(output);
 
 // No scheduled preview runs by itself, so none reaches a later test's stub.

@@ -106,8 +106,11 @@ export default defineComponent({
         query: { filters: JSON.stringify(filters) },
       };
     },
-    async setData() {
-      this.summary = await getInvoiceSummary(this.doctype, this.period);
+    fetchData() {
+      return getInvoiceSummary(this.doctype, this.period);
+    },
+    setData(summary: InvoiceSummary) {
+      this.summary = summary;
     },
   },
 });

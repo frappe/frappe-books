@@ -28,7 +28,11 @@
 import { LineChart as FrappeLineChart } from 'frappe-ui/charts';
 import { fyo } from 'src/initFyo';
 import { formatXLabels } from 'src/utils/chart';
-import { getDashboardData, MonthlyCashflow } from 'src/utils/dashboard';
+import {
+  getDashboardData,
+  MonthlyCashflow,
+  MonthlyData,
+} from 'src/utils/dashboard';
 import DashboardChartBase from './BaseDashboardChart.vue';
 import ChartLoadError from './ChartLoadError.vue';
 import { defineComponent } from 'vue';
@@ -62,11 +66,13 @@ export default defineComponent({
     },
   },
   methods: {
-    async setData() {
-      const { months, has_data } = await getDashboardData<{
-        months: MonthlyCashflow[];
-        has_data: boolean;
-      }>('get_cashflow', this.period);
+    fetchData() {
+      return getDashboardData<MonthlyData<MonthlyCashflow>>(
+        'get_cashflow',
+        this.period
+      );
+    },
+    setData({ months, has_data }: MonthlyData<MonthlyCashflow>) {
       this.data = months;
       this.hasData = has_data;
     },

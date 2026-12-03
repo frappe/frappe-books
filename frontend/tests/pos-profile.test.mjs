@@ -14,6 +14,7 @@ const profile = {
   item_visibility: 'Non-Inventory Items',
   allow_rate_change: 1,
   allow_discount_change: 0,
+  ignore_pricing_rule: 1,
 };
 const POS_PROFILE =
   'frappe_books.frappe_books.doctype.books_pos_opening_entry.books_pos_opening_entry.get_pos_profile';
@@ -61,6 +62,7 @@ test('the POS reads what its profile allows and lists, else POS Settings', async
   assert.deepEqual(posSetup.getPOSPermissions(), {
     canChangeRate: false,
     canEditDiscount: true,
+    canUseCoupons: true,
   });
   assert.equal(posSetup.getItemVisibility(), 'Inventory Items');
   assert.equal(requests.length, 0);
@@ -71,6 +73,7 @@ test('the POS reads what its profile allows and lists, else POS Settings', async
   assert.deepEqual(posSetup.getPOSPermissions(profile), {
     canChangeRate: true,
     canEditDiscount: false,
+    canUseCoupons: false,
   });
   assert.equal(posSetup.getItemVisibility(profile), 'Non-Inventory Items');
 });

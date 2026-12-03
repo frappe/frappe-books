@@ -115,7 +115,7 @@ def _validate_party(row):
 	if account_type in PARTY_ACCOUNT_TYPES.values() and account_type != PARTY_ACCOUNT_TYPES[row.party_type]:
 		frappe.throw(
 			_("Row {0}: Account {1} and Party Type {2} have different account types").format(
-				row.idx, row.account, row.party_type
+				row.idx, row.account, _(row.party_type.removeprefix("Books "))
 			)
 		)
 

@@ -118,7 +118,7 @@ test('cash beyond what is due is change, offered with round amounts', async () =
   assert.equal(checkout.settlement.isChange, true);
 });
 
-test('a refund is due its total and gives no change', async () => {
+test('a refund is due its total and cannot pay more', async () => {
   const sale = makeSale({
     return_against: 'SINV-0800',
     grand_total: fyo.pesa(-500),
@@ -129,7 +129,11 @@ test('a refund is due its total and gives no change', async () => {
   assert.equal(checkout.due.float, 500);
   assert.deepEqual(amounts(checkout.quickAmounts), [500]);
   checkout.setAmount(fyo.pesa(600));
-  assert.equal(checkout.settlement, null);
+  assert.deepEqual(
+    [checkout.settlement.label, checkout.settlement.amount.float],
+    ['Refund over amount due', 100]
+  );
+  assert.equal(checkout.canPay, false);
 });
 
 /** Lets watchers run. */

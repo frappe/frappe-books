@@ -75,10 +75,9 @@ import {
 import { isMobile } from 'src/utils/viewport';
 
 const SAVED_FILTERS: Filter[] = [['docstatus', '=', 0]];
-/** Submitted sales still owed, which the POS takes payment for. */
+/** Submitted sales still owed and returns still to refund, which the POS settles. */
 const SUBMITTED_FILTERS: Filter[] = [
   ['docstatus', 'in', [1, 2]],
-  ['return_against', 'is', 'not set'],
   ['outstanding_amount', '!=', 0],
 ];
 

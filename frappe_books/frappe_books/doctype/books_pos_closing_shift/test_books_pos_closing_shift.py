@@ -155,6 +155,15 @@ class IntegrationTestBooksPosClosingShift(IntegrationTestCase):
 
 		self.assertRaises(frappe.LinkExistsError, frappe.get_doc(opening.doctype, opening.name).cancel)
 
+	def test_an_open_shift_that_took_payments_cannot_be_cancelled(self):
+		opening = open_shift(100)
+		invoice = self._pos_invoice()
+		pay_pos_invoice(invoice.name, [{"payment_method": "Cash", "amount": invoice.base_grand_total}])
+
+		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.cancel)
+		close_shift(opening, 100 + invoice.base_grand_total).cancel()
+		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.reload().cancel)
+
 	def test_preview_fills_the_open_shift_amounts_without_saving(self):
 		opening = open_shift(100)
 		invoice = self._pos_invoice()
@@ -363,6 +372,28 @@ class IntegrationTestBooksPosClosingShift(IntegrationTestCase):
 		closing.insert().submit()
 
 		self.assertEqual([row.difference_amount for row in closing.closing_amounts], [0, 0])
+		entries = frappe.get_all(
+			"Books Ledger Entry", filters={"account": self.counter}, fields=["debit", "credit"]
+		)
+		self.assertEqual(sum(row.debit - row.credit for row in entries), 0)
+
+	def test_a_method_the_shift_did_not_open_with_is_closed_too(self):
+		opening = open_shift(0)
+		petty = frappe.get_doc(
+			{"doctype": "Books Payment Method", "name": unique_name("Petty Cash"), "type": "Cash"}
+		).insert()
+		invoice = self._pos_invoice()
+		pay_pos_invoice(invoice.name, [{"payment_method": petty.name, "amount": invoice.base_grand_total}])
+
+		closing = make_closing_shift(opening, 0)
+		closing.append("closing_amounts", {"payment_method": petty.name, "closing_amount": 180})
+		closing.insert().submit()
+
+		amounts = [
+			(row.payment_method, row.opening_amount, row.expected_amount, row.difference_amount)
+			for row in closing.closing_amounts
+		]
+		self.assertEqual(amounts, [("Cash", 0, 0, 0), ("Bank", 0, 0, 0), (petty.name, 0, 180, 0)])
 		entries = frappe.get_all(
 			"Books Ledger Entry", filters={"account": self.counter}, fields=["debit", "credit"]
 		)

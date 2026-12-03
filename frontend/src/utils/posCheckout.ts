@@ -82,6 +82,10 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
   const isCashSale = computed(
     () => !getSale().isReturn && requirements.value.isCash
   );
+  // A refund pays back at most what is due.
+  const refundExcess = computed(() =>
+    getSale().isReturn ? tender.amount.sub(due.value) : fyo.pesa(0)
+  );
   const reset = () => Object.assign(tender, getEmptyTender());
   // An amount still at what was due follows it, as a coupon or points change it.
   watch(due, (next, previous) => {
@@ -99,9 +103,19 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
       getPaymentShortcuts(due.value, isCashSale.value)
     ),
     settlement: computed(() =>
-      getSettlement(tender.amount, due.value, isCashSale.value)
+      refundExcess.value.isPositive()
+        ? {
+            label: t`Refund over amount due`,
+            amount: refundExcess.value,
+            isChange: false,
+          }
+        : getSettlement(tender.amount, due.value, isCashSale.value)
     ),
-    canPay: computed(() => isTenderComplete(tender, requirements.value)),
+    canPay: computed(
+      () =>
+        isTenderComplete(tender, requirements.value) &&
+        !refundExcess.value.isPositive()
+    ),
     selectMethod(name: string) {
       tender.payment_method = name;
       tender.amount = due.value;

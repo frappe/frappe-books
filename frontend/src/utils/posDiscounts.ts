@@ -2,11 +2,16 @@ import { t } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { fyo } from 'src/initFyo';
+import type { POSPermissions } from './posSetup';
 
-/** Whether the POS offers coupons on the sale: the feature is on and its totals can still change; a return keeps its original's prices. */
-export function isCouponOffered(sale: SalesInvoice): boolean {
+/** Whether the POS offers coupons on the sale: the feature is on, the profile allows them, and its totals can still change; a return keeps its original's prices. */
+export function isCouponOffered(
+  sale: SalesInvoice,
+  permissions: POSPermissions
+): boolean {
   return (
     !!fyo.singles.AccountingSettings?.enable_coupon_code &&
+    permissions.canUseCoupons &&
     !sale.isSubmitted &&
     !sale.isReturn
   );
@@ -30,8 +35,11 @@ export function isPriceListOffered(sale: SalesInvoice): boolean {
 }
 
 /** Whether the cashier can apply a coupon now; the server checks it again at save. */
-export function canApplyCoupon(sale: SalesInvoice): boolean {
-  return isCouponOffered(sale) && hasItemsAndCustomer(sale);
+export function canApplyCoupon(
+  sale: SalesInvoice,
+  permissions: POSPermissions
+): boolean {
+  return isCouponOffered(sale, permissions) && hasItemsAndCustomer(sale);
 }
 
 /** Whether the cashier can redeem points now: also needs points left. */

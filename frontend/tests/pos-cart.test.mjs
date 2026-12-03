@@ -34,6 +34,10 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
     return { message: getShortfalls(body.items) };
   }
 
+  if (path.endsWith('run_doc_method')) {
+    return previewSale(body.document);
+  }
+
   return { data: [] };
 });
 afterEach(() => sales.forEach((sale) => clearTimeout(sale._previewTimer)));
@@ -172,6 +176,26 @@ test('a cart quantity is checked by the stock quantity it converts to, and resto
   assert.deepEqual([row.transfer_quantity, row.quantity], [2, 4]);
 });
 
+test('a cart quantity the server refuses is restored', async () => {
+  stock = { [tea]: 10 };
+  setUOMConversions(true);
+  const sale = makeSale([
+    {
+      item: tea,
+      transfer_unit: 'Unit',
+      unit_conversion_factor: 1,
+      transfer_quantity: 2,
+      quantity: 2,
+    },
+  ]);
+  const [row] = sale.items;
+  await assert.rejects(
+    posCart.setCartQuantity(row, 0.5),
+    /must be a whole number of Unit/
+  );
+  assert.deepEqual([row.transfer_quantity, row.quantity], [2, 2]);
+});
+
 test('a cart quantity must be above zero, and a return takes it back', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);
@@ -296,6 +320,32 @@ test('a cart discount edit picks amount or percent discounts', async () => {
   );
 });
 
+test('a cart rate or discount the server refuses at save is refused as typed', async () => {
+  const [row] = makeSale([
+    { item: tea, quantity: 1, transfer_rate: 40, amount: 40 },
+  ]).items;
+  for (const [field, value, message] of [
+    ['transfer_rate', fyo.pesa(-1), /rate cannot be negative/],
+    ['item_discount_percent', 101, /between 0 and 100/],
+    ['item_discount_percent', -1, /between 0 and 100/],
+    ['item_discount_amount', fyo.pesa(-1), /cannot exceed the row amount/],
+  ]) {
+    await assert.rejects(
+      posCart.setPOSRowValue(row, field, value),
+      message,
+      field
+    );
+  }
+  assert.deepEqual(
+    [
+      row.transfer_rate.float,
+      row.item_discount_percent ?? 0,
+      row.item_discount_amount?.float ?? 0,
+    ],
+    [40, 0, 0]
+  );
+});
+
 function setUOMConversions(isEnabled) {
   fyo.singles.InventorySettings = { enable_uom_conversions: isEnabled };
 }
@@ -325,6 +375,31 @@ function makeSale(rows = [], values = {}) {
 function getSentRow(sale) {
   return sale.getMethodDocument({ keepRowNames: true, clearServerFilled: true })
     .items[0];
+}
+
+/** The server's preview: it derives the quantity a row was not sent, and refuses part of a tea, as its unit is whole. */
+function previewSale(document) {
+  const items = document.items.map((row) => {
+    const factor = row.unit_conversion_factor || 1;
+    const transfer_quantity = row.transfer_quantity ?? row.quantity / factor;
+    const quantity = row.quantity ?? transfer_quantity * factor;
+    return { ...row, transfer_quantity, quantity };
+  });
+  if (
+    items.every(
+      (row) => row.item !== tea || Number.isInteger(row.transfer_quantity)
+    )
+  ) {
+    // It also fills the checks a preview sends empty.
+    const filled = { make_auto_payment: 0, make_auto_stock_transfer: 1 };
+    return { docs: [{ ...document, ...filled, items }] };
+  }
+
+  const message = `Quantity of ${tea} must be a whole number of Unit.`;
+  return {
+    status: 417,
+    body: { errors: [{ type: 'ValidationError', message }] },
+  };
 }
 
 /** What the rows lack of each tracked item, or batch, at the POS location. */

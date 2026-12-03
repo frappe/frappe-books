@@ -13,6 +13,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_shift.test_books_pos_op
 	open_shift,
 	set_pos_accounts,
 )
+from frappe_books.patches import link_realised_taxes_to_invoices
 from frappe_books.tests.accounting import (
 	ensure_user,
 	ledger_entries,
@@ -372,6 +373,15 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		with self.set_user(ensure_user("books-payment-preview-stranger@example.com")):
 			self.assertRaises(frappe.PermissionError, payment.preview)
 
+	def test_an_invoice_settles_by_the_rounded_amount_the_ledger_posts(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)
+		payment = self._payment(self.invoice, amount=10.005).insert()
+		self.assertEqual((payment.amount, payment.payment_references[0].amount), (Decimal("10.01"),) * 2)
+
+		payment.submit()
+		self.assertEqual(self.invoice.db_get("outstanding_amount"), 169.99)
+		self.assertEqual(self._balance(self.receivable), Decimal("-169.99"))
+
 	def test_payment_method_requirements(self):
 		method = frappe.get_doc(
 			{"doctype": "Books Payment Method", "name": unique_name("Cheque"), "type": "Bank"}
@@ -412,6 +422,48 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 				self.assertEqual(Decimal(str(first.taxes[0].amount)), tax_amount / 2)
 				self.assertEqual(self._balance(realised), tax_amount)
 				self.assertEqual(self._balance(unrealised), 0)
+
+	def test_realised_tax_adds_up_to_the_tax_when_a_cancelled_payment_is_paid_again(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		# 198 with 18 tax; each payment realises its share of the tax, rounded.
+		invoice = self._taxed_invoice(unrealised, realised, discount_after_tax=0)
+		payments = [
+			self._payment(invoice, amount=amount).insert().submit() for amount in (66.05, 66.05, 65.90)
+		]
+		payments[1].cancel()
+		self._payment(invoice, amount=66.05).insert().submit()
+
+		self.assertEqual(invoice.db_get("outstanding_amount"), 0)
+		self.assertEqual(self._balance(realised), Decimal("18"))
+		self.assertEqual(self._balance(unrealised), 0)
+
+	def test_patch_links_realised_taxes_saved_without_their_invoice(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		invoices = [self._taxed_invoice(unrealised, realised, discount_after_tax=0) for _ in range(2)]
+		payment = self._payment(invoices[0], amount=99)
+		payment.amount = 132
+		payment.append(
+			"payment_references",
+			{"reference_type": invoices[1].doctype, "reference_name": invoices[1].name, "amount": 33},
+		)
+		payment.insert().submit()
+		expected = {(row.reference_name, Decimal(str(row.amount))) for row in payment.taxes}
+		# Payments before realised taxes kept their invoice saved one row per tax account.
+		first, second = payment.taxes
+		values = {"reference_doctype": None, "reference_name": None, "amount": first.amount + second.amount}
+		frappe.db.set_value(first.doctype, first.name, values)
+		frappe.db.delete(second.doctype, second.name)
+
+		link_realised_taxes_to_invoices.execute()
+
+		rows = frappe.get_all(
+			"Books Tax Summary", filters={"parent": payment.name}, fields=["reference_name", "amount"]
+		)
+		self.assertEqual({(row.reference_name, Decimal(str(row.amount))) for row in rows}, expected)
 
 	def _taxed_invoice(self, unrealised, realised, discount_after_tax):
 		tax = frappe.get_doc(

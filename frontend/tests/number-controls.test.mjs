@@ -214,6 +214,17 @@ test('a read-only Float shows the float precision and number groups, a whole num
   assert.equal(fyo.format(2.5, 'Float'), '2.500');
 });
 
+test('the exchange rate widget shows a swapped rate to the float precision', (t) => {
+  setLocale('en-IN');
+  setSysDefaults(t, SYSDEFAULTS);
+  const widget = getControl(ExchangeRate, undefined);
+  Object.assign(widget, { ...ExchangeRate.data(), exchangeRate: 1.2 });
+
+  assert.equal(widget.toValue, '1.200');
+  widget.swap();
+  assert.equal(widget.toValue, '0.833');
+});
+
 test('a typed amount is rounded to the currency precision, else to that of the number format', (t) => {
   setLocale('en-IN');
   setSysDefaults(t, SYSDEFAULTS);

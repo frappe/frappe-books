@@ -115,6 +115,30 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 		self.assertEqual(sum(as_decimal(entry.debit) for entry in entries), Decimal("10.01"))
 		self.assertEqual(sum(as_decimal(entry.credit) for entry in entries), Decimal("10.01"))
 
+	def test_save_rounds_amounts_to_currency_before_balancing(self):
+		journal_entry = make_journal_entry(
+			[
+				{"account": self.cash.name, "debit": 2.345},
+				{"account": self.cash.name, "debit": 2.345},
+				{"account": self.equity.name, "credit": 4.695},
+			]
+		)
+		self.assertEqual([row.debit for row in journal_entry.accounts[:2]], [Decimal("2.35")] * 2)
+		self.assertEqual(journal_entry.total_credit, Decimal("4.70"))
+
+		journal_entry.accounts[2].credit = 4.69
+		with self.assertRaisesRegex(frappe.ValidationError, "must equal total credit"):
+			journal_entry.save()
+
+	def test_an_amount_below_the_currency_unit_is_no_amount(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "either a debit or a credit"):
+			make_journal_entry(
+				[
+					{"account": self.cash.name, "debit": 0.004},
+					{"account": self.equity.name, "credit": 0.004},
+				]
+			)
+
 	def test_preview_fills_the_default_series_without_saving(self):
 		series = make_number_series("JournalEntry")
 		frappe.db.set_single_value("Books Defaults", "journal_entry_number_series", series)

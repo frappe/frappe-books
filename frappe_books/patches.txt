@@ -13,6 +13,7 @@ frappe_books.patches.set_default_party_accounts
 frappe_books.patches.clear_dependent_switches
 frappe_books.patches.set_pos_shift_details
 frappe_books.patches.set_pos_invoice_profiles
+frappe_books.patches.link_realised_taxes_to_invoices
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

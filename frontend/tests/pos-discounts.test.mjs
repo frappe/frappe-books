@@ -74,7 +74,13 @@ function makeSale(values = {}) {
   return sale;
 }
 
-const getGates = (sale) => [canApplyCoupon(sale), canRedeemLoyalty(sale)];
+/** What a profile that applies pricing rules lets the cashier do. */
+const permissions = { canUseCoupons: true };
+
+const getGates = (sale) => [
+  canApplyCoupon(sale, permissions),
+  canRedeemLoyalty(sale),
+];
 
 test("a reopened held sale shows its own customer's points", async () => {
   const asha = await getFrappeDoc('SalesInvoice', 'SINV-1001');
@@ -88,7 +94,10 @@ test("a reopened held sale shows its own customer's points", async () => {
   assert.equal(canRedeemLoyalty(ravi), false);
 });
 
-const getOffers = (sale) => [isCouponOffered(sale), isLoyaltyOffered(sale)];
+const getOffers = (sale) => [
+  isCouponOffered(sale, permissions),
+  isLoyaltyOffered(sale),
+];
 
 test('coupons and loyalty need an open sale with items and a customer', () => {
   assert.deepEqual(getGates(makeSale()), [true, true]);
@@ -101,6 +110,12 @@ test('coupons and loyalty need an open sale with items and a customer', () => {
   submitted.docstatus = 1;
   assert.deepEqual(getGates(submitted), [false, false]);
   assert.deepEqual(getOffers(submitted), [false, false]);
+});
+
+test('a profile that ignores pricing rules offers no coupons', () => {
+  const sale = makeSale();
+  assert.equal(isCouponOffered(sale, { canUseCoupons: false }), false);
+  assert.equal(canApplyCoupon(sale, { canUseCoupons: false }), false);
 });
 
 test('another price list is offered while the sale can change', () => {

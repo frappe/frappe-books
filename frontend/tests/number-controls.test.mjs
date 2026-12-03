@@ -78,7 +78,7 @@ test('a blurred currency field shows its amount formatted again, as Desk does', 
   control.triggerChange = (value) => changes.push(value);
 
   const input = getInput('6500');
-  control.onBlur({ target: input });
+  control.commit({ target: input });
   assert.deepEqual(changes, ['6500']);
   assert.equal(input.value, '6,500.00');
 });
@@ -121,7 +121,7 @@ test('an amount left as it was is not changed on blur, as Desk changes only edit
   const changes = [];
   control.triggerChange = (value) => changes.push(value);
 
-  control.onBlur({ target: getInput(control.inputValue) });
+  control.commit({ target: getInput(control.inputValue) });
   assert.deepEqual(changes, []);
 });
 

@@ -351,12 +351,10 @@ def _apply_price_discount(invoice, row, rule):
 	elif rule.rate_or_discount == "Discount Percentage":
 		row.discount_percentage = rule.discount_percentage
 	elif rule.rate_or_discount == "Discount Amount":
-		# The rule takes its amount off the row, at most the row's amount; rows hold it per unit.
+		# The rule takes its amount off each unit, at most the unit's rate, as ERPNext does.
 		row.discount_percentage = 0
-		row_amount = abs(_row_value(row))
-		discount = min(in_invoice_currency(invoice, rule.discount_amount), row_amount)
-		quantity = abs(as_decimal(row.qty))
-		row.discount_amount = rounded(discount / quantity, invoice.get("currency")) if quantity else 0
+		discount = in_invoice_currency(invoice, rule.discount_amount)
+		row.discount_amount = min(discount, as_decimal(row.price_list_rate))
 	else:
 		frappe.throw(_("Pricing rule {0} has no price discount type.").format(rule.name))
 

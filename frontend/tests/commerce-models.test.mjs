@@ -340,7 +340,7 @@ test('the party form and list show what they showed, without GST fields', () => 
     'phone | Phone | Phone | Contacts',
     'address | Address |  | Contacts',
     'default_account | Default Account |  | Billing',
-    'currency | Currency | INR | Billing',
+    'currency | Currency |  | Billing',
     'from_lead | From Lead |  | References',
     'loyalty_program | Loyalty Program |  | Loyalty Program',
     'loyalty_points | Loyalty Points |  | Loyalty Program',

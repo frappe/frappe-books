@@ -413,7 +413,9 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		credit_note.submit()
 
 		self.assertRaisesRegex(
-			frappe.LinkExistsError, f"linked with Books Sales Invoice.*{credit_note.name}", invoice.cancel
+			frappe.LinkExistsError,
+			f"Cancel the returns of {invoice.name} first: {credit_note.name}",
+			invoice.cancel,
 		)
 
 	def _ship_one_at_a_time(self, invoice):

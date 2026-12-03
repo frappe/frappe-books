@@ -51,12 +51,10 @@ def _prepare_return(invoice, credit_note):
 def return_unreturned_rows(original, return_doc):
 	"""Negate each row, limited to what earlier returns have not taken back."""
 	# Imported here: inventory.returns imports this module.
-	from frappe_books.inventory.returns import batch_quantities
+	from frappe_books.inventory.returns import batch_quantities, remaining_quantities
 
 	returned_rows = _submitted_returns(original)[1]
-	remaining = batch_quantities(original.items)
-	for key, quantity in batch_quantities(returned_rows).items():
-		remaining[key] -= quantity
+	remaining = remaining_quantities(batch_quantities(original.items), returned_rows)
 	returned_serials = {serial for row in returned_rows for serial in parse_serial_numbers(row.serial_number)}
 	rows = []
 	for row in return_doc.items:
@@ -121,14 +119,16 @@ def validate_return(invoice):
 
 
 def _validate_returned_rows(original, returned_rows, rows):
-	"""A return takes back each item and batch, and serial number, as a transfer return does."""
+	"""A return takes back each item and batch, and serial number, as a transfer return does. The serial
+	numbers are the original's, or those the transfers made from it picked."""
 	# Imported here: inventory.returns imports this module.
+	from frappe_books.inventory.invoice_transfer import transferred_rows
 	from frappe_books.inventory.returns import _validate_serial_numbers, validate_moved_quantities
 
 	validate_moved_quantities(
 		original, [*returned_rows, *rows], _("Returns of {0} exceed the quantity of {1} in {2}.")
 	)
-	_validate_serial_numbers(original, returned_rows, rows)
+	_validate_serial_numbers(original, returned_rows, rows, [*original.items, *transferred_rows(original)])
 
 
 def _validate_returned_rates(invoice, original):

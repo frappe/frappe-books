@@ -464,6 +464,50 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		second.cancel()
 		self.assertEqual(shipment.db_get("is_fully_billed"), 0)
 
+	def test_invoices_bill_what_the_shipment_kept_after_its_returns(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=8, rate=10)
+		shipment = self._make_shipment(item, quantity=8, rate=25)
+		shipment.submit()
+		self._make_shipment(item, quantity=-2, rate=25, return_against=shipment.name).submit()
+
+		first = make_sales_invoice(shipment.name)
+		self.assertEqual([row.quantity for row in first.items], [6])
+		first.items[0].update({"quantity": 5, "transfer_quantity": 5})
+		first.insert().submit()
+		self.assertEqual(shipment.db_get("is_fully_billed"), 0)
+
+		second = make_sales_invoice(shipment.name)
+		self.assertEqual([row.quantity for row in second.items], [1])
+		second.items[0].update({"quantity": 2, "transfer_quantity": 2})
+		self.assertRaisesRegex(frappe.ValidationError, "exceed the quantity of 6", second.insert().submit)
+
+	def test_return_after_billing_updates_what_the_shipment_has_left_to_bill(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		shipment = self._make_shipment(item, quantity=2, rate=25)
+		shipment.submit()
+		invoice = make_sales_invoice(shipment.name)
+		invoice.items[0].update({"quantity": 1, "transfer_quantity": 1})
+		invoice.insert().submit()
+
+		returned = self._make_shipment(item, quantity=-1, rate=25, return_against=shipment.name)
+		returned.submit()
+		self.assertEqual(shipment.db_get("is_fully_billed"), 1)
+
+		returned.cancel()
+		self.assertEqual(shipment.db_get("is_fully_billed"), 0)
+
+	def test_fully_returned_shipment_offers_no_invoice(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		shipment = self._make_shipment(item, quantity=2, rate=25)
+		shipment.submit()
+
+		self._make_shipment(item, quantity=-2, rate=25, return_against=shipment.name).submit()
+
+		self.assertEqual(shipment.db_get("is_fully_billed"), 1)
+
 	def test_invoice_of_a_shipment_can_bill_lines_it_did_not_ship(self):
 		item, cogs, _stock = self._tracked_item()
 		service = make_item(item.income_account, cogs.name)

@@ -14,6 +14,7 @@ from frappe_books.frappe_books.doctype.books_defaults.books_defaults import (
 	set_print_formats,
 )
 from frappe_books.frappe_books.doctype.books_print_settings.books_print_settings import set_font
+from frappe_books.frappe_books.doctype.books_shipment.test_books_shipment import make_batch
 from frappe_books.printing import (
 	books_format,
 	default_print_format,
@@ -70,6 +71,30 @@ class IntegrationTestPrinting(IntegrationTestCase):
 				self.assertIn(expected, html)
 				# Jinja prints an undefined name back as its tag.
 				self.assertNotIn("{{", html)
+
+	def test_shipment_prints_each_row_batch_and_serial_numbers(self):
+		received = make_account("Print Received", root_type="Liability").name
+		batch_item = make_item(self.income.name, received, track_item=1, has_batch=1).name
+		serial_item = make_item(self.income.name, received, track_item=1, has_serial_number=1).name
+		batch = make_batch(batch_item)
+		serials = [unique_name("PSN") for _ in range(2)]
+		row = {"location": "Stores", "rate": 10}
+		shipment = frappe.get_doc(
+			{
+				"doctype": "Books Shipment",
+				"party": self.party.name,
+				"date": now_datetime(),
+				"items": [
+					{**row, "item": batch_item, "quantity": 1, "batch": batch},
+					{**row, "item": serial_item, "quantity": 2, "serial_number": "\n".join(serials)},
+				],
+			}
+		).insert()
+
+		html = get_print(shipment.doctype, shipment.name, print_format="Business - Shipment")
+
+		self.assertIn(f"Batch: {batch}", html)
+		self.assertIn(f"Serial No: {', '.join(serials)}", html)
 
 	def test_built_in_formats_set_their_borderless_pdf_page(self):
 		invoice = self.make_invoice()

@@ -124,11 +124,13 @@ class StockTransferController(StockTransactionController):
 		super().on_submit()
 		invoice_transfer.update_invoice_balance(self)
 		self.update_returned_status()
+		invoice_transfer.update_original_billed_status(self)
 
 	def on_cancel(self):
 		super().on_cancel()
 		invoice_transfer.update_invoice_balance(self)
 		self.update_returned_status()
+		invoice_transfer.update_original_billed_status(self)
 
 	def transfer_rows(self):
 		rows = []
@@ -191,10 +193,17 @@ def _transfer_row(row, from_location, to_location, quantity):
 def _validate_movement_locations(movement, transfers):
 	if movement.movement_type == "Manufacture":
 		_validate_manufacture_locations(transfers)
-	if movement.movement_type == "MaterialTransfer" and any(
-		not row["from_location"] or not row["to_location"] for row in transfers
-	):
+	if movement.movement_type == "MaterialTransfer":
+		_validate_transfer_locations(transfers)
+
+
+def _validate_transfer_locations(transfers):
+	"""Each row moves stock from one location to another, as ERPNext checks."""
+	if any(not row["from_location"] or not row["to_location"] for row in transfers):
 		frappe.throw(_("Material transfers require both source and destination locations."))
+	for idx, row in enumerate(transfers, start=1):
+		if row["from_location"] == row["to_location"]:
+			frappe.throw(_("Row #{0}: Source and destination location cannot be the same.").format(idx))
 
 
 def _validate_manufacture_locations(transfers):

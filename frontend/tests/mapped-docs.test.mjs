@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { loadFrappeModels } from './helpers/models.mjs';
 import {
+  dialog,
   frappeModels,
   fyo,
   getDocType,
@@ -41,6 +42,21 @@ test('a fully billed shipment does not offer an invoice', () => {
   assert.equal(makeInvoice.condition(shipment), true);
   shipment.is_fully_billed = 1;
   assert.equal(makeInvoice.condition(shipment), false);
+});
+
+test("a mapped document action shows the mapper's error", async () => {
+  const message = 'SHPM-1008 is already fully returned.';
+  stubFrappe(() => ({ status: 417, body: { errors: [{ message }] } }));
+  const shown = [];
+  dialog.confirm = ({ title, onCancel }) => {
+    shown.push(title);
+    void onCancel();
+  };
+  const shipment = await getSaved('Shipment', 'SHPM-1008');
+
+  await getAction('Shipment', 'Return').action(shipment, router);
+
+  assert.equal(shown.length, 1);
 });
 
 // By source: each action that builds a document with a mapper of the source, the mapper, and what it builds.

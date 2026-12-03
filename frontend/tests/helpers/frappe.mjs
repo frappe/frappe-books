@@ -57,6 +57,7 @@ await build({
       export { useSearch } from './src/utils/useSearch';
       export { searcherKey } from './src/utils/injectionKeys';
       export { createApp, effectScope, shallowRef } from 'vue';
+      export { dialog } from 'frappe-ui';
       export { GeneralLedger } from './reports/GeneralLedger/GeneralLedger';
       export { ProfitAndLoss } from './reports/ProfitAndLoss/ProfitAndLoss';
       export { StockBalance } from './reports/inventory/StockBalance';
@@ -173,6 +174,7 @@ export const {
   routeFilters,
   getNewDocValues,
   getStockTransferActions,
+  dialog,
   getFilterFields,
   ListFilters,
   pos,

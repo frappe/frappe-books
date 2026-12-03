@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import now_datetime
 
 from frappe_books.frappe_books.doctype.books_pos_opening_shift.test_books_pos_opening_shift import (
 	start_pos_shift,
@@ -304,6 +305,93 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 
 		self.assertEqual(make_shipment(credit_note.name).return_against, shipment.name)
 
+	def test_return_takes_stock_back_to_each_shipment_that_shipped_it(self):
+		invoice, item = self._sales_invoice()
+		shipments = self._ship_one_at_a_time(invoice)
+		credit_note = make_sales_return(invoice.name)
+		credit_note.make_auto_stock_transfer = 1
+		credit_note.insert().submit()
+
+		returned = frappe.get_all(
+			"Books Shipment",
+			filters={"return_against": ["in", shipments], "docstatus": 1},
+			pluck="return_against",
+		)
+		self.assertEqual(sorted(returned), sorted(shipments))
+		self.assertEqual(stock_quantity(item, "Stores"), 5)
+		credit_note.cancel()
+		self.assertEqual(stock_quantity(item, "Stores"), 3)
+
+	def test_shipment_of_a_return_takes_back_one_shipment_at_a_time(self):
+		invoice, _item = self._sales_invoice()
+		shipments = self._ship_one_at_a_time(invoice)
+		credit_note = make_sales_return(invoice.name)
+		credit_note.insert().submit()
+
+		for shipment in shipments:
+			returned = make_shipment(credit_note.name)
+			self.assertEqual(
+				(returned.return_against, [row.quantity for row in returned.items]), (shipment, [-1])
+			)
+			returned.insert().submit()
+
+	def test_return_takes_back_the_serial_numbers_its_shipment_picked(self):
+		invoice, item = self._sales_invoice(make_auto_stock_transfer=1)
+		frappe.db.set_value("Books Item", item, "has_serial_number", 1)
+		serials = "\n".join(unique_name("SN") for _ in range(2))
+		row = {"item": item, "to_location": "Stores", "quantity": 2, "rate": 10, "serial_number": serials}
+		make_movement("MaterialReceipt", [row]).submit()
+		# The sale ships after the serial numbers arrive.
+		invoice.update({"date": now_datetime()}).save().submit()
+		shipped = made_transfer(invoice).items[0].serial_number.splitlines()
+
+		first = make_sales_return(invoice.name)
+		first.items[0].update({"quantity": -1, "transfer_quantity": -1})
+		first.insert().submit()
+		self.assertEqual(made_transfer(first).items[0].serial_number, shipped[0])
+
+		second = make_sales_return(invoice.name)
+		second.items[0].serial_number = unique_name("SN")
+		self.assertRaisesRegex(frappe.ValidationError, "is not in", second.insert)
+		second.items[0].serial_number = shipped[1]
+		second.insert().submit()
+		self.assertEqual(made_transfer(second).items[0].serial_number, shipped[1])
+
+	def test_purchase_return_takes_back_the_serial_numbers_its_receipt_made(self):
+		invoice, item = self._purchase_invoice(make_auto_stock_transfer=1)
+		frappe.db.set_value(
+			"Books Item", item, {"has_serial_number": 1, "serial_number_series": unique_name("PSN")}
+		)
+		invoice.submit()
+		received = made_transfer(invoice).items[0].serial_number.splitlines()
+
+		purchase_return = make_purchase_return(invoice.name)
+		purchase_return.items[0].update({"quantity": -1, "transfer_quantity": -1})
+		purchase_return.insert().submit()
+
+		self.assertEqual(made_transfer(purchase_return).items[0].serial_number, received[0])
+
+	def test_invoice_cancel_names_its_return_before_the_return_shipment(self):
+		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)
+		invoice.submit()
+		credit_note = make_sales_return(invoice.name).insert()
+		credit_note.submit()
+
+		self.assertRaisesRegex(
+			frappe.LinkExistsError, f"linked with Books Sales Invoice.*{credit_note.name}", invoice.cancel
+		)
+
+	def _ship_one_at_a_time(self, invoice):
+		"""Submit the invoice and ship each unit of its two on its own shipment."""
+		invoice.submit()
+		shipments = []
+		for _ in range(2):
+			shipment = make_shipment(invoice.name)
+			shipment.items[0].update({"quantity": 1, "transfer_quantity": 1})
+			shipment.insert().submit()
+			shipments.append(shipment.name)
+		return shipments
+
 	def _purchase_invoice(self, **values):
 		# Inventory is on in tests, so a test asks for the automatic transfer it wants.
 		values.setdefault("make_auto_stock_transfer", 0)
@@ -454,6 +542,12 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			is_pos=1,
 		)
 		return invoice, item, location
+
+
+def made_transfer(invoice):
+	"""The submitted shipment or purchase receipt the invoice made, which links back to it."""
+	doctype = frappe.get_meta(invoice.doctype).get_field("back_reference").options
+	return frappe.get_doc(doctype, {"back_reference": invoice.name, "docstatus": 1})
 
 
 def save_serial_numbers(invoice, serial_numbers):

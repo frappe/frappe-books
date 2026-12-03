@@ -382,6 +382,17 @@ class IntegrationTestBooksStockMovement(IntegrationTestCase):
 
 		self.assertRaisesRegex(frappe.ValidationError, "Only From or To", manufacture.insert)
 
+	def test_transfer_row_moves_stock_to_another_location(self):
+		row = {"item": self.item.name, "quantity": 1, "rate": 10, "from_location": "Stores"}
+		transfer = frappe.get_doc(
+			movement_values(
+				"MaterialTransfer",
+				[{**row, "to_location": self.warehouse.name}, {**row, "to_location": "Stores"}],
+			)
+		)
+
+		self.assertRaisesRegex(frappe.ValidationError, "Row #2: Source and destination", transfer.insert)
+
 
 class IntegrationTestStockMovementPostings(IntegrationTestCase):
 	"""A movement moves its net stock value between Stock In Hand and Stock Adjustment."""

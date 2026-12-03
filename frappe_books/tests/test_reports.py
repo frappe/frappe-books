@@ -569,7 +569,9 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		(row,) = _run("Books GSTR-1", from_date=GSTR_DATE, to_date=GSTR_DATE, transfer_type="B2CS")
 		(summary,) = self._json("B2CS")["b2cs"]
 
-		self.assertEqual((row["invoice_no"], row["place"], row["in_state"]), (invoice.name, "Karnataka", True))
+		self.assertEqual(
+			(row["invoice_no"], row["place"], row["in_state"]), (invoice.name, "Karnataka", True)
+		)
 		self.assertEqual((summary["sply_ty"], summary["pos"]), ("INTRA", "29"))
 
 	def test_registered_credit_notes_show_as_cdnr_not_b2b(self):
@@ -640,6 +642,40 @@ class IntegrationTestGSTR(IntegrationTestCase):
 			{"txval": Decimal(80001), "rt": Decimal(25), "csamt": 0, "iamt": Decimal("20000.25")},
 		)
 
+	def test_exports_show_as_exports_with_or_without_igst(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
+		self.party = self._party("California", country="United States")
+		paid = self._invoice((_tax(("IGST", 18)), 100, 1), date=GSTR_DATE)
+		zero_rated = self._invoice((_tax(("IGST", 0)), 200, 1), date=GSTR_DATE)
+		note = self._credit_note(paid, GSTR_DATE)
+
+		shown = {
+			transfer_type: [
+				row["invoice_no"]
+				for row in _run(
+					"Books GSTR-1", from_date=GSTR_DATE, to_date=GSTR_DATE, transfer_type=transfer_type
+				)
+			]
+			for transfer_type in ("EXP", "NR", "B2CS", "CDNUR")
+		}
+		exports = self._json("EXP")["exp"]
+		(note_json,) = self._json("CDNUR")["cdnur"]
+
+		self.assertEqual(
+			shown, {"EXP": [paid.name, zero_rated.name], "NR": [], "B2CS": [], "CDNUR": [note.name]}
+		)
+		self.assertEqual(
+			[(export["exp_typ"], [invoice["inum"] for invoice in export["inv"]]) for export in exports],
+			[("WPAY", [paid.name]), ("WOPAY", [zero_rated.name])],
+		)
+		self.assertEqual(
+			exports[0]["inv"][0]["itms"],
+			[{"txval": Decimal(100), "rt": Decimal(18), "csamt": 0, "iamt": Decimal(18)}],
+		)
+		self.assertEqual(
+			(note_json["typ"], note_json["nt_num"], "pos" in note_json), ("EXPWP", note.name, False)
+		)
+
 	def test_json_export_needs_the_company_gstin(self):
 		frappe.db.set_single_value("Books Accounting Settings", "gstin", None)
 
@@ -654,8 +690,8 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		filters = {"from_date": GSTR_DATE, "to_date": GSTR_DATE, "transfer_type": transfer_type}
 		return get_gstr_json("Books GSTR-1", filters)
 
-	def _party(self, state, **values):
-		address = make_address(state=state)
+	def _party(self, state, country="India", **values):
+		address = make_address(state=state, country=country)
 		gst_category = "Registered Regular" if values.get("gstin") else "Unregistered"
 		return make_customer(
 			self.receivable.name, customer_primary_address=address.name, gst_category=gst_category, **values

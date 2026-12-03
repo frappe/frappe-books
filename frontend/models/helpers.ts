@@ -377,7 +377,8 @@ export function getDocStatus(doc?: RenderData | FrappeDoc): string {
     return 'Cancelled';
   }
 
-  return doc.submitted || doc.docstatus === 1 ? 'Submitted' : 'Saved';
+  // A submittable document not yet submitted is a draft, as those with a status field store it.
+  return doc.submitted || doc.docstatus === 1 ? 'Submitted' : 'Draft';
 }
 
 export function getSerialNumberStatusColumn(): ColumnConfig {

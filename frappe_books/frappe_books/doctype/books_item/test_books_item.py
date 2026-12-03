@@ -33,7 +33,9 @@ class IntegrationTestBooksItem(IntegrationTestCase):
 		expense = make_account("Item Expense", root_type="Expense", account_type="Expense Account")
 		with self.assertRaises(frappe.ValidationError):
 			make_item(income.name, expense.name, gst_hsn_code="12A4")
-		with self.assertRaises(frappe.NonNegativeError):
+		with self.assertRaisesRegex(
+			frappe.NonNegativeError, "Value cannot be negative for Books Item: .*Rate"
+		):
 			make_item(income.name, expense.name, standard_rate=-1)
 		item = make_item(income.name, expense.name, gst_hsn_code="123456")
 		self.assertEqual(item.gst_hsn_code, "123456")

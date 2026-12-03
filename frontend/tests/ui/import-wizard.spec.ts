@@ -124,3 +124,18 @@ test('a narrow window keeps the open import', async ({ page }) => {
   await expect(page).toHaveURL(/\/books\/import-wizard/);
   await expect(page.getByRole('combobox').first()).toHaveValue('Customer');
 });
+
+test('a template file takes its entry type label', async ({ page }) => {
+  await page.getByRole('combobox').first().click();
+  await page
+    .getByRole('option', { name: 'Sales Invoice', exact: true })
+    .click();
+  const download = page.waitForEvent('download');
+  await page
+    .getByRole('button', { name: 'Save template', exact: true })
+    .click();
+
+  expect((await download).suggestedFilename()).toBe(
+    'Sales Invoice Template.csv'
+  );
+});

@@ -13,6 +13,12 @@ export interface MonthlyBalance {
   balance: number;
 }
 
+/** Each month's figures, and whether the period has any. */
+export interface MonthlyData<T> {
+  months: T[];
+  has_data: boolean;
+}
+
 export interface InvoiceSummary {
   paid: number;
   unpaid: number;

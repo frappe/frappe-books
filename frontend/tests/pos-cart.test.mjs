@@ -320,6 +320,32 @@ test('a cart discount edit picks amount or percent discounts', async () => {
   );
 });
 
+test('a cart rate or discount the server refuses at save is refused as typed', async () => {
+  const [row] = makeSale([
+    { item: tea, quantity: 1, transfer_rate: 40, amount: 40 },
+  ]).items;
+  for (const [field, value, message] of [
+    ['transfer_rate', fyo.pesa(-1), /rate cannot be negative/],
+    ['item_discount_percent', 101, /between 0 and 100/],
+    ['item_discount_percent', -1, /between 0 and 100/],
+    ['item_discount_amount', fyo.pesa(-1), /cannot exceed the row amount/],
+  ]) {
+    await assert.rejects(
+      posCart.setPOSRowValue(row, field, value),
+      message,
+      field
+    );
+  }
+  assert.deepEqual(
+    [
+      row.transfer_rate.float,
+      row.item_discount_percent ?? 0,
+      row.item_discount_amount?.float ?? 0,
+    ],
+    [40, 0, 0]
+  );
+});
+
 function setUOMConversions(isEnabled) {
   fyo.singles.InventorySettings = { enable_uom_conversions: isEnabled };
 }

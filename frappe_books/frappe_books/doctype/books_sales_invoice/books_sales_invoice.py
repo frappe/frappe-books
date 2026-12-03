@@ -24,8 +24,12 @@ from frappe_books.commerce.pos import (
 )
 from frappe_books.inventory.availability import validate_pos_stock
 from frappe_books.inventory.invoice_transfer import default_location, map_invoice_transfer
-from frappe_books.inventory.stock import fill_serial_numbers
+from frappe_books.inventory.stock import fill_serial_numbers, parse_serial_numbers
 from frappe_books.permissions import sells_only_at_pos
+from frappe_books.preview import Edits
+
+# The row fields whose edit changes how many serial numbers a row needs.
+QUANTITY_FIELDS = {"qty", "stock_qty", "uom"}
 
 
 class BooksSalesInvoice(PostingInvoiceController):
@@ -128,9 +132,16 @@ class BooksSalesInvoice(PostingInvoiceController):
 
 	@frappe.whitelist()
 	def preview(self, check_coupons: bool = False, changed: list[str] | None = None):
-		"""Also give a POS sale's serialised rows serial numbers in stock where it ships from."""
+		"""Also give a POS sale's serialised rows serial numbers in stock where it ships from.
+
+		A row whose quantity or unit changed picks them again when its own no longer match.
+		"""
 		super().preview(check_coupons, changed)
 		if self.is_pos and not self.return_against:
+			edits = Edits(changed)
+			for row in self.items:
+				if edits.of(row) & QUANTITY_FIELDS and _serial_count(row) != abs(as_decimal(row.stock_qty)):
+					row.serial_no = None
 			fill_serial_numbers(self.items, default_location(self))
 
 	def before_validate(self):
@@ -284,3 +295,7 @@ def make_return(source_name: str):
 @frappe.whitelist()
 def make_delivery_note(source_name: str):
 	return map_invoice_transfer("Books Sales Invoice", source_name)
+
+
+def _serial_count(row):
+	return len(parse_serial_numbers(row.serial_no))

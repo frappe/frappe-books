@@ -1,7 +1,6 @@
 import { Fyo } from 'fyo';
 import type { DocValue, DocValueMap } from 'fyo/core/types';
 import {
-  ChangeArg,
   CurrenciesMap,
   FiltersMap,
   HiddenMap,
@@ -23,18 +22,6 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { Invoice } from './Invoice';
 import { setCurrencies } from './Invoice';
 
-// The server fills these from the row's item.
-const ITEM_DETAILS = [
-  'item_name',
-  'description',
-  'stock_uom',
-  'uom',
-  'item_tax_template',
-  'gst_hsn_code',
-  'income_account',
-  'expense_account',
-];
-const QUANTITY_FIELDS = ['qty', 'stock_qty'];
 const QUICK_EDIT_FIELDS = [
   'item_code',
   'income_account',
@@ -76,8 +63,8 @@ const FILE_FIELDS = [
 
 /**
  * An invoice or quote row, priced as ERPNext prices one: per its unit, less
- * its discount. The server fills its item details, units, price and amounts;
- * the row only turns the user's edits into what the server reads.
+ * its discount. The server fills its item details, units, price, amounts and
+ * the sign of a return's quantity, again after each edit they follow.
  */
 export class InvoiceItem extends FrappeDoc {
   static override presentation = {
@@ -97,15 +84,6 @@ export class InvoiceItem extends FrappeDoc {
       'expense_account',
     ]),
     fileFields: FILE_FIELDS,
-  };
-  // The server prices the row and derives the other quantity again.
-  static override refills = {
-    item_code: ['price_list_rate', ...ITEM_DETAILS],
-    uom: ['price_list_rate', 'conversion_factor', 'stock_qty'],
-    qty: ['stock_qty'],
-    stock_qty: ['qty'],
-    discount_percentage: ['discount_amount'],
-    discount_amount: ['discount_percentage'],
   };
 
   parentdoc?: Invoice;
@@ -143,11 +121,6 @@ export class InvoiceItem extends FrappeDoc {
     return !!this.parentdoc?.isReturn;
   }
 
-  override async change(arg: ChangeArg) {
-    await super.change(arg);
-    this.followEdit(arg.changed);
-  }
-
   /** A cleared template goes empty, not null, as the server fills a missing one from the item. */
   override _getFrappeValue(field: Field, options: FrappeValueOptions) {
     if (
@@ -158,33 +131,6 @@ export class InvoiceItem extends FrappeDoc {
     }
 
     return super._getFrappeValue(field, options);
-  }
-
-  /** What an edit asks of the server besides its refills: a price of its own or the server's. */
-  followEdit(fieldname?: string) {
-    if (fieldname === 'price_list_rate') {
-      this.is_manual_rate = true;
-    } else if (fieldname === 'item_code') {
-      this.followItem();
-    } else if (fieldname === 'uom') {
-      this.is_manual_rate = false;
-    } else if (fieldname && QUANTITY_FIELDS.includes(fieldname)) {
-      this.followQuantity(fieldname);
-    }
-  }
-
-  followItem() {
-    this.is_manual_rate = false;
-    // The server names an empty purchase batch from the new item's series on save.
-    if (!this.isSales) {
-      this.batch_no = undefined;
-    }
-  }
-
-  /** Signs the quantity as the invoice takes it; the server derives the other quantity. */
-  followQuantity(fieldname: string) {
-    const quantity = Math.abs(this[fieldname] as number);
-    this[fieldname] = this.isReturn ? -quantity : quantity;
   }
 
   // Fields of features turned off in the settings. The DocType's depends_on hides the rest.

@@ -768,8 +768,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     const minvalue = 'minvalue' in field ? field.minvalue : undefined;
     if (minvalue === 0 && typeof number === 'number' && number < 0) {
       throw new ValidationError(
-        this.fyo
-          .t`Value cannot be negative for ${this.doctype}: ${field.label}`
+        this.fyo.t`Value cannot be negative for ${this.doctype}: ${field.label}`
       );
     }
   }
@@ -1211,7 +1210,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
       keepRowNames: true,
       clearServerFilled: true,
     });
-    const changed = [...this._changedSincePreview];
+    const changed = this.getChanged();
     const previewed = await this._fetchPreview(document, {
       changed,
       ...kwargs,
@@ -1222,11 +1221,23 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
     this._isPreviewDue = false;
     this._rowsSincePreview.clear();
-    this._changedSincePreview.clear();
+    this._getDocAndRows().forEach((doc) => doc._changedSincePreview.clear());
 
     if (previewed) {
       this.applyPreview(this.toDocValues(previewed));
     }
+  }
+
+  /** The fields edited since the last preview: the document's own, and a row's as `table.row.field`. */
+  getChanged(): string[] {
+    const rowFields = this._getDocAndRows()
+      .slice(1)
+      .flatMap((row) =>
+        [...row._changedSincePreview].map(
+          (fieldname) => `${row.parentFieldname!}.${row.name!}.${fieldname}`
+        )
+      );
+    return [...this._changedSincePreview, ...rowFields];
   }
 
   /** The server's preview, or none for a document changed elsewhere, which only its save reports. */

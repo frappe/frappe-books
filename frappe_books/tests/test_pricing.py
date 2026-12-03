@@ -7,6 +7,7 @@ from frappe.utils import add_days, getdate, nowdate
 from frappe_books.frappe_books.doctype.books_pos_opening_shift.test_books_pos_opening_shift import (
 	start_pos_shift,
 )
+from frappe_books.frappe_books.doctype.books_sales_quote.books_sales_quote import make_sales_invoice
 from frappe_books.tests.accounting import (
 	ensure_user,
 	foreign_currency,
@@ -446,6 +447,25 @@ class IntegrationTestPricing(IntegrationTestCase):
 				invoice.items[0].rate = None
 				invoice.save()
 				self.assertEqual(invoice.items[0].rate, rate)
+
+	def test_quote_applies_pricing_rules_as_its_invoice_does(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		rule = self._pricing_rule(price_discount_type="percentage", discount_percentage=25)
+		quote = make_invoice(
+			"Books Sales Quote",
+			self.party.name,
+			None,
+			self.item.name,
+			None,
+			reference_type="Books Party",
+			items=[{"item": self.item.name, "quantity": 2, "rate": 100}],
+		)
+		quote.submit()
+		invoice = make_sales_invoice(quote.name)
+
+		self.assertEqual(quote.items[0].pricing_rule, rule.name)
+		self.assertEqual([row.reference_name for row in quote.pricing_rule_detail], [rule.name])
+		self.assertEqual((quote.grand_total, invoice.grand_total), (150, 150))
 
 	def test_invoice_takes_only_an_enabled_price_list_for_its_side(self):
 		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")

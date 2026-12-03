@@ -12,7 +12,7 @@ from frappe_books.settings import require_feature
 
 
 def price(invoice, drop_invalid_coupons=False):
-	"""Fill a sale's defaults and apply its best pricing rules afresh, free rows included.
+	"""Fill a sale's or quote's defaults and apply its best pricing rules afresh, free rows included.
 
 	`drop_invalid_coupons` takes off coupons that cannot apply instead of refusing them.
 	"""
@@ -87,14 +87,17 @@ def validate_price_list(invoice):
 
 
 def standard_rate(invoice, row, rates):
-	"""Return the row's standard rate per stock unit from `standard_rates` in the invoice currency, or None."""
+	"""Return the row's standard rate per stock unit from `standard_rates` in the invoice currency, or None.
+
+	A rate per unit is not rounded: a unit of an item priced per box can cost a fraction of a cent.
+	"""
 	rate = _stock_unit_rate(row, rates)
 	return in_invoice_currency(invoice, rate) if rate else None
 
 
 def in_invoice_currency(invoice, amount):
-	"""Convert a company-currency amount, such as a rate or a rule value, to the invoice currency."""
-	return rounded(as_decimal(amount) / as_decimal(invoice.exchange_rate or 1), invoice.get("currency"))
+	"""Convert a company-currency rate or rule value to the invoice currency, unrounded as a rate per unit."""
+	return as_decimal(amount) / as_decimal(invoice.exchange_rate or 1)
 
 
 def _stock_unit_rate(row, rates):
@@ -209,7 +212,7 @@ def update_coupon_usage(invoice, delta):
 
 def _validated_coupons(invoice, order_value, drop_invalid):
 	"""Return the coupons that can apply, by pricing rule."""
-	names = [row.coupons for row in invoice.get("coupons", []) if row.coupons]
+	names = [row.coupons for row in invoice.get("coupons") or [] if row.coupons]
 	if len(names) != len(set(names)):
 		frappe.throw(_("The same coupon cannot be applied more than once."))
 	if not names:
@@ -312,7 +315,8 @@ def _apply_price_discount(invoice, row, rule):
 	elif rule.price_discount_type == "amount":
 		row.set_item_discount_amount = 1
 		row_amount = rounded(_row_value(row), invoice.get("currency"))
-		row.item_discount_amount = min(in_invoice_currency(invoice, rule.discount_amount), row_amount)
+		discount = rounded(in_invoice_currency(invoice, rule.discount_amount), invoice.get("currency"))
+		row.item_discount_amount = min(discount, row_amount)
 	else:
 		frappe.throw(_("Pricing rule {0} has no price discount type.").format(rule.name))
 

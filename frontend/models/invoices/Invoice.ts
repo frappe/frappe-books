@@ -17,7 +17,8 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { InvoiceItem } from './InvoiceItem';
 import type { TaxSummary } from './TaxSummary';
 
-// A new rate for rows priced by the server follows these.
+// A new rate for rows priced by the server follows these;
+// a return keeps its original's rates.
 const RATE_SOURCE_FIELDS = [
   'party',
   'date',
@@ -167,6 +168,14 @@ export abstract class Invoice extends FrappeDoc {
       (!this.canEdit && !this.price_list),
   };
 
+  /** Rules of the fields sales and quotes have and purchases lack. */
+  get salesHidden(): HiddenMap {
+    return {
+      pricing_rule_detail: () =>
+        !this.fyo.singles.AccountingSettings?.enable_pricing_rule,
+    };
+  }
+
   /** Rules of the fields invoices have and quotes lack: follow-ups on submit, and returns. */
   get postingHidden(): HiddenMap {
     const inventoryOff = () =>
@@ -208,7 +217,8 @@ export abstract class Invoice extends FrappeDoc {
   };
 
   override async change(arg: ChangeArg) {
-    if (arg.changed && RATE_SOURCE_FIELDS.includes(arg.changed)) {
+    const isRateSourceChange = RATE_SOURCE_FIELDS.includes(arg.changed ?? '');
+    if (isRateSourceChange && !this.isReturn) {
       this.repriceRows();
     }
 

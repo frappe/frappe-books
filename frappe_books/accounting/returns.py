@@ -76,6 +76,20 @@ def _negate_row(row, quantity, returned_serials):
 	row.serial_number = "\n".join(serials) or None
 
 
+def sold_rates(return_doc):
+	"""Map item to the rate per stock unit the original invoice sold it at, the highest where it sold at several."""
+	item_doctype = return_doc.meta.get_field("items").options
+	rows = frappe.get_all(
+		item_doctype,
+		filters={"parent": return_doc.return_against, "parenttype": return_doc.doctype},
+		fields=["item", "rate"],
+	)
+	rates = {}
+	for row in rows:
+		rates[row.item] = max(rates.get(row.item, 0), as_decimal(row.rate))
+	return rates
+
+
 def set_quantity_signs(rows, is_return):
 	"""A return takes quantities back, so its quantities are negative, and every other document's positive."""
 	sign = -1 if is_return else 1
@@ -83,6 +97,15 @@ def set_quantity_signs(rows, is_return):
 		for fieldname in ("quantity", "transfer_quantity"):
 			if row.get(fieldname):
 				row.set(fieldname, sign * abs(flt(row.get(fieldname))))
+
+
+def validate_no_submitted_returns(doctype, name):
+	"""An invoice with submitted returns cannot be cancelled before them."""
+	names = frappe.get_all(doctype, filters={"return_against": name, "docstatus": 1}, pluck="name")
+	if names:
+		frappe.throw(
+			_("Cancel the returns of {0} first: {1}.").format(name, ", ".join(names)), frappe.LinkExistsError
+		)
 
 
 def validate_return(invoice):

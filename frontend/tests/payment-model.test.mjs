@@ -228,6 +228,7 @@ test('the payment lists show, filter and open as they did', () => {
     'status',
     'party',
     'date',
+    'payment_type',
     'amount',
   ]);
   assert.deepEqual(routeFilters.SalesPayments, [

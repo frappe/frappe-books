@@ -70,6 +70,26 @@ class IntegrationTestExchangeRate(IntegrationTestCase):
 
 		self.assertEqual(invoice.exchange_rate, 80)
 
+	def test_a_new_party_currency_takes_its_rate_and_prices_again(self):
+		income = make_account("FX Sales", root_type="Income", account_type="Income Account")
+		expense = make_account("FX Expense", root_type="Expense", account_type="Expense Account")
+		item = make_item(income.name, expense.name, rate=100)
+		for doctype, role, account_type, root_type, item_account in (
+			("Books Sales Invoice", "Customer", "Receivable", "Asset", income),
+			("Books Purchase Invoice", "Supplier", "Payable", "Liability", expense),
+		):
+			with self.subTest(doctype=doctype):
+				account = make_account("FX Party", root_type=root_type, account_type=account_type).name
+				invoice = make_invoice(
+					doctype, make_party(account, role=role).name, account, item.name, item_account.name
+				)
+				invoice = frappe.get_doc(doctype, invoice.name)
+				invoice.party = make_party(account, role=role, currency=foreign_currency()).name
+				with patch("frappe_books.accounting.invoice.exchange_rate", return_value=80):
+					invoice.save()
+
+				self.assertEqual((invoice.exchange_rate, invoice.items[0].rate), (80, 1.25))
+
 
 def rates_session(rates=None, error=None):
 	"""A request session whose GET answers with `rates`, or raises `error`."""

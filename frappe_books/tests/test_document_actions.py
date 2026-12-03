@@ -308,22 +308,22 @@ class IntegrationTestDocumentActions(IntegrationTestCase):
 		)
 		self.assertEqual(frappe.db.get_value("Books Payment", linked_docs[0]["name"], "docstatus"), 1)
 
-	def test_a_return_still_blocks_cancelling_a_paid_invoice(self):
+	def test_a_return_blocks_cancelling_a_paid_invoice_before_its_payments_are_listed(self):
 		invoice = self._paid_invoice()
 		credit_note = map_return(invoice.doctype, invoice.name)
-		credit_note.make_auto_payment = 0
 		credit_note.insert().submit()
-
-		payments = get_payments_to_cancel(invoice.doctype, invoice.name)
+		payment = frappe.db.get_value("Books Payment For", {"reference_name": invoice.name}, "parent")
+		message = f"Cancel the returns of {invoice.name} first: {credit_note.name}"
 		set_request(method="POST", path="/api/v2/method/run_doc_method")
 
-		self.assertEqual([doc["doctype"] for doc in payments], ["Books Payment"])
-		self.assertRaises(
-			frappe.LinkExistsError,
-			run_invoice_method,
-			*(invoice, "cancel_with_linked_docs"),
-			linked_docs=payments,
-		)
+		with self.assertRaisesRegex(frappe.LinkExistsError, message):
+			get_payments_to_cancel(invoice.doctype, invoice.name)
+		with self.assertRaisesRegex(frappe.LinkExistsError, message):
+			run_invoice_method(
+				invoice,
+				"cancel_with_linked_docs",
+				linked_docs=[{"doctype": "Books Payment", "name": payment, "docstatus": 1}],
+			)
 
 	def test_books_user_cancels_an_invoice_with_its_payments(self):
 		invoice = self._paid_invoice()

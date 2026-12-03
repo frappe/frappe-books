@@ -156,7 +156,14 @@ export class Payment extends FrappeDoc {
 
   static getListViewSettings(): ListViewSettings {
     return {
-      columns: ['name', getDocStatusListColumn(), 'party', 'date', 'amount'],
+      columns: [
+        'name',
+        getDocStatusListColumn(),
+        'party',
+        'date',
+        'payment_type',
+        'amount',
+      ],
     };
   }
 }

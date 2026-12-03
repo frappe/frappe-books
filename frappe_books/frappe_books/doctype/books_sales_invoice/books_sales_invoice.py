@@ -102,13 +102,6 @@ class BooksSalesInvoice(PostingInvoiceController):
 		super().calculate(drop_invalid_coupons)
 		loyalty.set_available_points(self)
 
-	def set_prices(self, drop_invalid_coupons=False):
-		"""Apply pricing rules and coupons too; a return keeps its original's prices."""
-		if self.return_against:
-			super().set_prices()
-		else:
-			pricing.price(self, drop_invalid_coupons)
-
 	def populate_party_defaults(self):
 		"""Also join the party's loyalty program; a return keeps its original's."""
 		party = super().populate_party_defaults()
@@ -245,7 +238,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 			# Rows without a standard rate, or priced by a rule, keep the rate they have.
 			if rate is None or pricing.is_rule_priced(row, "rate"):
 				continue
-			if rounded(row.rate, self.currency) != rate:
+			if rounded(row.rate, self.currency) != rounded(rate, self.currency):
 				frappe.throw(_("The POS profile does not allow changing the rate of {0}.").format(row.item))
 
 	def _validate_pos_discounts(self, rows):

@@ -130,7 +130,13 @@ export async function deleteDocWithPrompt(doc: FrappeDoc) {
 export async function cancelDocWithPrompt(doc: FrappeDoc) {
   let payments: LinkedDoc[] = [];
   if (['SalesInvoice', 'PurchaseInvoice'].includes(doc.schemaName)) {
-    payments = await getInvoicePayments(doc);
+    try {
+      // The server refuses here what blocks the cancellation, such as a submitted return.
+      payments = await getInvoicePayments(doc);
+    } catch (err) {
+      await handleErrorWithDialog(err as Error, doc, true);
+      return false;
+    }
   }
 
   return (await showDialog({

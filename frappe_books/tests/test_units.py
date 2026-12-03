@@ -137,6 +137,40 @@ class IntegrationTestUnits(IntegrationTestCase):
 		saved = frappe.get_doc("Books Sales Invoice", invoice["name"]).items[0]
 		self.assertEqual(saved.transfer_rate, 40)
 
+	def test_a_rate_per_stock_unit_below_a_cent_is_not_rounded_away(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
+		party = make_party(make_account("Unit Receivable", account_type="Receivable").name, role="Both").name
+		payable = make_account("Unit Payable", root_type="Liability", account_type="Payable").name
+		price_list = frappe.get_doc(
+			{
+				"doctype": "Books Price List",
+				"name": unique_name("Price List"),
+				"is_enabled": 1,
+				"is_sales": 1,
+				"is_purchase": 1,
+				"price_list_item": [{"item": self.item.name, "unit": self.box, "rate": 40}],
+			}
+		).insert()
+		row = {"item": self.item.name, "transfer_unit": self.box, "transfer_quantity": 1}
+		for doctype, values in (
+			("Books Sales Invoice", {}),
+			("Books Purchase Invoice", {"account": payable}),
+		):
+			with self.subTest(doctype=doctype):
+				saved = insert(
+					{
+						"doctype": doctype,
+						"party": party,
+						"date": frappe.utils.now_datetime(),
+						"price_list": price_list.name,
+						"items": [row],
+						**values,
+					}
+				)
+				self.assertEqual(
+					(round(saved["items"][0]["rate"], 9), saved["grand_total"]), (3.333333333, 40)
+				)
+
 	def test_a_manual_rate_sent_per_transfer_unit_sets_the_rate(self):
 		party = make_party(make_account("Unit Receivable", account_type="Receivable").name).name
 		row = {"item": self.item.name, "transfer_unit": self.box, "transfer_quantity": 2, "is_manual_rate": 1}

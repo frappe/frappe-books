@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.model.mapper import get_mapped_doc
 
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.inventory.returns import batch_quantities, validate_moved_quantities
 from frappe_books.inventory.stock import format_quantity
@@ -386,7 +386,7 @@ def _stock_rows(invoice) -> list[dict]:
 			"serial_number": row.serial_number,
 			"quantity": sign * pending[row.name],
 			"unit_conversion_factor": row.unit_conversion_factor or 1,
-			"rate": rounded(as_decimal(row.rate) * exchange_rate),
+			"rate": as_decimal(row.rate) * exchange_rate,
 			"description": row.description,
 			"hsn_code": row.hsn_code,
 			"item_discount_amount": row.item_discount_amount,

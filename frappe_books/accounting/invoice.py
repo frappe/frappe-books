@@ -71,8 +71,14 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		calculate_invoice(self)
 
 	def set_prices(self, drop_invalid_coupons=False):
-		"""Fill the defaults, standard rates included; sales also apply pricing rules."""
-		self.populate_defaults()
+		"""Fill the defaults, standard rates included; sales and quotes also apply pricing rules and coupons.
+
+		A return keeps its original's prices.
+		"""
+		if self.is_purchase or self.get("return_against"):
+			self.populate_defaults()
+		else:
+			pricing.price(self, drop_invalid_coupons)
 
 	def populate_defaults(self):
 		"""Fill the POS, party and row defaults."""
@@ -92,10 +98,16 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		"""Fill the rows' units, item details, accounts and standard rates."""
 		populate_units(rows)
 		items = _item_details({row.item for row in rows if row.item})
-		rates = pricing.standard_rates(self) if items else {}
+		rates = self.row_rates() if items else {}
 		for row in rows:
 			if row.item in items:
 				_populate_row(self, row, items[row.item], rates)
+
+	def row_rates(self):
+		"""The rates rows without one take: a return's are those its original sold at."""
+		if self.get("return_against"):
+			return returns.sold_rates(self)
+		return pricing.standard_rates(self)
 
 	def deduct_redemption(self, total):
 		"""Return the total less what redeemed loyalty points pay; only sales redeem them."""
@@ -122,6 +134,7 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
 
 
+INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 INVOICE_FEATURES = {
 	"return_against": "enable_invoice_returns",
 	"coupons": "enable_coupon_code",
@@ -199,7 +212,10 @@ class PostingInvoiceController(InvoiceController):
 		settlement.open_balance(self)
 
 	def on_submit(self):
-		self.get_ledger_posting().post()
+		posting = self.get_ledger_posting()
+		# A zero-value invoice posts nothing, as in ERPNext; its stock still moves.
+		if not posting.is_empty():
+			posting.post()
 		settlement.refresh_party(self.party)
 		invoice_transfer.on_invoice_submit(self)
 		if self.return_against:
@@ -231,6 +247,7 @@ class PostingInvoiceController(InvoiceController):
 		self.cancel()
 
 	def before_cancel(self):
+		returns.validate_no_submitted_returns(self.doctype, self.name)
 		invoice_transfer.before_invoice_cancel(self)
 		settlement.clear_balance(self)
 
@@ -269,12 +286,21 @@ class InvoiceItemController(Document):
 
 @frappe.whitelist()
 def get_payments_to_cancel(doctype: str, name: str) -> list[dict]:
-	"""Return the submitted payments that cancelling an invoice also cancels.
+	"""Return the submitted payments of an invoice, which cancelling it also cancels.
 
-	Other submitted documents that link to the invoice, like returns, still block its cancellation.
+	A submitted return blocks the cancellation, so it is reported before the user confirms.
 	"""
-	linked = linked_with.get_submitted_linked_docs(doctype, name)
-	return [doc for doc in linked["docs"] if doc["doctype"] == "Books Payment"]
+	if doctype not in INVOICE_DOCTYPES:
+		frappe.throw(_("Only invoices list the payments their cancellation cancels."))
+	frappe.has_permission(doctype, "cancel", doc=name, throw=True)
+	returns.validate_no_submitted_returns(doctype, name)
+	payments = frappe.get_all(
+		"Books Payment For",
+		filters={"reference_type": doctype, "reference_name": name, "docstatus": 1},
+		pluck="parent",
+		distinct=True,
+	)
+	return [{"doctype": "Books Payment", "name": payment, "docstatus": 1} for payment in payments]
 
 
 def calculate_invoice(invoice):
@@ -481,13 +507,29 @@ def _has_books_party(invoice):
 
 
 def _populate_currency(invoice, party_currency):
-	"""Bill in the party's currency; the company currency needs no exchange rate."""
+	"""Bill in the party's currency; the company currency needs no exchange rate.
+
+	A saved draft that a new party moves to another currency takes that currency's exchange rate and
+	standard rates.
+	"""
 	company = company_currency()
 	invoice.currency = party_currency or company
+	saved = invoice.get_doc_before_save()
+	if saved and saved.currency != invoice.currency:
+		invoice.exchange_rate = None
+		if not invoice.get("return_against"):
+			_clear_standard_rates(invoice.get("items", []))
 	if invoice.currency == company:
 		invoice.exchange_rate = 1
 	elif not invoice.get("exchange_rate"):
 		invoice.exchange_rate = exchange_rate(invoice.currency, company, invoice.date)
+
+
+def _clear_standard_rates(rows):
+	"""Let rows take the standard rate again, except free rows and rates the user set."""
+	for row in rows:
+		if not (row.is_manual_rate or row.get("is_free_item")):
+			row.rate = None
 
 
 def _populate_row(invoice, row, item, rates):
@@ -499,11 +541,18 @@ def _populate_row(invoice, row, item, rates):
 		row.tax = item.tax
 	_populate_rate_from_transfer_rate(row)
 	if not row.rate and not (row.is_manual_rate or row.get("is_free_item")):
-		row.rate = pricing.standard_rate(invoice, row, rates)
+		row.rate = _row_rate(invoice, row, rates)
 	if not row.account:
 		row.account = item.get(invoice.item_account_field)
 	# The Qty column shows the quantity in the transfer unit.
 	row.qty = row.transfer_quantity
+
+
+def _row_rate(invoice, row, rates):
+	"""A sold rate is already per stock unit in the invoice currency; a standard rate is converted."""
+	if invoice.get("return_against"):
+		return rates.get(row.item)
+	return pricing.standard_rate(invoice, row, rates)
 
 
 def _populate_rate_from_transfer_rate(row):

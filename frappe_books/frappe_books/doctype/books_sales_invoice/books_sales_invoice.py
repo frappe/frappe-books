@@ -180,7 +180,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 			frappe.throw(_("Only POS invoices take counter payments."))
 		for row in self.payments:
 			validate_payment_details(row.mode_of_payment, row.reference_no, row.clearance_date)
-		counter_payment_amounts(self.payments, settlement.due(self))
+		counter_payment_amounts(self.payments, settlement.due(self), bool(self.return_against))
 
 	def before_submit(self):
 		super().before_submit()
@@ -210,7 +210,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 
 		The tenders together may pay less than is due only with partial payments on.
 		"""
-		amounts = counter_payment_amounts(rows, settlement.due(self))
+		amounts = counter_payment_amounts(rows, settlement.due(self), bool(self.return_against))
 		if amounts:
 			validate_partial_payment(self, sum_decimal(amount for _row, amount in amounts))
 		names = [self.make_counter_payment(row, amount) for row, amount in amounts]

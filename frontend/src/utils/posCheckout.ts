@@ -116,7 +116,13 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
             tender,
             getRequirements(methods.value, tender.mode_of_payment)
           )
-        ) && !getNonCashExcess(tenders, due.value, isCash).isPositive()
+        ) &&
+        !getExcess(
+          tenders,
+          due.value,
+          !!getSale().isReturn,
+          isCash
+        ).isPositive()
     ),
     canAddTender: computed(
       () =>
@@ -242,27 +248,30 @@ function dropUnneededDetails(
   }
 }
 
-/** What non-cash tenders pay beyond what is due, which only cash may. */
-function getNonCashExcess(
+/** What tenders pay beyond what is due, which only a sale's cash may, as change. */
+function getExcess(
   tenders: Tender[],
   due: Money,
+  isReturn: boolean,
   isCash: (tender: Tender) => boolean
 ): Money {
-  const nonCash = tenders.filter((tender) => !isCash(tender));
-  return sumAmounts(nonCash).sub(due);
+  const limited = isReturn
+    ? tenders
+    : tenders.filter((tender) => !isCash(tender));
+  return sumAmounts(limited).sub(due);
 }
 
-/** Cash beyond what is due is change, unless on a refund; short tenders leave a balance. */
+/** A sale's cash beyond what is due is change; short tenders leave a balance. */
 function getSettlement(
   tenders: Tender[],
   due: Money,
   isReturn: boolean,
   isCash: (tender: Tender) => boolean
 ): Settlement | null {
-  const excess = getNonCashExcess(tenders, due, isCash);
+  const excess = getExcess(tenders, due, isReturn, isCash);
   if (excess.isPositive()) {
     return {
-      label: t`Non-cash over amount due`,
+      label: isReturn ? t`Refund over amount due` : t`Non-cash over amount due`,
       amount: excess,
       isChange: false,
     };
@@ -270,7 +279,7 @@ function getSettlement(
 
   const paid = sumAmounts(tenders);
   const change = paid.sub(due);
-  if (!isReturn && change.isPositive()) {
+  if (change.isPositive()) {
     return { label: t`Change to return`, amount: change, isChange: true };
   }
 

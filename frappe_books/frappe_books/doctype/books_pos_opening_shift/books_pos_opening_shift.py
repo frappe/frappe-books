@@ -16,6 +16,7 @@ from frappe_books.commerce.pos import (
 	make_cash_journal,
 	open_shift_name,
 	pos_profile,
+	transacted_amounts,
 	validate_cash_rows,
 )
 from frappe_books.permissions import check_preview_permission
@@ -100,6 +101,13 @@ class BooksPosOpeningShift(StatusMixin, Document):
 			_("POS opening shift {0}").format(self.name),
 		)
 		self.db_set("journal_entry", journal)
+
+	def before_cancel(self):
+		"""Only a closing clears an open shift's payments from the counter. A closed shift's closing blocks this."""
+		if open_shift_name(self.owner) == self.name and transacted_amounts(
+			self.opening_date, now_datetime(), self.owner
+		):
+			frappe.throw(_("POS shift {0} has taken payments. Close it instead.").format(self.name))
 
 	def on_cancel(self):
 		cancel_cash_journal(self.journal_entry)

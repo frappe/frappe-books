@@ -2,11 +2,10 @@ import { Action } from 'fyo/model/types';
 import { toServerFilters } from 'reports/serverReport';
 import { ExportExtension } from 'reports/types';
 import { handleErrorWithDialog } from 'src/errorHandling';
-import { showDialog } from 'src/utils/interactive';
 import { call } from 'src/web/api';
 import {
-  getCsvData,
   getExportActions,
+  getServerExport,
   saveExportData,
 } from '../commonExporter';
 import { BaseGSTR } from './BaseGSTR';
@@ -15,36 +14,17 @@ export default function getGSTRExportActions(report: BaseGSTR): Action[] {
   return getExportActions(report, exportReport);
 }
 
+/** The server makes both files; it checks the right to export and the GSTIN. */
 async function exportReport(extension: ExportExtension, report: BaseGSTR) {
-  const canExport = await getCanExport(report);
-  if (!canExport) {
-    return;
-  }
-
   try {
     const data =
-      extension === 'csv' ? getCsvData(report) : await getGstrJsonData(report);
-    if (data.length) {
-      saveExportData(data, `${report.reportName}.${extension}`);
-    }
+      extension === 'csv'
+        ? await getServerExport(extension, report)
+        : await getGstrJsonData(report);
+    saveExportData(data, `${report.reportName}.${extension}`);
   } catch (error) {
     await handleErrorWithDialog(error, undefined, true);
   }
-}
-
-/** Mirrors the server's GSTIN check so the dialog explains what to set. */
-async function getCanExport(report: BaseGSTR) {
-  if (report.fyo.singles.AccountingSettings?.gstin) {
-    return true;
-  }
-
-  await showDialog({
-    title: report.fyo.t`Cannot export`,
-    detail: report.fyo.t`Please set GSTIN in General Settings.`,
-    type: 'error',
-  });
-
-  return false;
 }
 
 /** The GST portal JSON, built on the server from the rows the report shows. */

@@ -23,7 +23,7 @@ await build({
       export { StockBalance } from './reports/inventory/StockBalance';
       export { loadTranslations, useTranslations } from './src/web/translations';
       export { t, setLanguageMapOnTranslationString } from './fyo/utils/translation';
-      export { getJsonData, getCsvData } from './reports/commonExporter';
+      export { getServerExport } from './reports/commonExporter';
       export { getDocStatus, getDocStatusBadge, getLoyaltyProgramBadge, getStateBadge } from './models/helpers';
       export { getQuickEditFieldnames, getRowEditFieldnames } from './src/utils/sheetFields';
       export { getRowDetails } from './src/components/Controls/rowDetails';
@@ -88,8 +88,7 @@ export const {
   useTranslations,
   t,
   setLanguageMapOnTranslationString,
-  getJsonData,
-  getCsvData,
+  getServerExport,
   getDocStatus,
   getDocStatusBadge,
   getLoyaltyProgramBadge,

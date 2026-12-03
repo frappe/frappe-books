@@ -3,8 +3,7 @@ import { after, test } from 'node:test';
 import {
   GSTR1,
   GeneralLedger,
-  getCsvData,
-  getJsonData,
+  getServerExport,
   makeFyo,
 } from './helpers/accounting.mjs';
 
@@ -39,32 +38,30 @@ test('reports offer CSV and JSON only when their doctype can be exported', async
   assert.deepEqual(labels(new GSTR1(fyo)), ['CSV', 'JSON']);
 });
 
-test('CSV and JSON give quantities to the float precision, amounts to the display precision', async () => {
+test("an export is the file the server makes for the report's filters", async () => {
   const fyo = await makeFyo();
-  fyo.singles.SystemSettings.currency_precision = 0;
-  globalThis.window = {
-    frappe: { boot: { sysdefaults: { float_precision: '3' } } },
-  };
-  const report = {
-    fyo,
-    reportName: 'stock-balance',
-    filters: [],
-    columns: [
-      { fieldname: 'balance_quantity', label: 'Qty', fieldtype: 'Float' },
-      { fieldname: 'balance_value', label: 'Value', fieldtype: 'Currency' },
-    ],
-    reportData: [
-      {
-        cells: [
-          { value: '2.5', rawValue: 2.5 },
-          { value: '13', rawValue: 12.5 },
-        ],
-      },
-    ],
+  const report = new GeneralLedger(fyo);
+  report.filters = [{ fieldname: 'voucherType', fieldtype: 'Select' }];
+  report.voucherType = 'Books Sales Invoice';
+  globalThis.window = { location: { hostname: 'books.localhost' } };
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) });
+    return Response.json({ message: 'voucher_type\r\nSalesInvoice' });
   };
 
-  assert.deepEqual(JSON.parse(getJsonData(report)).rows, [
-    { Qty: '2.500', Value: '13' },
+  const data = await getServerExport('csv', report);
+
+  assert.equal(data, 'voucher_type\r\nSalesInvoice');
+  assert.deepEqual(requests, [
+    {
+      url: '/api/method/frappe_books.reports.export.export_report',
+      body: {
+        report_name: 'Books General Ledger',
+        filters: { voucher_type: 'Books Sales Invoice' },
+        file_format: 'csv',
+        title: report.reportName,
+      },
+    },
   ]);
-  assert.match(getCsvData(report), /2\.500,13/);
 });

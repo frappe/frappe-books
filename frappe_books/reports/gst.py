@@ -82,7 +82,8 @@ def get_data(doctype, filters) -> list[dict]:
 		gstin, place = places[invoice.party]
 		header = _row_header(invoice, gstin, place, company_state, originals.get(invoice.return_against))
 		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header, company_state)
-	return [row for row in rows if _matches(row, filters)]
+	transfer_type = _purchase_transfer_type if doctype == "Books Purchase Invoice" else _transfer_type
+	return [row for row in rows if _matches(row, filters, transfer_type)]
 
 
 def _invoices(doctype, filters):
@@ -249,9 +250,16 @@ def _transfer_type(row):
 	return "B2CS"
 
 
-def _matches(row, filters):
+def _purchase_transfer_type(row):
+	"""GSTR-2 lists every purchase from an unregistered supplier as B2BUR, and its notes as CDNUR."""
+	transfer_type = _transfer_type(row)
+	if transfer_type in ("B2B", "CDNR", "NR"):
+		return transfer_type
+	return "CDNUR" if row["return_against"] else "B2BUR"
+
+
+def _matches(row, filters, transfer_type):
 	place = filters.get("place")
 	if place and INDIAN_STATES.get(place) != row["place"]:
 		return False
-	transfer_type = filters.get("transfer_type")
-	return not transfer_type or _transfer_type(row) == transfer_type
+	return not filters.get("transfer_type") or transfer_type(row) == filters.get("transfer_type")

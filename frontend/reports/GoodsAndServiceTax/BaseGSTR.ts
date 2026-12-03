@@ -18,7 +18,9 @@ export abstract class BaseGSTR extends Report {
     if (this.gstrType === 'GSTR-2') {
       return {
         B2B: 'B2B',
+        B2BUR: 'B2B (Unregistered)',
         CDNR: 'Credit/Debit Notes (Registered)',
+        CDNUR: 'Credit/Debit Notes (Unregistered)',
         NR: 'Nil Rated, Exempted and Non GST supplies',
       };
     }

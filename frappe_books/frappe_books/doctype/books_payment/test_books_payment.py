@@ -372,6 +372,15 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		with self.set_user(ensure_user("books-payment-preview-stranger@example.com")):
 			self.assertRaises(frappe.PermissionError, payment.preview)
 
+	def test_an_invoice_settles_by_the_rounded_amount_the_ledger_posts(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)
+		payment = self._payment(self.invoice, amount=10.005).insert()
+		self.assertEqual((payment.amount, payment.payment_references[0].amount), (Decimal("10.01"),) * 2)
+
+		payment.submit()
+		self.assertEqual(self.invoice.db_get("outstanding_amount"), 169.99)
+		self.assertEqual(self._balance(self.receivable), Decimal("-169.99"))
+
 	def test_payment_method_requirements(self):
 		method = frappe.get_doc(
 			{"doctype": "Books Payment Method", "name": unique_name("Cheque"), "type": "Bank"}

@@ -122,6 +122,33 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 		self.assertEqual(sum(as_decimal(entry.debit) for entry in entries), Decimal("10.01"))
 		self.assertEqual(sum(as_decimal(entry.credit) for entry in entries), Decimal("10.01"))
 
+	def test_save_rounds_amounts_to_currency_before_balancing(self):
+		journal_entry = make_journal_entry(
+			[
+				{"account": self.cash.name, "debit_in_account_currency": 2.345},
+				{"account": self.cash.name, "debit_in_account_currency": 2.345},
+				{"account": self.equity.name, "credit_in_account_currency": 4.695},
+			]
+		)
+		self.assertEqual(
+			[(row.debit_in_account_currency, row.debit) for row in journal_entry.accounts[:2]],
+			[(Decimal("2.35"), Decimal("2.35"))] * 2,
+		)
+		self.assertEqual(journal_entry.total_credit, Decimal("4.70"))
+
+		journal_entry.accounts[2].credit_in_account_currency = 4.69
+		with self.assertRaisesRegex(frappe.ValidationError, "must equal total credit"):
+			journal_entry.save()
+
+	def test_an_amount_below_the_currency_unit_is_no_amount(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "either a debit or a credit"):
+			make_journal_entry(
+				[
+					{"account": self.cash.name, "debit_in_account_currency": 0.004},
+					{"account": self.equity.name, "credit_in_account_currency": 0.004},
+				]
+			)
+
 	def test_a_row_posts_its_party(self):
 		receivable = make_account("Test Debtors", account_type="Receivable")
 		customer = make_customer(receivable.name)

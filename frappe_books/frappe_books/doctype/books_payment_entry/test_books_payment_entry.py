@@ -569,6 +569,16 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 				action()
 				self.assertEqual(row.db_get("outstanding_amount"), outstanding)
 
+	def test_an_invoice_settles_by_the_rounded_amount_the_ledger_posts(self):
+		payment = self._payment(self.invoice, paid_amount=10.005).insert()
+		self.assertEqual(
+			(payment.paid_amount, payment.references[0].allocated_amount), (Decimal("10.01"),) * 2
+		)
+
+		payment.submit()
+		self.assertEqual(self.invoice.db_get("outstanding_amount"), 169.99)
+		self.assertEqual(self._balance(self.receivable), Decimal("-169.99"))
+
 	def test_an_allocation_cannot_exceed_what_the_invoice_owes(self):
 		message = "Row #1: Allocated Amount cannot be greater than outstanding amount."
 		with self.assertRaisesRegex(frappe.ValidationError, message):

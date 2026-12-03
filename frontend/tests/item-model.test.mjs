@@ -60,6 +60,10 @@ test('the Item form shows the fields, labels, placeholders and sections it showe
   ]);
 });
 
+test('the item quick form asks for the item code first', () => {
+  assert.equal(getSchema('Item').quickEditFields[0], 'item_code');
+});
+
 test('item fields hide by the item and by the features turned on', async () => {
   fyo.singles.AccountingSettings = { enable_inventory: true };
   fyo.singles.InventorySettings = { enable_serial_number: true };

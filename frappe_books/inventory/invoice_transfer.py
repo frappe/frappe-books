@@ -176,6 +176,19 @@ def auto_transfers(invoice):
 	return [frappe.get_doc(doctype, name) for name in names]
 
 
+def transferred_rows(invoice):
+	"""Return the item rows of the submitted transfers made from the invoice, with the serial numbers they moved."""
+	doctype = linked_doctype(invoice.doctype)
+	names = frappe.get_all(doctype, filters={"back_reference": invoice.name, "docstatus": 1}, pluck="name")
+	if not names:
+		return []
+	return frappe.get_all(
+		_items_doctype(doctype),
+		filters={"parenttype": doctype, "parent": ["in", names]},
+		fields=["item", "serial_number"],
+	)
+
+
 def linked_doctype(doctype) -> str:
 	"""Return the transfer doctype of an invoice doctype, or the invoice doctype of a transfer doctype."""
 	return frappe.get_meta(doctype).get_field("back_reference").options
@@ -412,8 +425,9 @@ def _split_return_row(row, originals):
 			serials = [serial for serial in listed if serial in left]
 			count = as_decimal(len(serials))
 		else:
+			# An invoice row may leave its serial numbers to the transfer, which picks them.
 			count = min(quantity, max(original.quantities[key], 0))
-			serials = []
+			serials = left[: int(count)]
 		if not count:
 			continue
 		parts.append((original.name, _return_part(row, count, serials)))

@@ -96,14 +96,16 @@ def validate_return(invoice):
 
 
 def _validate_returned_rows(original, returned_rows, rows):
-	"""A return takes back each item and batch, and serial number, as a transfer return does."""
+	"""A return takes back each item and batch, and serial number, as a transfer return does. The serial
+	numbers are the original's, or those the transfers made from it picked."""
 	# Imported here: inventory.returns imports this module.
+	from frappe_books.inventory.invoice_transfer import transferred_rows
 	from frappe_books.inventory.returns import _validate_serial_numbers, validate_moved_quantities
 
 	validate_moved_quantities(
 		original, [*returned_rows, *rows], _("Returns of {0} exceed the quantity of {1} in {2}.")
 	)
-	_validate_serial_numbers(original, returned_rows, rows)
+	_validate_serial_numbers(original, returned_rows, rows, [*original.items, *transferred_rows(original)])
 
 
 def _validate_returned_rates(invoice, original):

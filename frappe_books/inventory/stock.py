@@ -123,7 +123,8 @@ def populate_stock_rows(rows):
 		if item:
 			_fill_item_defaults(row, item)
 		if row.meta.has_field("basic_rate"):
-			row.amount = rounded(as_decimal(row.basic_rate) * as_decimal(row.transfer_qty))
+			row.basic_rate = field_rounded(row, "basic_rate", row.basic_rate)
+			row.amount = rounded(row.basic_rate * as_decimal(row.transfer_qty))
 		else:
 			row.rate = field_rounded(row, "rate", row.rate)
 			row.amount = rounded(row.rate * as_decimal(row.qty))

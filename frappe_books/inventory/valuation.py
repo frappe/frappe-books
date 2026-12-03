@@ -147,15 +147,21 @@ def transaction_entries(voucher_type, voucher_nos):
 
 def outgoing_rates(voucher_type, voucher_nos):
 	"""Map (transaction, item, batch) to the average rate at which each transaction took stock out."""
-	return _average_rates(voucher_type, voucher_nos, ["<", 0])
+	return _average_rates(voucher_type, voucher_nos, ["<", 0], lambda entry: entry.stock_value_difference)
 
 
 def incoming_rates(voucher_type, voucher_nos):
-	"""Map (transaction, item, batch) to the average rate at which each transaction brought stock in."""
-	return _average_rates(voucher_type, voucher_nos, [">", 0])
+	"""Map (transaction, item, batch) to the average rate each transaction brought stock in at: its
+	entries' own rates, not their rounded values, so a return finds the stock at that rate, as in ERPNext."""
+	return _average_rates(
+		voucher_type,
+		voucher_nos,
+		[">", 0],
+		lambda entry: as_decimal(entry.incoming_rate) * as_decimal(entry.actual_qty),
+	)
 
 
-def _average_rates(voucher_type, voucher_nos, direction):
+def _average_rates(voucher_type, voucher_nos, direction, entry_value):
 	entries = frappe.get_all(
 		DOCTYPE,
 		filters={
@@ -163,13 +169,20 @@ def _average_rates(voucher_type, voucher_nos, direction):
 			"voucher_no": ["in", voucher_nos],
 			"actual_qty": direction,
 		},
-		fields=["voucher_no", "item_code", "batch_no", "stock_value_difference", "actual_qty"],
+		fields=[
+			"voucher_no",
+			"item_code",
+			"batch_no",
+			"stock_value_difference",
+			"incoming_rate",
+			"actual_qty",
+		],
 	)
 	values = defaultdict(as_decimal)
 	quantities = defaultdict(as_decimal)
 	for entry in entries:
 		key = (entry.voucher_no, entry.item_code, entry.batch_no or "")
-		values[key] += as_decimal(entry.stock_value_difference)
+		values[key] += as_decimal(entry_value(entry))
 		quantities[key] += as_decimal(entry.actual_qty)
 	return {key: values[key] / quantities[key] for key in values}
 

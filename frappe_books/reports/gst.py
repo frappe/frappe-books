@@ -124,7 +124,7 @@ def _tax_details(doctype, names):
 	}
 	details = defaultdict(list)
 	for detail in _child_rows(
-		doctype, "item_wise_tax_details", names, ["item_row", "tax_row", "rate", "amount"]
+		doctype, "item_wise_tax_details", names, ["item_row", "tax_row", "rate", "amount", "taxable_amount"]
 	):
 		if heads.get(detail.tax_row):
 			details[detail.item_row].append(frappe._dict(detail, gst_head=heads[detail.tax_row]))
@@ -205,17 +205,27 @@ def _invoice_rows(invoice, items, details, header):
 			_add_tax(row, detail)
 	for row in rows.values():
 		row["taxable_value"] = rounded(row["taxable_value"] * as_decimal(invoice.conversion_rate or 1))
+		for field in TAX_AMOUNT_FIELDS.values():
+			if field in row:
+				row[field] = rounded(row[field])
 	return list(rows.values())
 
 
 def _add_tax(row, detail):
-	"""Add a GST head's amount, which the item-wise details hold in the company currency."""
+	"""Add a GST head's amount, unrounded, as the tax row sums it before it rounds."""
 	field = TAX_AMOUNT_FIELDS.get(detail.gst_head)
 	if not field:
 		return
-	row[field] = row.get(field, as_decimal(0)) + as_decimal(detail.amount)
+	row[field] = row.get(field, as_decimal(0)) + _unrounded_tax(detail)
 	if detail.gst_head == "IGST":
 		row["in_state"] = False
+
+
+def _unrounded_tax(detail):
+	"""The item's tax in the company currency. The details round it per item; an actual charge has no rate."""
+	if not detail.rate:
+		return as_decimal(detail.amount)
+	return as_decimal(detail.taxable_amount) * as_decimal(detail.rate) / 100
 
 
 def _transfer_type(row):

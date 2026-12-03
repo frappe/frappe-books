@@ -33,6 +33,7 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 	def before_validate(self):
 		for row in self.payment_references:
 			row.reference_type = REFERENCE_DOCTYPES.get(row.reference_type, row.reference_type)
+		self.round_amounts()
 		self.set_missing_values()
 
 	@frappe.whitelist()
@@ -40,12 +41,20 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		"""Fill the values a save would fill, without saving, for the form to show them."""
 		check_preview_permission(self)
 		self.set_number_series()
+		self.round_amounts()
 		self.set_missing_values()
 		# The fills show what the invoices hold, which only their readers may see.
 		for row in self.payment_references:
 			if row.reference_name:
 				frappe.has_permission(row.reference_type, "read", doc=row.reference_name, throw=True)
 		self.settle_only_reference()
+
+	def round_amounts(self):
+		"""Round the typed amounts to the currency, so the invoices settle by what the ledger posts."""
+		self.amount = rounded(self.amount)
+		self.writeoff = rounded(self.writeoff)
+		for row in self.payment_references:
+			row.amount = rounded(row.amount)
 
 	def settle_only_reference(self):
 		"""In the form, a payment's only reference settles all of it, as the Books app kept them equal."""

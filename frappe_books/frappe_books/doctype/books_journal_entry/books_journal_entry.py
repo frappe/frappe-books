@@ -12,7 +12,7 @@ from frappe_books.accounting.ledger import (
 	throw_unbalanced,
 	validate_leaf_accounts,
 )
-from frappe_books.accounting.money import as_decimal, validate_number_sizes
+from frappe_books.accounting.money import as_decimal, rounded, validate_number_sizes
 from frappe_books.permissions import check_preview_permission
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.status import StatusMixin
@@ -71,6 +71,7 @@ class BooksJournalEntry(StatusMixin, SeriesNamingMixin, Document):
 		validate_leaf_accounts({row.account for row in self.accounts})
 		validate_number_sizes(self)
 		for row in self.accounts:
+			_set_amounts(row)
 			_validate_amounts(row)
 		self.total_debit = sum((as_decimal(row.debit) for row in self.accounts), as_decimal(0))
 		self.total_credit = sum((as_decimal(row.credit) for row in self.accounts), as_decimal(0))
@@ -91,6 +92,12 @@ class BooksJournalEntry(StatusMixin, SeriesNamingMixin, Document):
 
 	def on_trash(self):
 		delete_entries(self)
+
+
+def _set_amounts(row):
+	"""Round the amounts to the currency, as the ledger posts them."""
+	row.debit = rounded(row.debit)
+	row.credit = rounded(row.credit)
 
 
 def _validate_amounts(row):

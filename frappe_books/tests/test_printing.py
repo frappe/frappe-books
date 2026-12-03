@@ -26,6 +26,7 @@ from frappe_books.printing import (
 	preview_print_format,
 	set_default_print_format,
 )
+from frappe_books.reports.gst import place_of_supply
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,
@@ -158,6 +159,26 @@ class IntegrationTestPrinting(IntegrationTestCase):
 				self.assertIn(f">{note_title}<", html)
 				self.assertNotIn(f">{invoice_title}<", html)
 				self.assertIn(f"Against {invoice.name}", html)
+
+	def test_gst_invoice_prints_its_place_of_supply_and_tax_rates(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1ZJ")
+		address = make_address(state="Karnataka").name
+		self.party = make_customer(self.receivable.name, customer_primary_address=address)
+		invoice = self.make_invoice()
+
+		for print_format in ("Business - Sales Invoice", "Business-POS - Sales Invoice"):
+			with self.subTest(print_format=print_format):
+				html = get_print(invoice.doctype, invoice.name, print_format=print_format)
+
+				self.assertIn("Place of Supply", html)
+				self.assertIn("Karnataka", html)
+				self.assertIn(f"{self.tax_account.name} 10%", html)
+
+	def test_in_state_tax_gives_a_party_with_no_address_the_company_state(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "27AAACB1234A1ZJ")
+		frappe.db.set_value("Books Account", self.tax_account.name, "gst_head", "CGST")
+
+		self.assertEqual(place_of_supply(self.make_invoice()), "Maharashtra")
 
 	def test_a_quote_to_a_lead_prints_the_lead_as_its_party(self):
 		lead = frappe.get_doc({"doctype": "Books Lead", "lead_name": unique_name("Print Lead")}).insert()

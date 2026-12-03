@@ -21,6 +21,8 @@ class BooksRealisedTax(Document):
 		parentfield: DF.Data
 		parenttype: DF.Data
 		rate: DF.Float
+		reference_doctype: DF.Link | None
+		reference_name: DF.DynamicLink | None
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Realised Tax"

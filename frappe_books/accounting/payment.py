@@ -49,6 +49,7 @@ def payment_account_field(payment_type) -> str:
 
 class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 	def before_validate(self):
+		self.round_amounts()
 		self.set_missing_values()
 
 	@frappe.whitelist()
@@ -60,6 +61,7 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 			# The form hides what a transfer cannot have, so it goes.
 			self.set("references", [])
 			self.set("deductions", [])
+		self.round_amounts()
 		self.set_missing_values()
 		# The fills show what the invoices hold, which only their readers may see.
 		for row in self.references:
@@ -74,6 +76,14 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		"""What the party is settled by: the paid amount and the deductions."""
 		deducted = sum_decimal(row.amount for row in self.deductions)
 		return as_decimal(self.paid_amount) + DEDUCTION_SIGNS.get(self.payment_type, 0) * deducted
+
+	def round_amounts(self):
+		"""Round the typed amounts to the currency, so the invoices settle by what the ledger posts."""
+		self.paid_amount = rounded(self.paid_amount)
+		for row in self.references:
+			row.allocated_amount = rounded(row.allocated_amount)
+		for row in self.deductions:
+			row.amount = rounded(row.amount)
 
 	def settle_only_reference(self):
 		"""In the form, a payment's only reference takes all it settles, as the Books app kept them equal.
@@ -363,37 +373,66 @@ def _referenced_invoice(payment, doctype, name):
 
 def _realised_taxes(allocations):
 	"""Move invoice taxes that have a payment account to it, in proportion to what is paid."""
-	taxes = {}
+	realised = _realised_so_far([invoice for invoice, _amount in allocations])
+	taxes = []
 	for invoice, amount in allocations:
-		for tax in _invoice_realised_taxes(invoice, amount):
-			key = (tax["account"], tax["from_account"])
-			taxes.setdefault(key, {**tax, "amount": as_decimal(0)})["amount"] += tax["amount"]
-	return [tax for tax in taxes.values() if tax["amount"]]
+		taxes += _invoice_realised_taxes(invoice, amount, realised)
+	return [tax for tax in taxes if tax["amount"]]
 
 
-def _invoice_realised_taxes(invoice, amount):
+def _invoice_realised_taxes(invoice, amount, realised):
+	"""Each tax account's share of what is paid after this payment, less what other payments realised,
+	so the shares add up to the full tax however payments are cancelled."""
 	payment_accounts = _tax_payment_accounts(invoice)
 	total = abs(as_decimal(invoice.base_grand_total))
 	if not payment_accounts or not total:
-		return
-	paid = total - settlement.due(invoice)
+		return []
+	paid = total - settlement.due(invoice) + amount
+	taxes = {}
 	for tax in invoice.taxes:
 		if tax.account_head not in payment_accounts:
 			continue
-		yield {
-			"account": payment_accounts[tax.account_head],
-			"from_account": tax.account_head,
-			"rate": tax.rate,
-			"amount": tax_share(invoice, tax, amount, paid),
-		}
+		key = (invoice.doctype, invoice.name, tax.account_head)
+		row = taxes.setdefault(
+			key,
+			{
+				"reference_doctype": invoice.doctype,
+				"reference_name": invoice.name,
+				"account": payment_accounts[tax.account_head],
+				"from_account": tax.account_head,
+				"rate": tax.rate,
+				"amount": -realised[key],
+			},
+		)
+		row["amount"] += tax_share(invoice, tax, paid)
+	# A payment does not take back tax that earlier payments realised.
+	return [{**row, "amount": max(row["amount"], 0)} for row in taxes.values()]
 
 
-def tax_share(invoice, tax, amount, paid=0):
-	"""Return the base-currency part of an invoice tax that `amount` settles after `paid`."""
+def _realised_so_far(invoices):
+	"""The tax that submitted payments realised, by invoice and tax account."""
+	realised = defaultdict(as_decimal)
+	if not invoices:
+		return realised
+	rows = frappe.get_all(
+		"Books Realised Tax",
+		filters={
+			"parenttype": "Books Payment Entry",
+			"docstatus": 1,
+			"reference_name": ["in", [invoice.name for invoice in invoices]],
+		},
+		fields=["reference_doctype", "reference_name", "from_account", "amount"],
+	)
+	for row in rows:
+		realised[row.reference_doctype, row.reference_name, row.from_account] += as_decimal(row.amount)
+	return realised
+
+
+def tax_share(invoice, tax, amount):
+	"""Return the base-currency part of an invoice tax that `amount` settles."""
 	total = abs(as_decimal(invoice.base_grand_total))
 	base_tax = abs(as_decimal(tax.tax_amount)) * as_decimal(invoice.conversion_rate or 1)
-	# Share what is paid so far, so partial payments add up to the full tax.
-	return rounded(base_tax * (paid + amount) / total) - rounded(base_tax * paid / total)
+	return rounded(base_tax * amount / total)
 
 
 def _tax_payment_accounts(invoice):

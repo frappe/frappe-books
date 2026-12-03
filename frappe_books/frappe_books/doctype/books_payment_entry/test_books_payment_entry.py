@@ -448,6 +448,21 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 				self.assertEqual(self._balance(realised), tax_amount)
 				self.assertEqual(self._balance(unrealised), 0)
 
+	def test_realised_tax_adds_up_to_the_tax_when_a_cancelled_payment_is_paid_again(self):
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		# 198 with 18 tax; each payment realises its share of the tax, rounded.
+		invoice = self._taxed_invoice(unrealised, realised, discount_after_tax=0)
+		payments = [
+			self._payment(invoice, paid_amount=amount).insert().submit() for amount in (66.05, 66.05, 65.90)
+		]
+		payments[1].cancel()
+		self._payment(invoice, paid_amount=66.05).insert().submit()
+
+		self.assertEqual(invoice.db_get("outstanding_amount"), 0)
+		self.assertEqual(self._balance(realised), Decimal("18"))
+		self.assertEqual(self._balance(unrealised), 0)
+
 	def test_an_internal_transfer_moves_money_between_own_accounts(self):
 		set_mode_of_payment_account("Cash", self.cash.name)
 		bank = make_account("Rules Bank", account_type="Bank")
@@ -568,6 +583,16 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 			with self.subTest(action=action.__name__):
 				action()
 				self.assertEqual(row.db_get("outstanding_amount"), outstanding)
+
+	def test_an_invoice_settles_by_the_rounded_amount_the_ledger_posts(self):
+		payment = self._payment(self.invoice, paid_amount=10.005).insert()
+		self.assertEqual(
+			(payment.paid_amount, payment.references[0].allocated_amount), (Decimal("10.01"),) * 2
+		)
+
+		payment.submit()
+		self.assertEqual(self.invoice.db_get("outstanding_amount"), 169.99)
+		self.assertEqual(self._balance(self.receivable), Decimal("-169.99"))
 
 	def test_an_allocation_cannot_exceed_what_the_invoice_owes(self):
 		message = "Row #1: Allocated Amount cannot be greater than outstanding amount."

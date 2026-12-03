@@ -85,14 +85,16 @@ export default defineComponent({
         ? 'text-base text-ink-gray-5'
         : 'text-sm text-ink-gray-5';
     },
-    toValue(): number | string {
+    /** The rate as a Float field shows it, to the float precision. */
+    toValue(): string {
       if (!this.exchangeRate) {
         return '';
       }
 
-      return this.isSwapped
+      const value = this.isSwapped
         ? this.fromValue / this.exchangeRate
         : this.exchangeRate * this.fromValue;
+      return this.fyo.format(value, 'Float');
     },
     left(): string {
       if (this.isSwapped) {
@@ -127,7 +129,7 @@ export default defineComponent({
 
       const value = parseNumber(e.target.value, this.fyo);
       if (value === null) {
-        e.target.value = String(this.toValue);
+        e.target.value = this.toValue;
         return;
       }
 

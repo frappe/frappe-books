@@ -15,6 +15,8 @@ import { showToast } from './interactive';
 export type POSPermissions = {
   canChangeRate: boolean;
   canEditDiscount: boolean;
+  /** Coupons work through pricing rules, which a profile may ignore. */
+  canUseCoupons: boolean;
 };
 
 /** What the POS page's profile lets its cart rows change. */
@@ -59,6 +61,7 @@ export function getPOSPermissions(profile?: POSProfile | null): POSPermissions {
   return {
     canChangeRate: !!source?.allow_rate_change,
     canEditDiscount: !!source?.allow_discount_change,
+    canUseCoupons: !source?.ignore_pricing_rule,
   };
 }
 

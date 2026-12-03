@@ -79,6 +79,11 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 	def document_date(self):
 		return self.get(self.date_field)
 
+	@property
+	def discount_after_tax_amount(self):
+		"""The discounts the totals take off after tax, so that they add up to the grand total."""
+		return item_discount(self) if self.discount_after_tax else 0
+
 	def calculate(self, drop_invalid_coupons=False):
 		"""Fill defaults, apply pricing and set the taxes and totals, without writing anything."""
 		returns.set_quantity_signs(self.items, bool(self.get("return_against")))

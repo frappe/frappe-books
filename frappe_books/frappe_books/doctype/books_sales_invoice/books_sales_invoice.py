@@ -62,6 +62,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		customer: DF.Link
 		debit_to: DF.Link
 		discount_after_tax: DF.Check
+		discount_after_tax_amount: DF.Currency
 		grand_total: DF.Currency
 		is_fully_returned: DF.Check
 		is_pos: DF.Check

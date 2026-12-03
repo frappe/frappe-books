@@ -36,6 +36,7 @@ class BooksQuotation(InvoiceController):
 		conversion_rate: DF.Float
 		currency: DF.Link | None
 		discount_after_tax: DF.Check
+		discount_after_tax_amount: DF.Currency
 		grand_total: DF.Currency
 		item_wise_tax_details: DF.Table[BooksItemWiseTaxDetail]
 		items: DF.Table[BooksQuotationItem]

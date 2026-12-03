@@ -53,7 +53,7 @@
             class="list-gap-3 list-row-px-4"
           >
             <FrappeListRow
-              v-for="option in sortedOptions"
+              v-for="option in options"
               :key="getKey(option)"
               role="option"
               :class="option.actionOnly ? 'h-13' : 'h-17'"
@@ -96,7 +96,7 @@
             {{ t`Loading...` }}
           </p>
           <p
-            v-else-if="!sortedOptions.length"
+            v-else-if="!options.length"
             class="px-3 py-10 text-center text-p-sm text-ink-gray-4"
           >
             {{ emptyText }}
@@ -119,7 +119,7 @@ import {
   ListRow as FrappeListRow,
 } from 'frappe-ui/list';
 import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 
 export interface PickerOption {
   label?: string;
@@ -130,7 +130,7 @@ export interface PickerOption {
   actionOnly?: boolean;
 }
 
-const props = defineProps<{
+defineProps<{
   title: string;
   options: PickerOption[];
   loading?: boolean;
@@ -144,12 +144,6 @@ const query = defineModel<string>('query', { required: true });
 
 const portalTarget = usePortalTarget();
 const search = ref<{ focus: () => void } | null>(null);
-
-// Actions such as "Create" come first, as the typed text is what they use.
-const sortedOptions = computed(() => [
-  ...props.options.filter((option) => option.actionOnly),
-  ...props.options.filter((option) => !option.actionOnly),
-]);
 
 function focusSearch(event: Event) {
   event.preventDefault();

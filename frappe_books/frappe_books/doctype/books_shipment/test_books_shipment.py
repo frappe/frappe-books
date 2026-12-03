@@ -498,6 +498,16 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		returned.cancel()
 		self.assertEqual(shipment.db_get("is_fully_billed"), 0)
 
+	def test_fully_returned_shipment_offers_no_invoice(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		shipment = self._make_shipment(item, quantity=2, rate=25)
+		shipment.submit()
+
+		self._make_shipment(item, quantity=-2, rate=25, return_against=shipment.name).submit()
+
+		self.assertEqual(shipment.db_get("is_fully_billed"), 1)
+
 	def test_invoice_of_a_shipment_can_bill_lines_it_did_not_ship(self):
 		item, cogs, _stock = self._tracked_item()
 		service = make_item(item.income_account, cogs.name)

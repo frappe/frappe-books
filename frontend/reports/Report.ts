@@ -71,17 +71,9 @@ export abstract class Report extends Observable<RawValue> {
     return (this.constructor as typeof Report).phoneLayout;
   }
 
-  get referenceFilters(): [type: string, name: string] {
-    return (this.constructor as typeof Report).referenceFilters;
-  }
-
   /** Select filters shown as tabs, while their options fit. */
   get tabFilters(): string[] {
     return ['periodicity'];
-  }
-
-  get dateFilters(): [from: string, to: string] {
-    return (this.constructor as typeof Report).dateFilters;
   }
 
   /** The filter values that show one document's entries, which all post on its date. */
@@ -98,19 +90,6 @@ export abstract class Report extends Observable<RawValue> {
       [fromFilter]: date,
       [toFilter]: date,
     };
-  }
-
-  /**
-   * Ref filters pick one document, so they last only while a link sets them,
-   * as do the dates its ledger link sets with them; cleared dates take defaults.
-   */
-  getDocumentFilterResets(): Record<string, DocValue> {
-    const [typeFilter, nameFilter] = this.referenceFilters;
-    const resets = { [typeFilter]: 'All', [nameFilter]: null };
-    const [fromFilter, toFilter] = this.dateFilters;
-    return this.get(nameFilter)
-      ? { ...resets, [fromFilter]: null, [toFilter]: null }
-      : resets;
   }
 
   /** The fiscal year the date presets offer, from Accounting Settings. */

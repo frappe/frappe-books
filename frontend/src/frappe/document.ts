@@ -757,7 +757,21 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
       validateOptions(field, value as string, this);
     }
 
+    // The controller's checks run before Frappe's, as on the server.
     await this.validations[field.fieldname]?.(value);
+    this._validateNonNegative(field, value);
+  }
+
+  /** Frappe refuses a negative value of a non-negative field on save; shown here at the field. */
+  _validateNonNegative(field: Field, value: DocValue) {
+    const number = isPesa(value) ? value.float : value;
+    const minvalue = 'minvalue' in field ? field.minvalue : undefined;
+    if (minvalue === 0 && typeof number === 'number' && number < 0) {
+      throw new ValidationError(
+        this.fyo
+          .t`Value cannot be negative for ${this.doctype}: ${field.label}`
+      );
+    }
   }
 
   async load() {

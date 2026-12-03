@@ -42,7 +42,7 @@ test('the Item form shows the fields, labels, placeholders and sections it showe
     'income_account | Sales Acc. | Income | Accounts',
     'expense_account | Purchase Acc. | Expense | Accounts',
     'tax | Tax | Tax | Accounts',
-    'hsn_code | HSN/SAC | HSN/SAC Code | Inventory',
+    'hsn_code | HSN/SAC | HSN/SAC Code | Accounts',
     'barcode | Barcode | Barcode | Inventory',
     'track_item | Track Inventory |  | Inventory',
     'has_batch | Has Batch |  | Inventory',

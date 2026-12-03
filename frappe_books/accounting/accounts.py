@@ -17,6 +17,8 @@ TAX_ACCOUNT_TYPES = (
 	"Expenses Included In Valuation",
 )
 TAX_ROOT_TYPES = ("Asset", "Liability", "Income", "Expense")
+# Child tables /books shows as one field for the one company, so their rows have no row number.
+COMPANY_ROW_DOCTYPES = ("Books Item Default", "Books Mode of Payment Account", "Books Party Account")
 
 
 def validate_account(doc, fieldname, account_types=(), root_types=()):
@@ -45,7 +47,7 @@ def validate_row_accounts(rows, fieldname, account_types=(), root_types=()):
 
 def _check_account(row, fieldname, account, account_types, root_types):
 	label = _(row.meta.get_label(fieldname))
-	if row.get("parentfield"):
+	if row.get("parentfield") and row.doctype not in COMPANY_ROW_DOCTYPES:
 		label = _("Row #{0}: {1}").format(row.idx, label)
 	if account.is_group:
 		frappe.throw(_("{0} cannot be the group account {1}.").format(label, account.name))

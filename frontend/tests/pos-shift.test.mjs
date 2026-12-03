@@ -183,3 +183,20 @@ test('an opening shift takes its cash amount from the server preview', async () 
     ['preview', 'Books POS Opening Entry']
   );
 });
+
+test('a new shift counts each cash denomination, with no edit to ask about on unload', (t) => {
+  const defaults = fyo.singles.Defaults;
+  t.after(() => (fyo.singles.Defaults = defaults));
+  fyo.singles.Defaults = {
+    pos_cash_denominations: [{ denomination: fyo.pesa(50) }],
+  };
+
+  const shift = posShift.newOpeningShift();
+
+  assert.deepEqual(
+    shift.opening_cash.map((row) => [row.denomination.float, row.count]),
+    [[50, 0]]
+  );
+  // Earlier tests leave edited documents open, so check this one's own edits.
+  assert.equal(shift._edits, 0);
+});

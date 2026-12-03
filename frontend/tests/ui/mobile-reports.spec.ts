@@ -106,7 +106,8 @@ test('stock balance groups warehouses under items with a total', async ({
 
   await item.click();
   await expect(row(page, 'Showroom')).toBeVisible();
-  await expect(row(page, 'Total')).toContainText('294');
+  // Items differ in unit, so the total adds up only their values.
+  await expect(row(page, 'Total')).toContainText('3,51,400.00');
 });
 
 test('reports fit a phone screen without sideways scrolling', async ({

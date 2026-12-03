@@ -238,8 +238,11 @@ def _validate_tax_row(tax, label):
 		_validate_row_id(tax, label)
 	else:
 		tax.row_id = None
+	# An Actual charge is its amount; the other types work their amount out from the rate.
 	if tax.charge_type == "Actual":
 		tax.rate = 0
+	else:
+		tax.tax_amount = 0
 	tax.description = tax.description or tax.account_head
 
 

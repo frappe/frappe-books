@@ -368,6 +368,28 @@ class IntegrationTestBooksPosClosingShift(IntegrationTestCase):
 		)
 		self.assertEqual(sum(row.debit - row.credit for row in entries), 0)
 
+	def test_a_method_the_shift_did_not_open_with_is_closed_too(self):
+		opening = open_shift(0)
+		petty = frappe.get_doc(
+			{"doctype": "Books Payment Method", "name": unique_name("Petty Cash"), "type": "Cash"}
+		).insert()
+		invoice = self._pos_invoice()
+		pay_pos_invoice(invoice.name, [{"payment_method": petty.name, "amount": invoice.base_grand_total}])
+
+		closing = make_closing_shift(opening, 0)
+		closing.append("closing_amounts", {"payment_method": petty.name, "closing_amount": 180})
+		closing.insert().submit()
+
+		amounts = [
+			(row.payment_method, row.opening_amount, row.expected_amount, row.difference_amount)
+			for row in closing.closing_amounts
+		]
+		self.assertEqual(amounts, [("Cash", 0, 0, 0), ("Bank", 0, 0, 0), (petty.name, 0, 180, 0)])
+		entries = frappe.get_all(
+			"Books Ledger Entry", filters={"account": self.counter}, fields=["debit", "credit"]
+		)
+		self.assertEqual(sum(row.debit - row.credit for row in entries), 0)
+
 	def _pos_invoice(self):
 		income = make_account("POS Income", root_type="Income", account_type="Income Account")
 		expense = make_account("POS Expense", root_type="Expense", account_type="Expense Account")

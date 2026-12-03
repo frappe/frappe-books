@@ -12,11 +12,13 @@ from frappe.utils import add_days, nowdate
 from frappe_books.accounting.invoice import item_discount
 from frappe_books.accounting.money import company_currency
 from frappe_books.accounting.returns import map_return
+from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import seed_stock
 from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_opening_entry import (
 	open_shift,
 	set_pos_accounts,
 )
 from frappe_books.tests.accounting import (
+	enable_features,
 	foreign_currency,
 	ledger_entries,
 	make_account,
@@ -25,6 +27,7 @@ from frappe_books.tests.accounting import (
 	make_item,
 	make_tax,
 	set_company_value,
+	set_default_inventory_accounts,
 	unique_name,
 )
 
@@ -396,6 +399,25 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		invoice.preview()
 
 		self.assertEqual(invoice.party, self.party.name)
+
+	def test_a_pos_row_picks_serial_numbers_again_when_its_quantity_no_longer_matches(self):
+		enable_features()
+		set_default_inventory_accounts()
+		frappe.db.set_single_value("Books POS Settings", {"pos_profile": None, "warehouse": "Stores"})
+		received = make_account("Received", root_type="Liability")
+		item = make_item(self.income.name, received.name, is_stock_item=1, has_serial_no=1)
+		serials = [unique_name("SN") for _serial in range(3)]
+		seed_stock(item.name, quantity=3, rate=10, serial_number="\n".join(serials))
+		row = {"name": "row-1", "item_code": item.name, "qty": 2, "serial_no": serials[0]}
+		values = {"customer": self.party.name, "is_pos": 1, "items": [row]}
+
+		def serial_numbers(**kwargs):
+			invoice = frappe.get_doc({"doctype": "Books Sales Invoice", **values, "__islocal": 1})
+			invoice.preview(**kwargs)
+			return invoice.items[0].serial_no.splitlines()
+
+		self.assertEqual(serial_numbers(), [serials[0]])
+		self.assertEqual(len(serial_numbers(changed=["items.row-1.qty"])), 2)
 
 	def test_invoice_bills_in_the_party_currency(self):
 		currency = foreign_currency()

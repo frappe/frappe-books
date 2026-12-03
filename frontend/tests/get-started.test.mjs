@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { stubFrappe } from './helpers/frappe.mjs';
 import { GetStarted, fyo } from './helpers/ui.mjs';
 
 function makePage() {
@@ -10,35 +11,26 @@ function makePage() {
   return page;
 }
 
-function setSingles(getStarted) {
-  const saved = [];
-  fyo.singles.GetStarted = {
-    ...getStarted,
-    setAndSync: async (values) => saved.push(['GetStarted', values]),
-  };
-  fyo.singles.SystemSettings = {
-    setAndSync: async (...values) => saved.push(['SystemSettings', ...values]),
-  };
-  return saved;
+/** Singles that record their reloads. */
+function setSingles() {
+  const loaded = [];
+  for (const schemaName of ['GetStarted', 'SystemSettings']) {
+    fyo.singles[schemaName] = { load: async () => loaded.push(schemaName) };
+  }
+  return loaded;
 }
 
-test('Get Started hides itself once the server finds every task done', async (t) => {
-  t.mock.method(fyo, 'can', () => true);
+test('Get Started asks the server to hide it, which it does once every task is done', async () => {
   const page = makePage();
+  for (const isDone of [false, true]) {
+    const requests = stubFrappe(() => ({ message: isDone }));
+    const loaded = setSingles();
+    await page.hideWhenComplete();
 
-  let saved = setSingles({ onboarding_complete: false, tasks_complete: false });
-  await page.hideWhenComplete();
-  assert.deepEqual(saved, []);
-
-  saved = setSingles({ onboarding_complete: false, tasks_complete: true });
-  await page.hideWhenComplete();
-  assert.deepEqual(saved, [
-    ['GetStarted', { onboarding_complete: true }],
-    ['SystemSettings', 'hide_get_started', true],
-  ]);
-
-  // Shown again by the user after it hid itself, it stays.
-  saved = setSingles({ onboarding_complete: true, tasks_complete: true });
-  await page.hideWhenComplete();
-  assert.deepEqual(saved, []);
+    assert.deepEqual(
+      requests.map(({ method, path }) => [method, path.split('.').at(-1)]),
+      [['POST', 'complete_onboarding']]
+    );
+    assert.deepEqual(loaded, isDone ? ['GetStarted', 'SystemSettings'] : []);
+  }
 });

@@ -49,7 +49,7 @@ INDIAN_STATES = {
 }
 GSTIN_PATTERN = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
 GSTIN_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-HSN_CODE_PATTERN = re.compile(r"[0-9]{4,8}")
+HSN_CODE_PATTERN = re.compile(r"[0-9]{4}|[0-9]{6}|[0-9]{8}")
 GST_RATES = (28, 18, 12, 6, 5, 3, 0.25, 0)
 # The seeded GST accounts are named after the GST head they hold.
 GST_HEADS = ("CGST", "SGST", "IGST", "Exempt")
@@ -119,11 +119,14 @@ def gstin_check_digit(gstin):
 
 
 def validate_hsn_codes(docs):
-	"""HSN/SAC is India's GST code, so only an Indian company's codes are checked."""
-	codes = [str(doc.hsn_code) for doc in docs if doc.get("hsn_code")]
+	"""Trim the codes. HSN/SAC is India's GST code, so only an Indian company's codes are checked."""
+	for doc in docs:
+		if doc.get("hsn_code"):
+			doc.hsn_code = str(doc.hsn_code).strip()
+	codes = [doc.hsn_code for doc in docs if doc.get("hsn_code")]
 	invalid = [code for code in codes if not HSN_CODE_PATTERN.fullmatch(code)]
 	if invalid and company_country() == "India":
-		frappe.throw(_("HSN/SAC code must contain between 4 and 8 digits."))
+		frappe.throw(_("HSN/SAC code must have 4, 6 or 8 digits."))
 
 
 def _tax_details(tax_type, rate):

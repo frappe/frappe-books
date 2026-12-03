@@ -17,6 +17,7 @@ from frappe_books.tests.accounting import (
 	make_customer,
 	make_invoice,
 	make_item,
+	root_group,
 	set_company_value,
 	unique_name,
 )
@@ -276,6 +277,16 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		program = self._loyalty_program()
 
 		self.assertEqual(program.name, program.loyalty_program_name)
+
+	def test_expense_account_is_an_expense_ledger(self):
+		for account, message in (
+			(root_group("Expense"), "group account"),
+			(self.income.name, "of type Expense"),
+		):
+			with self.subTest(account=account):
+				self.assertRaisesRegex(
+					frappe.ValidationError, message, self._loyalty_program, expense_account=account
+				)
 
 	def _points(self):
 		return frappe.db.get_value("Books Customer", self.party.name, "loyalty_points")

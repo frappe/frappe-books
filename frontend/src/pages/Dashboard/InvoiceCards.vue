@@ -107,9 +107,12 @@ export default defineComponent({
         query: { filters: JSON.stringify(filters) },
       };
     },
-    async setData() {
+    fetchData() {
       const { doctype } = getDocType(this.schemaName);
-      this.summary = await getInvoiceSummary(doctype, this.period);
+      return getInvoiceSummary(doctype, this.period);
+    },
+    setData(summary: InvoiceSummary) {
+      this.summary = summary;
     },
   },
 });

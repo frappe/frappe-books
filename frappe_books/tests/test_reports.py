@@ -213,6 +213,10 @@ class IntegrationTestBalancedReports(IntegrationTestCase):
 		self.assertEqual(rows[-1]["account"], "Total")
 		self.assertEqual(_values(rows[-1], TRIAL_BALANCE_KEYS), _decimals(100, 100, 30, 30, 100, 100))
 
+	def test_trial_balance_refuses_a_from_date_after_the_to_date(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "From Date cannot be after To Date"):
+			_run("Books Trial Balance", from_date="2046-12-31", to_date="2046-01-01")
+
 	def test_balance_sheet_balances_with_the_profit_not_closed_into_equity(self):
 		rows = _rows_by_account(_run("Books Balance Sheet", **YEARS_2045_AND_2046))
 
@@ -768,6 +772,7 @@ class IntegrationTestReportPeriods(IntegrationTestCase):
 		self.assertEqual([period.label for period in periods], ["30/09/2026", "31/08/2026", "31/07/2026"])
 		(consolidated,) = get_periods(frappe._dict(until, consolidate_columns=1))
 		self.assertEqual((consolidated.from_date, consolidated.to_date), _dates("2026-07-01", "2026-09-30"))
+		self.assertEqual(consolidated.label, "01/07/2026 to 30/09/2026")
 
 	def test_expense_only_profit_and_loss_shows_the_loss(self):
 		rent = make_account("Period Rent", root_type="Expense")

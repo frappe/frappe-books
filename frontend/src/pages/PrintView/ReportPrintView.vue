@@ -332,6 +332,14 @@ export default defineComponent({
     size() {
       this.setScale();
     },
+    // The page is kept while the report reloads, so new data prints in full.
+    'report.reportData'(rows: unknown[]) {
+      this.start = 1;
+      this.limit = rows.length;
+    },
+    'report.columns'(columns: unknown[]) {
+      this.columnSelection = columns.map(() => true);
+    },
   },
   async mounted() {
     if (!this.canOpen) {
@@ -339,8 +347,6 @@ export default defineComponent({
     }
 
     this.report = await getReport(this.reportName);
-    this.limit = this.report.reportData.length;
-    this.columnSelection = this.report.columns.map(() => true);
 
     await this.$nextTick();
     this.setScale();

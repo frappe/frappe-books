@@ -29,7 +29,11 @@
 import { BarChart as FrappeBarChart } from 'frappe-ui/charts';
 import { fyo } from 'src/initFyo';
 import { formatXLabels } from 'src/utils/chart';
-import { getDashboardData, MonthlyBalance } from 'src/utils/dashboard';
+import {
+  getDashboardData,
+  MonthlyBalance,
+  MonthlyData,
+} from 'src/utils/dashboard';
 import DashboardChartBase from './BaseDashboardChart.vue';
 import ChartLoadError from './ChartLoadError.vue';
 import { defineComponent } from 'vue';
@@ -69,11 +73,13 @@ export default defineComponent({
     },
   },
   methods: {
-    async setData() {
-      const { months, has_data } = await getDashboardData<{
-        months: MonthlyBalance[];
-        has_data: boolean;
-      }>('get_profit_and_loss', this.period);
+    fetchData() {
+      return getDashboardData<MonthlyData<MonthlyBalance>>(
+        'get_profit_and_loss',
+        this.period
+      );
+    },
+    setData({ months, has_data }: MonthlyData<MonthlyBalance>) {
       this.data = months;
       this.hasData = has_data;
     },

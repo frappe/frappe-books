@@ -48,6 +48,8 @@ export abstract class Report extends Observable<RawValue> {
   usePagination = false;
   loading = false;
   serverDefaults?: ServerFilters;
+  /** Counts report runs, so only the latest one sets the data. */
+  latestRequest = 0;
 
   constructor(fyo: Fyo) {
     super();
@@ -71,17 +73,9 @@ export abstract class Report extends Observable<RawValue> {
     return (this.constructor as typeof Report).phoneLayout;
   }
 
-  get referenceFilters(): [type: string, name: string] {
-    return (this.constructor as typeof Report).referenceFilters;
-  }
-
   /** Select filters shown as tabs, while their options fit. */
   get tabFilters(): string[] {
     return ['periodicity'];
-  }
-
-  get dateFilters(): [from: string, to: string] {
-    return (this.constructor as typeof Report).dateFilters;
   }
 
   /** The filter values that show one document's entries, which all post on its date. */
@@ -98,19 +92,6 @@ export abstract class Report extends Observable<RawValue> {
       [fromFilter]: date,
       [toFilter]: date,
     };
-  }
-
-  /**
-   * Ref filters pick one document, so they last only while a link sets them,
-   * as do the dates its ledger link sets with them; cleared dates take defaults.
-   */
-  getDocumentFilterResets(): Record<string, DocValue> {
-    const [typeFilter, nameFilter] = this.referenceFilters;
-    const resets = { [typeFilter]: 'All', [nameFilter]: null };
-    const [fromFilter, toFilter] = this.dateFilters;
-    return this.get(nameFilter)
-      ? { ...resets, [fromFilter]: null, [toFilter]: null }
-      : resets;
   }
 
   /** The fiscal year the date presets offer, from Accounting Settings. */
@@ -217,13 +198,23 @@ export abstract class Report extends Observable<RawValue> {
 
   async setReportData(_filter?: string, _force?: boolean): Promise<void> {
     this.loading = true;
+    const request = ++this.latestRequest;
     try {
       const { columns, rows } = await this.runReport();
+      // A newer run, for the filters now set, sets the data.
+      if (request !== this.latestRequest) {
+        return;
+      }
+
       this.columns = columns;
       this.reportData = rows.map((row) =>
         isBlankRow(row) ? this.getEmptyRow() : this.getReportRow(row)
       );
     } catch (error) {
+      if (request !== this.latestRequest) {
+        return;
+      }
+
       // The figures of the previous filters would pass for these.
       this.reportData = [];
       // The dialog stays open until dismissed; the report is done loading.

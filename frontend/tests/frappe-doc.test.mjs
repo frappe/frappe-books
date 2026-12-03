@@ -122,7 +122,10 @@ test('depends_on, read_only_depends_on and mandatory_depends_on apply to the for
 
   stubDocument({ ...savedPen, track_item: 0 });
   const untracked = await getFrappeDoc('Item', 'Untracked');
-  assert.equal(untracked.getFieldState(field(untracked, 'track_item')).hidden, true);
+  assert.equal(
+    untracked.getFieldState(field(untracked, 'track_item')).hidden,
+    true
+  );
 });
 
 test('a missing required value is reported in the user’s language', async () => {
@@ -158,7 +161,10 @@ test('conditions read amounts as numbers and the docstatus, as Frappe forms do',
   const order = newFrappeDoc('Order', { amount: fyo.pesa(2.5), docstatus: 1 });
 
   assert.deepEqual([nib.getEvalDoc().rate, nib.getEvalDoc().docstatus], [0, 0]);
-  assert.deepEqual([order.getEvalDoc().amount, order.getEvalDoc().docstatus], [2.5, 1]);
+  assert.deepEqual(
+    [order.getEvalDoc().amount, order.getEvalDoc().docstatus],
+    [2.5, 1]
+  );
 });
 
 test('a new document is inserted whole; its rows go without client names', async () => {
@@ -266,7 +272,10 @@ test('edits preview once, after they pause', async (t) => {
 
   t.mock.timers.tick(1);
   await item.whenFilled();
-  assert.deepEqual(requests.map(({ body }) => body.method), ['preview']);
+  assert.deepEqual(
+    requests.map(({ body }) => body.method),
+    ['preview']
+  );
 });
 
 test('a preview fills what the server fills, again until the user edits it', async () => {
@@ -376,26 +385,28 @@ test('a save waits for the fills of the last edit', async () => {
   const requests = stubDocument(savedPen, ({ path, body }) => {
     if (path.endsWith('run_doc_method')) {
       const { document } = body;
+      // As the server, which fills the account again after a new type.
+      const isNewType = body.kwargs.changed.includes('item_type');
       const account = document.item_type === 'Service' ? 'Service' : 'Sales';
       return {
         docs: [
-          { ...document, income_account: document.income_account ?? account },
+          {
+            ...document,
+            income_account: isNewType ? account : document.income_account,
+          },
         ],
       };
     }
   });
   const item = newFrappeDoc('Item', { name: 'Chai', income_account: 'Sales' });
-  TestItem.refills = { item_type: ['income_account'] };
   await item.set('item_type', 'Service');
-  TestItem.refills = {};
 
   await item.sync();
   assert.deepEqual(
     requests.map(({ path }) => path),
     ['/api/v2/method/run_doc_method', '/api/v2/document/Books Item']
   );
-  // The model refills the account after the type, though the user set it.
-  assert.equal('income_account' in requests[0].body.document, false);
+  assert.deepEqual(requests[0].body.kwargs.changed, ['item_type']);
   assert.equal(requests[1].body.income_account, 'Service');
 });
 
@@ -485,7 +496,12 @@ test('submit and cancel run the document methods on the client copy', async () =
 });
 
 test('a cancel with linked documents runs the controller method that cancels them first', async () => {
-  const saved = { name: 'ORD-2', customer: 'Acme', docstatus: 1, modified: MODIFIED };
+  const saved = {
+    name: 'ORD-2',
+    customer: 'Acme',
+    docstatus: 1,
+    modified: MODIFIED,
+  };
   const requests = stubDocument(saved, ({ path, body }) =>
     path.endsWith('run_doc_method')
       ? { data: null, docs: [{ ...body.document, docstatus: 2 }] }

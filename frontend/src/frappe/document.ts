@@ -119,11 +119,6 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   static calculatedFields: string[] = [];
   /** The models of a table's rows by table fieldname; other rows are plain `FrappeDoc`s. */
   static rowModels: Record<string, typeof FrappeDoc> = {};
-  /**
-   * Fields the server fills again after the user edits the field they follow,
-   * by that field, e.g. a payment account after its method; see `leaveToServer`.
-   */
-  static refills: Record<string, string[]> = {};
   /** Fields whose default the server decides, like one that follows a setting; see `leaveToServer`. */
   static serverDefaults: string[] = [];
   /** The field that names the document's customer or supplier, if it has one. */
@@ -1089,8 +1084,6 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     if (changed) {
       this._changedSincePreview.add(changed);
       this._serverFilled.delete(changed);
-      const { refills } = this.constructor as typeof FrappeDoc;
-      this.leaveToServer(refills[changed] ?? []);
     }
 
     // An unsaved document shows the name Frappe will give it.

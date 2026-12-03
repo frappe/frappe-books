@@ -395,9 +395,9 @@ class IntegrationTestGSTR(IntegrationTestCase):
 			frappe.db.set_value("Books Account", account, "gst_head", account)
 		self.receivable = make_account("GSTR Receivable", account_type="Receivable")
 		self.income = make_account("GSTR Income", root_type="Income", account_type="Income Account")
-		expense = make_account("GSTR Expense", root_type="Expense", account_type="Expense Account")
+		self.expense = make_account("GSTR Expense", root_type="Expense", account_type="Expense Account")
 		self.party = make_party(self.receivable.name)
-		self.item = make_item(self.income.name, expense.name).name
+		self.item = make_item(self.income.name, self.expense.name).name
 
 	def test_mixed_rates_give_one_row_per_rate(self):
 		gst_18 = _tax(("CGST", 9), ("SGST", 9))
@@ -656,6 +656,38 @@ class IntegrationTestGSTR(IntegrationTestCase):
 			(note_json["typ"], note_json["nt_num"], "pos" in note_json), ("EXPWP", note.name, False)
 		)
 
+	def test_purchases_from_unregistered_suppliers_show_as_b2bur(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
+		payable = make_account("GSTR Payable", root_type="Liability", account_type="Payable").name
+		supplier = self._party("Maharashtra", account=payable, role="Supplier").name
+		item = {
+			"item": self.item,
+			"account": self.expense.name,
+			"tax": _tax(("IGST", 18)),
+			"rate": 100,
+			"quantity": 1,
+		}
+		invoice = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Invoice",
+				"party": supplier,
+				"account": payable,
+				"date": GSTR_DATE,
+				"items": [item],
+			}
+		)
+		invoice.insert().submit()
+		filters = {"from_date": GSTR_DATE, "to_date": GSTR_DATE, "transfer_type": "B2BUR"}
+
+		(row,) = _run("Books GSTR-2", **filters)
+		(section,) = get_gstr_json("Books GSTR-2", filters)["b2bur"]
+
+		self.assertEqual((row["invoice_no"], row["igst_amount"]), (invoice.name, Decimal(18)))
+		(exported,) = section["inv"]
+		self.assertEqual(
+			(exported["inum"], exported["pos"], exported["sply_ty"]), (invoice.name, "27", "INTER")
+		)
+
 	def test_json_export_needs_the_company_gstin(self):
 		frappe.db.set_single_value("Books Accounting Settings", "gstin", None)
 
@@ -670,7 +702,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		filters = {"from_date": date, "to_date": date, "transfer_type": transfer_type}
 		return get_gstr_json("Books GSTR-1", filters)
 
-	def _party(self, state, country="India", **values):
+	def _party(self, state, country="India", account=None, **values):
 		address = frappe.get_doc(
 			{
 				"doctype": "Books Address",
@@ -682,7 +714,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 			}
 		).insert()
 		gst_type = "Registered Regular" if values.get("gstin") else "Unregistered"
-		return make_party(self.receivable.name, address=address.name, gst_type=gst_type, **values)
+		return make_party(account or self.receivable.name, address=address.name, gst_type=gst_type, **values)
 
 	def _invoice(self, *rows, date=None):
 		return (

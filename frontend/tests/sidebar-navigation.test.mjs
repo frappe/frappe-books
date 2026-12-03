@@ -110,6 +110,28 @@ test('a form of a doctype two entries list stays under the one it was opened fro
   assert.equal(findSidebarEntry(groups, form)?.item, sales);
 });
 
+test('the list of all payments belongs to neither filtered payment list', () => {
+  const sales = {
+    name: 'sales',
+    route: '/list/PaymentEntry/Sales Payment',
+    filters: [['payment_type', '=', 'Receive']],
+  };
+  const groups = [{ name: 'sales', route: sales.route, items: [sales] }];
+  const ownerOf = (path, meta = {}) =>
+    findSidebarEntry(groups, {
+      path,
+      params: { schemaName: 'PaymentEntry' },
+      meta,
+    })?.item;
+
+  assert.equal(ownerOf('/list/PaymentEntry'), undefined);
+  assert.equal(ownerOf('/list/PaymentEntry/Sales%20Payment'), sales);
+  assert.equal(
+    ownerOf('/edit/PaymentEntry/PAY-1', { sidebarPath: '/list/:schemaName' }),
+    sales
+  );
+});
+
 test("a record's form offers the filtered lists of its doctype to belong to", () => {
   const sales = {
     name: 'sales',

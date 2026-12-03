@@ -20,6 +20,9 @@ class BooksQuotation(InvoiceController):
 		from frappe_books.frappe_books.doctype.books_item_wise_tax_detail.books_item_wise_tax_detail import (
 			BooksItemWiseTaxDetail,
 		)
+		from frappe_books.frappe_books.doctype.books_pricing_rule_detail.books_pricing_rule_detail import (
+			BooksPricingRuleDetail,
+		)
 		from frappe_books.frappe_books.doctype.books_quotation_item.books_quotation_item import (
 			BooksQuotationItem,
 		)
@@ -39,6 +42,7 @@ class BooksQuotation(InvoiceController):
 		naming_series: DF.Link
 		net_total: DF.Currency
 		party_name: DF.DynamicLink
+		pricing_rules: DF.Table[BooksPricingRuleDetail]
 		quotation_to: DF.Link
 		selling_price_list: DF.Link | None
 		status: DF.Literal["Draft", "Open", "Cancelled"]

@@ -103,13 +103,6 @@ class BooksSalesInvoice(PostingInvoiceController):
 	party_default_fields = (*PostingInvoiceController.party_default_fields, "loyalty_program")
 	item_account_field = "income_account"
 
-	def set_prices(self, drop_invalid_coupons=False):
-		"""Apply pricing rules and coupons too; a return keeps its original's prices."""
-		if self.return_against:
-			super().set_prices()
-		else:
-			pricing.price(self, drop_invalid_coupons)
-
 	def populate_party_defaults(self):
 		"""Also join the customer's loyalty program; a return keeps its original's."""
 		party = super().populate_party_defaults()

@@ -225,6 +225,13 @@ export abstract class Invoice extends FrappeDoc {
     return !this.fyo.isFeatureOn('enable_inventory');
   }
 
+  /** Rules of the fields sales and quotes have and purchases lack. */
+  get salesHidden(): HiddenMap {
+    return {
+      pricing_rules: () => !this.fyo.isFeatureOn('enable_pricing_rule'),
+    };
+  }
+
   /** Rules of the fields invoices have and quotes lack: follow-ups on submit, and returns. */
   get postingHidden(): HiddenMap {
     return {

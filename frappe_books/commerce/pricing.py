@@ -13,7 +13,7 @@ from frappe_books.settings import require_feature
 
 
 def price(invoice, drop_invalid_coupons=False):
-	"""Fill a sale's defaults and apply its best pricing rules afresh, free rows included.
+	"""Fill a sale's or quote's defaults and apply its best pricing rules afresh, free rows included.
 
 	`drop_invalid_coupons` takes off coupons that cannot apply instead of refusing them.
 	"""

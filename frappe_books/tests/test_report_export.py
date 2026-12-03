@@ -1,0 +1,55 @@
+import csv
+import json
+from io import StringIO
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from frappe_books.reports.export import export_report
+from frappe_books.tests.accounting import ensure_user, make_account, unique_name
+
+FILTERS = {"from_date": "2047-01-01", "to_date": "2047-01-31", "group_by": "none"}
+EXPORT_USER = "books-report-export-reader@example.com"
+
+
+class IntegrationTestReportExport(IntegrationTestCase):
+	def setUp(self):
+		self.cash = make_account("Export Cash")
+		frappe.get_doc(
+			{
+				"doctype": "Books GL Entry",
+				"posting_date": "2047-01-05",
+				"account": self.cash.name,
+				"debit": 12.5,
+				"credit": 0,
+				"voucher_type": "Books Journal Entry",
+				"voucher_no": unique_name("JV"),
+			}
+		).insert(ignore_links=True)
+		frappe.db.set_single_value("Books System Settings", "currency_precision", 0)
+		frappe.db.set_default("float_precision", "3")
+
+	def test_a_report_file_gives_amounts_to_the_currency_precision_and_types_by_books_name(self):
+		filters = {**FILTERS, "account": self.cash.name, "voucher_type": "Books Journal Entry"}
+
+		data = json.loads(export_report("Books General Ledger", filters, "json", "general-ledger"))
+		lines = list(csv.reader(StringIO(export_report("Books General Ledger", filters, "csv"))))
+
+		entry = next(row for row in data["rows"] if row["Ref Type"] == "JournalEntry")
+		self.assertEqual((entry["Debit"], data["filters"]["voucher_type"]), ("13", "JournalEntry"))
+		self.assertEqual(data["reportName"], "general-ledger")
+		header = lines[0]
+		row = next(line for line in lines if "JournalEntry" in line)
+		self.assertEqual(row[header.index("Debit")], "13")
+
+	def test_only_a_user_who_may_export_the_report_gets_its_file(self):
+		with self.set_user(ensure_user(EXPORT_USER, "Books User")):
+			self.assertRaises(frappe.PermissionError, export_report, "Books General Ledger", FILTERS, "csv")
+
+	def test_a_gstr_file_needs_the_company_gstin(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", None)
+		filters = {**FILTERS, "transfer_type": "B2B"}
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "Please set GSTIN", export_report, "Books GSTR-1", filters, "csv"
+		)

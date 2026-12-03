@@ -7,12 +7,14 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.returns import RETURN_LINK_FIELDS
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.commerce.pricing import in_invoice_currency
 from frappe_books.inventory.returns import (
 	batch_quantities,
 	remaining_quantities,
 	returned_rows,
+	unreturned_quantities,
 	validate_moved_quantities,
 )
 from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
@@ -452,72 +454,89 @@ def _transfer_groups(invoice, rows) -> list[tuple[str | None, list[dict]]]:
 	returns none."""
 	if not invoice.get("return_against"):
 		return [(None, rows)]
-	doctype = TRANSFER_DOCTYPES[invoice.doctype]
-	originals = [_returnable(doctype, name) for name in _returned_transfers(invoice)]
+	original = frappe.get_doc(invoice.doctype, invoice.return_against)
+	originals = [_returnable(original, name) for name in _returned_transfers(original)]
+	# Each return row's original invoice row, whose transfer rows it takes stock back from first.
+	link_field = RETURN_LINK_FIELDS[invoice.doctype]
+	invoice_rows = {row.name: row.get(link_field) for row in invoice.items}
+	detail_field = SOURCE_LINK_FIELDS[TRANSFER_DOCTYPES[invoice.doctype]][1]
 	groups = defaultdict(list)
 	for row in rows:
-		for name, part in _split_return_row(row, originals):
+		for name, part in _split_return_row(row, originals, invoice_rows.get(row[detail_field])):
 			groups[name].append(part)
-	return [(original.name, groups[original.name]) for original in originals if groups[original.name]]
+	return [(transfer.name, groups[transfer.name]) for transfer in originals if groups[transfer.name]]
 
 
-def _returned_transfers(invoice) -> list[str]:
+def _returned_transfers(original) -> list[str]:
 	"""Return the original invoice's transfers, as a return transfer must reverse one: the one the original
 	bills, then those made from it, on submit or by hand, oldest first."""
-	original = frappe.get_doc(invoice.doctype, invoice.return_against)
-	billed = _billed_transfer_name(invoice.doctype, original.items)
+	billed = _billed_transfer_name(original.doctype, original.items)
 	names = [billed] if billed else []
 	names += _source_transfers(original, return_against=("is", "not set"), docstatus=1)
 	if not names:
-		frappe.throw(
-			_("Invoice {0} has no stock transfer to return stock against.").format(invoice.return_against)
-		)
+		frappe.throw(_("Invoice {0} has no stock transfer to return stock against.").format(original.name))
 	return names
 
 
-def _returnable(doctype, name):
-	"""What a transfer has left to take back: its quantities by item and batch, and its serial numbers."""
-	transfer = frappe.get_doc(doctype, name)
+def _returnable(original, name):
+	"""What a transfer of the original invoice has left to take back, row by row, with the invoice row
+	each row moved: the row it was made from, or the row that bills it."""
+	transfer = frappe.get_doc(TRANSFER_DOCTYPES[original.doctype], name)
 	returned = returned_rows(transfer)
 	taken = {serial for row in returned for serial in parse_serial_numbers(row.serial_no)}
-	serials = defaultdict(list)
-	for row in transfer.items:
-		serials[row.item_code] += [s for s in parse_serial_numbers(row.serial_no) if s not in taken]
-	quantities = remaining_quantities(batch_quantities(transfer.items), returned)
-	return frappe._dict(name=name, quantities=quantities, serials=serials)
+	left = unreturned_quantities(transfer, returned)
+	billing_rows = {row.get(ROW_LINK_FIELDS[original.doctype][1]): row.name for row in original.items}
+	source_field = SOURCE_LINK_FIELDS[transfer.doctype][1]
+	rows = [
+		frappe._dict(
+			name=row.name,
+			key=(row.item_code, row.batch_no or ""),
+			invoice_row=row.get(source_field) or billing_rows.get(row.name),
+			left=left[row.name],
+			serials=[serial for serial in parse_serial_numbers(row.serial_no) if serial not in taken],
+		)
+		for row in transfer.items
+	]
+	return frappe._dict(name=name, link_field=RETURN_LINK_FIELDS[transfer.doctype], rows=rows)
 
 
-def _split_return_row(row, originals):
-	"""Split a return row over the original transfers, in order, by what each has left to take back.
-	What none has left stays on the first, whose return checks then refuse it."""
+def _split_return_row(row, originals, invoice_row):
+	"""Split a return row over the original transfers' rows, in order, by what each has left to take back;
+	within a transfer, the rows that moved the returned invoice row come first. What none has left stays
+	on the first transfer, unlinked, whose return checks then refuse it."""
 	key = (row["item_code"], row["batch_no"] or "")
 	quantity = abs(as_decimal(row["stock_qty"]))
 	listed = parse_serial_numbers(row["serial_no"])
 	parts = []
 	for original in originals:
-		left = original.serials[row["item_code"]]
-		if listed:
-			serials = [serial for serial in listed if serial in left]
-			count = as_decimal(len(serials))
-		else:
-			# An invoice row may leave its serial numbers to the transfer, which picks them.
-			count = min(quantity, max(original.quantities[key], 0))
-			serials = left[: int(count)]
-		if not count:
-			continue
-		parts.append((original.name, _return_part(row, count, serials)))
-		original.quantities[key] -= count
-		original.serials[row["item_code"]] = [serial for serial in left if serial not in serials]
-		listed = [serial for serial in listed if serial not in serials]
-		quantity -= count
-		if quantity <= 0:
-			return parts
-	return [*parts, (originals[0].name, _return_part(row, quantity, listed))]
+		for source in sorted(original.rows, key=lambda source: source.invoice_row != invoice_row):
+			if source.key != key:
+				continue
+			if listed:
+				serials = [serial for serial in listed if serial in source.serials]
+				count = as_decimal(len(serials))
+			else:
+				# An invoice row may leave its serial numbers to the transfer, which picks them.
+				count = min(quantity, max(source.left, 0))
+				serials = source.serials[: int(count)]
+			if not count:
+				continue
+			parts.append(
+				(original.name, _return_part(row, count, serials, {original.link_field: source.name}))
+			)
+			source.left -= count
+			source.serials = [serial for serial in source.serials if serial not in serials]
+			listed = [serial for serial in listed if serial not in serials]
+			quantity -= count
+			if quantity <= 0:
+				return parts
+	return [*parts, (originals[0].name, _return_part(row, quantity, listed, {}))]
 
 
-def _return_part(row, stock_qty, serials):
+def _return_part(row, stock_qty, serials, link):
 	return {
 		**row,
+		**link,
 		"qty": -stock_qty / as_decimal(row["conversion_factor"]),
 		"stock_qty": -stock_qty,
 		"serial_no": "\n".join(serials) or None,

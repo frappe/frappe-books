@@ -21,6 +21,7 @@ class BooksDeliveryNoteItem(Document):
 		description: DF.TextEditor | None
 		discount_amount: DF.Currency
 		discount_percentage: DF.Float
+		dn_detail: DF.Data | None
 		gst_hsn_code: DF.Data | None
 		item_code: DF.Link
 		item_name: DF.Data

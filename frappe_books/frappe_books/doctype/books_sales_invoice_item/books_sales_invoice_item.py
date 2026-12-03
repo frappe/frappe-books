@@ -38,6 +38,7 @@ class BooksSalesInvoiceItem(Document):
 		pricing_rules: DF.SmallText | None
 		qty: DF.Float
 		rate: DF.Currency
+		sales_invoice_item: DF.Data | None
 		serial_no: DF.Text | None
 		stock_qty: DF.Float
 		stock_uom: DF.Link | None

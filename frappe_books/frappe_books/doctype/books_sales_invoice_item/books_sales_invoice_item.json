@@ -32,7 +32,8 @@
   "dn_detail",
   "is_free_item",
   "pricing_rules",
-  "is_manual_rate"
+  "is_manual_rate",
+  "sales_invoice_item"
  ],
  "fields": [
   {
@@ -222,13 +223,22 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Manual Rate"
+  },
+  {
+   "fieldname": "sales_invoice_item",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Sales Invoice Item",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-03 13:00:00.000000",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Sales Invoice Item",

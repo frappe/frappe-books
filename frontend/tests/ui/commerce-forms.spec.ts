@@ -85,9 +85,16 @@ test('a pricing rule shows the fields of its discount scheme', async ({
   await waitForBooks(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'ID' })).toBeVisible();
+  // A new rule starts as a price discount, as in ERPNext.
+  await expect(page.getByText('Free Item', { exact: true })).toBeHidden();
+
+  // Not "Price Discount Type", which the price scheme shows.
+  const scheme = page.getByRole('combobox', { name: /^Discount Type/ });
+  await scheme.click();
+  await page.getByRole('option', { name: 'Product Discount' }).click();
   await expect(page.getByText('Free Item', { exact: true })).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'Discount Type' }).click();
+  await scheme.click();
   await page.getByRole('option', { name: 'Price Discount' }).click();
   await expect(page.getByText('Free Item', { exact: true })).toBeHidden();
   await page.getByRole('combobox', { name: 'Price Discount Type' }).click();

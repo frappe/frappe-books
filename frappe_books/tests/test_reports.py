@@ -205,6 +205,10 @@ class IntegrationTestBalancedReports(IntegrationTestCase):
 		self.assertEqual(rows[-1]["account"], "Total")
 		self.assertEqual(_values(rows[-1], TRIAL_BALANCE_KEYS), _decimals(100, 100, 30, 30, 100, 100))
 
+	def test_trial_balance_refuses_a_from_date_after_the_to_date(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "From Date cannot be after To Date"):
+			_run("Books Trial Balance", from_date="2046-12-31", to_date="2046-01-01")
+
 	def test_balance_sheet_balances_with_the_profit_not_closed_into_equity(self):
 		rows = _rows_by_account(_run("Books Balance Sheet", **YEARS_2045_AND_2046))
 

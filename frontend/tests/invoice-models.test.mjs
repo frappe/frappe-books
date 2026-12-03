@@ -99,6 +99,7 @@ test('features and totals show the fields that go with them', () => {
     },
   });
   const invoice = newInvoice('SalesInvoice', {
+    discount_after_tax_amount: fyo.pesa(3),
     loyalty_amount: fyo.pesa(5),
     conversion_rate: 80,
     base_grand_total: fyo.pesa(800),
@@ -116,6 +117,7 @@ test('features and totals show the fields that go with them', () => {
   assert.deepEqual(layout.Main.Totals, [
     'net_total',
     'total_taxes_and_charges',
+    'discount_after_tax_amount',
     'loyalty_amount',
     'base_grand_total',
     'grand_total',

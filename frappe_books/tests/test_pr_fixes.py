@@ -128,6 +128,8 @@ class IntegrationTestPrFixes(IntegrationTestCase):
 			)
 			invoice.save().submit()
 			self.assertEqual(invoice.grand_total, total)
+			discount = invoice.discount_after_tax_amount
+			self.assertEqual(invoice.net_total + invoice.total_taxes_and_charges - discount, total)
 			row_tax = sum(detail.amount for detail in invoice.item_wise_tax_details)
 			self.assertEqual(invoice.items[0].amount + row_tax, taxed_total)
 			entries = ledger_entries(invoice.doctype, invoice.name)

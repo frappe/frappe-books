@@ -59,15 +59,21 @@ class IntegrationTestBooksCustomer(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			registered_customer("invalid")
 
-		self.assertEqual(registered_customer("27AAAAA0000A1Z5").gstin, "27AAAAA0000A1Z5")
+		self.assertEqual(registered_customer("27AAAAA0000A1Z2").gstin, "27AAAAA0000A1Z2")
+
+	def test_gstin_needs_its_check_digit(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "valid 15-character"):
+			registered_customer("27AAAAA0000A1Z5")
+
+		self.assertEqual(registered_customer("97AAAAA0000A1ZV").gstin, "97AAAAA0000A1ZV")
 
 	def test_registered_customer_stores_normalized_gstin(self):
-		customer = registered_customer(" 27aaaaa0000a1z5 ")
-		self.assertEqual(customer.gstin, "27AAAAA0000A1Z5")
-		self.assertEqual(customer.db_get("gstin"), "27AAAAA0000A1Z5")
+		customer = registered_customer(" 27aaaaa0000a1z2 ")
+		self.assertEqual(customer.gstin, "27AAAAA0000A1Z2")
+		self.assertEqual(customer.db_get("gstin"), "27AAAAA0000A1Z2")
 
 	def test_unregistered_customer_clears_gstin(self):
-		customer = make_customer(None, gst_category="Unregistered", gstin="27AAAAA0000A1Z5")
+		customer = make_customer(None, gst_category="Unregistered", gstin="27AAAAA0000A1Z2")
 		self.assertFalse(customer.gstin)
 
 	def test_default_account_must_be_receivable(self):

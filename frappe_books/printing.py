@@ -174,6 +174,11 @@ def _payment_taxes(payment) -> list[dict[str, Any]]:
 	return [{"account": account, "amount": realised.get(account, share)} for account, share in shares.items()]
 
 
+def tax_label(tax) -> str:
+	"""A tax row's account with its rate, as "CGST 9%", when the row has one."""
+	return f"{tax.account_head} {flt(tax.rate):g}%" if flt(tax.rate) else tax.account_head
+
+
 def amount_in_words(amount, currency) -> str:
 	return money_in_words(abs(flt(amount)), currency)
 

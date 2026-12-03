@@ -13,6 +13,9 @@ from frappe_books.reports.filters import datetime_conditions
 
 # The amount field of each GST head an account holds.
 TAX_AMOUNT_FIELDS = {"IGST": "igst_amount", "CGST": "cgst_amount", "SGST": "sgst_amount"}
+IN_STATE_HEADS = ("CGST", "SGST")
+# GSTR-1's place of supply, code 96, for a party abroad.
+OTHER_COUNTRIES = "Other Countries"
 # CGST rule 59(4): interstate B2C invoices above this value are listed one by one. Notification
 # 12/2024-Central Tax lowered it from 2,50,000 to 1,00,000 from 1 August 2024.
 LARGE_B2C_INVOICE = 100000
@@ -71,7 +74,7 @@ def get_data(doctype, filters) -> list[dict]:
 	details = _tax_details(doctype, names)
 	party_type = get_controller(doctype).party_type
 	places = _party_places(party_type, {invoice.party for invoice in invoices})
-	company_state = _gstin_state(frappe.db.get_single_value("Books Accounting Settings", "gstin"))
+	company_state = _company_state()
 	originals = _originals(
 		doctype, {invoice.return_against for invoice in invoices if invoice.return_against}
 	)
@@ -82,8 +85,21 @@ def get_data(doctype, filters) -> list[dict]:
 	for invoice in invoices:
 		gstin, place = places[invoice.party]
 		header = _row_header(invoice, gstin, place, company_state, originals.get(invoice.return_against))
-		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header)
-	return [row for row in rows if _matches(row, filters)]
+		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header, company_state)
+	transfer_type = _purchase_transfer_type if doctype == "Books Purchase Invoice" else _transfer_type
+	return [row for row in rows if _matches(row, filters, transfer_type)]
+
+
+def place_of_supply(invoice) -> str:
+	"""The place of supply the GSTR reports give a sales invoice, for its print."""
+	_gstin, place = _party_places("Books Customer", {invoice.customer}).get(invoice.customer, ("", ""))
+	accounts = [tax.account_head for tax in invoice.taxes]
+	heads = frappe.get_all("Books Account", filters={"name": ["in", accounts]}, pluck="gst_head")
+	return _supply_place(place, heads, _company_state())
+
+
+def _company_state():
+	return _gstin_state(frappe.db.get_single_value("Books Accounting Settings", "gstin"))
 
 
 def _invoices(doctype, filters):
@@ -124,7 +140,7 @@ def _tax_details(doctype, names):
 	}
 	details = defaultdict(list)
 	for detail in _child_rows(
-		doctype, "item_wise_tax_details", names, ["item_row", "tax_row", "rate", "amount"]
+		doctype, "item_wise_tax_details", names, ["item_row", "tax_row", "rate", "amount", "taxable_amount"]
 	):
 		if heads.get(detail.tax_row):
 			details[detail.item_row].append(frappe._dict(detail, gst_head=heads[detail.tax_row]))
@@ -149,8 +165,10 @@ def _party_places(party_type, parties):
 	rows = _get_list_in(party_type, "name", parties, fields=["name", "gstin", f"{address_field} as address"])
 	addresses = {row.address for row in rows if row.address}
 	fields = ["name", "state", "country"]
-	states = {row.name: gst_state(row) for row in _get_list_in("Address", "name", addresses, fields=fields)}
-	return {row.name: (row.gstin or "", _place(row, states)) for row in rows}
+	places = {
+		row.name: _address_place(row) for row in _get_list_in("Address", "name", addresses, fields=fields)
+	}
+	return {row.name: (row.gstin or "", _place(row, places)) for row in rows}
 
 
 def _get_list_in(doctype, fieldname, values, filters=None, **kwargs):
@@ -161,9 +179,16 @@ def _get_list_in(doctype, fieldname, values, filters=None, **kwargs):
 	return rows
 
 
-def _place(party, states):
-	"""The state of the party's address, or else of its GSTIN."""
-	return states.get(party.address) or _gstin_state(party.gstin)
+def _address_place(address):
+	"""The GST state of an Indian address; an address abroad is in other countries."""
+	if address.country and address.country != "India":
+		return OTHER_COUNTRIES
+	return gst_state(address)
+
+
+def _place(party, places):
+	"""The place of the party's address, or else the state of its GSTIN."""
+	return places.get(party.address) or _gstin_state(party.gstin)
 
 
 def _gstin_state(gstin):
@@ -193,7 +218,7 @@ def _is_above_b2c_limit(invoice):
 	return as_decimal(invoice.base_grand_total) > limit
 
 
-def _invoice_rows(invoice, items, details, header):
+def _invoice_rows(invoice, items, details, header, company_state):
 	"""One row per tax rate: its rows' amounts, and their taxes from the item-wise tax details."""
 	rows = {}
 	for item in items:
@@ -205,21 +230,48 @@ def _invoice_rows(invoice, items, details, header):
 			_add_tax(row, detail)
 	for row in rows.values():
 		row["taxable_value"] = rounded(row["taxable_value"] * as_decimal(invoice.conversion_rate or 1))
+		for field in TAX_AMOUNT_FIELDS.values():
+			if field in row:
+				row[field] = rounded(row[field])
+		_set_in_state_place(row, company_state)
 	return list(rows.values())
 
 
+def _set_in_state_place(row, company_state):
+	heads = [head for head, field in TAX_AMOUNT_FIELDS.items() if field in row]
+	place = _supply_place(row["place"], heads, company_state)
+	if place != row["place"]:
+		row.update(place=place, in_state=True)
+
+
+def _supply_place(place, heads, company_state):
+	"""The party's place; a party with no known state is in the company's state when charged CGST or SGST."""
+	if place or not set(heads) & set(IN_STATE_HEADS):
+		return place
+	return company_state
+
+
 def _add_tax(row, detail):
-	"""Add a GST head's amount, which the item-wise details hold in the company currency."""
+	"""Add a GST head's amount, unrounded, as the tax row sums it before it rounds."""
 	field = TAX_AMOUNT_FIELDS.get(detail.gst_head)
 	if not field:
 		return
-	row[field] = row.get(field, as_decimal(0)) + as_decimal(detail.amount)
+	row[field] = row.get(field, as_decimal(0)) + _unrounded_tax(detail)
 	if detail.gst_head == "IGST":
 		row["in_state"] = False
 
 
+def _unrounded_tax(detail):
+	"""The item's tax in the company currency. The details round it per item; an actual charge has no rate."""
+	if not detail.rate:
+		return as_decimal(detail.amount)
+	return as_decimal(detail.taxable_amount) * as_decimal(detail.rate) / 100
+
+
 def _transfer_type(row):
 	"""Return the one GSTR section a row belongs to."""
+	if row["place"] == OTHER_COUNTRIES:
+		return "CDNUR" if row["return_against"] else "EXP"
 	if row["rate"] == 0:
 		return "NR"
 	if row["gstin"]:
@@ -230,9 +282,16 @@ def _transfer_type(row):
 	return "B2CS"
 
 
-def _matches(row, filters):
+def _purchase_transfer_type(row):
+	"""GSTR-2 lists every purchase from an unregistered supplier as B2BUR, and its notes as CDNUR."""
+	transfer_type = _transfer_type(row)
+	if transfer_type in ("B2B", "CDNR", "NR"):
+		return transfer_type
+	return "CDNUR" if row["return_against"] else "B2BUR"
+
+
+def _matches(row, filters, transfer_type):
 	place = filters.get("place")
 	if place and INDIAN_STATES.get(place) != row["place"]:
 		return False
-	transfer_type = filters.get("transfer_type")
-	return not transfer_type or _transfer_type(row) == transfer_type
+	return not filters.get("transfer_type") or transfer_type(row) == filters.get("transfer_type")

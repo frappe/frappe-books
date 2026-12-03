@@ -179,7 +179,7 @@ test('the General and Company tabs show the fields, placeholders and sections th
     'country | Select Country | Default | read only',
   ]);
   assert.deepEqual(layout('AccountingSettings').slice(-1), [
-    'gstin | 27AAAAA0000A1Z5 | Default |',
+    'gstin | 27AAAAA0000A1Z2 | Default |',
   ]);
   // The Company tab hides country and currency, which are System Settings'.
   assert.deepEqual(layout('Company').slice(0, 8), [

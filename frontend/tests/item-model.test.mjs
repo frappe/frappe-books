@@ -43,7 +43,7 @@ test('the Item form shows the fields, labels, placeholders and sections it showe
     'income_account | Income Account |  | Accounting',
     'expense_account | Expense Account |  | Accounting',
     'taxes | Taxes |  | Taxes',
-    'gst_hsn_code | HSN/SAC | HSN/SAC Code | Inventory',
+    'gst_hsn_code | HSN/SAC | HSN/SAC Code | Taxes',
     'is_stock_item | Maintain Stock |  | Inventory',
     'default_warehouse | Default Warehouse |  | Inventory',
     'has_batch_no | Has Batch No |  | Inventory',
@@ -116,22 +116,21 @@ test('a saved item keeps its set-once fields and hides tracking it did not use',
 test('the item form shows bad values at their fields, as the server refuses them', async () => {
   fyo.singles.AccountingSettings = { country: 'India' };
   const item = newFrappeDoc('Item', { item_code: 'Mug' });
-  await assert.rejects(item.set('gst_hsn_code', '12A'), errors.ValidationError);
   await assert.rejects(
     item.set('standard_rate', fyo.pesa(-1)),
     errors.ValidationError
   );
 });
 
-test('HSN/SAC shows and is checked only for an Indian company', async () => {
+test('HSN/SAC shows only for an Indian company, and keeps a bad code for the server to refuse', async () => {
   fyo.singles.AccountingSettings = { country: 'United States' };
   const item = newFrappeDoc('Item', { item_code: 'Kettle' });
 
   assert.equal(hidden(item, 'gst_hsn_code'), true);
-  await item.set('gst_hsn_code', '12A');
   fyo.singles.AccountingSettings = { country: 'India' };
   assert.equal(hidden(item, 'gst_hsn_code'), false);
-  await assert.rejects(item.set('gst_hsn_code', '12B'), errors.ValidationError);
+  await item.set('gst_hsn_code', '123');
+  assert.equal(item.gst_hsn_code, '123');
 });
 
 test('item links filter and create items by Frappe fieldnames', async () => {

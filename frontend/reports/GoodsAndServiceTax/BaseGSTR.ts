@@ -18,7 +18,9 @@ export abstract class BaseGSTR extends Report {
     if (this.gstrType === 'GSTR-2') {
       return {
         B2B: 'B2B',
+        B2BUR: 'B2B (Unregistered)',
         CDNR: 'Credit/Debit Notes (Registered)',
+        CDNUR: 'Credit/Debit Notes (Unregistered)',
         NR: 'Nil Rated, Exempted and Non GST supplies',
       };
     }
@@ -29,6 +31,7 @@ export abstract class BaseGSTR extends Report {
       B2CS: 'B2C-Small',
       CDNR: 'Credit/Debit Notes (Registered)',
       CDNUR: 'Credit/Debit Notes (Unregistered)',
+      EXP: 'Exports',
       NR: 'Nil Rated, Exempted and Non GST supplies',
     };
   }
@@ -60,10 +63,11 @@ export abstract class BaseGSTR extends Report {
         label: t`Place`,
         placeholder: t`Place`,
         fieldname: 'place',
-        // The server boots the states by GST state code.
-        options: Object.entries(this.fyo.store.indianStates).map(
-          ([code, state]) => ({ value: code, label: state })
-        ),
+        // The server boots the states by GST state code. Object.entries puts
+        // codes 10 and up before 01-09, so sort by code.
+        options: Object.entries(this.fyo.store.indianStates)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([code, state]) => ({ value: code, label: state })),
       } as OptionField,
       {
         fieldtype: 'Date',

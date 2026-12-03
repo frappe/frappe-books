@@ -562,6 +562,16 @@ class IntegrationTestGSTR(IntegrationTestCase):
 			_decimals(18, 300, 27, 27, 0),
 		)
 
+	def test_in_state_tax_supplies_a_party_with_no_address_in_the_company_state(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
+		invoice = self._invoice((_tax(("CGST", 9), ("SGST", 9)), 150000, 1), date=GSTR_DATE)
+
+		(row,) = _run("Books GSTR-1", from_date=GSTR_DATE, to_date=GSTR_DATE, transfer_type="B2CS")
+		(summary,) = self._json("B2CS")["b2cs"]
+
+		self.assertEqual((row["invoice_no"], row["place"], row["in_state"]), (invoice.name, "Karnataka", True))
+		self.assertEqual((summary["sply_ty"], summary["pos"]), ("INTRA", "29"))
+
 	def test_registered_credit_notes_show_as_cdnr_not_b2b(self):
 		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1Z5")
 		self.party = self._party("Maharashtra", gstin="27AAAAA0000A1Z5")

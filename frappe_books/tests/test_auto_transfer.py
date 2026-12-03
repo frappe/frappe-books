@@ -171,6 +171,21 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		self.assertEqual(stock_quantity(item, "Stores"), 5)
 		self.assertEqual(frappe.db.get_value("Books Shipment", shipment.name, "docstatus"), 1)
 
+	def test_a_zero_value_invoice_posts_no_ledger_entries_and_still_moves_stock(self):
+		for make, transfer_doctype in (
+			(self._sales_invoice, "Books Shipment"),
+			(self._purchase_invoice, "Books Purchase Receipt"),
+		):
+			with self.subTest(make=make.__name__):
+				invoice, _item = make(make_auto_stock_transfer=1)
+				invoice.items[0].update({"rate": 0, "is_manual_rate": 1, "item_discount_percent": 0})
+				invoice.save().submit()
+
+				self.assertEqual(ledger_entries(invoice.doctype, invoice.name), [])
+				self.assertEqual(invoice.db_get("status"), "Paid")
+				transfer = invoice.reload().back_reference
+				self.assertEqual(frappe.db.get_value(transfer_doctype, transfer, "docstatus"), 1)
+
 	def test_a_duplicate_shipment_is_not_linked_to_the_invoice(self):
 		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)
 		invoice.submit()

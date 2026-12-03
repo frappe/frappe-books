@@ -693,6 +693,7 @@ test('amounts show in the party currency, base amounts in the company one', () =
   assert.equal(invoice.getCurrencies.grand_total(), 'USD');
   assert.equal(invoice.getCurrencies.base_grand_total(), 'INR');
   assert.equal(invoice.getCurrencies.outstanding_amount(), 'INR');
+  assert.equal(invoice.getCurrencies.loyalty_amount(), 'INR');
   assert.equal(invoice.items[0].getCurrencies.amount(), 'USD');
   assert.equal(invoice.taxes[0].getCurrencies.tax_amount(), 'USD');
   invoice.conversion_rate = 1;

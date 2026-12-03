@@ -51,6 +51,21 @@ def _prepare_return(invoice, credit_note):
 	credit_note.calculate()
 
 
+def sold_rates(return_doc):
+	"""Map (item, unit) to the rate the original invoice sold it at, the highest where it sold at several."""
+	item_doctype = return_doc.meta.get_field("items").options
+	rows = frappe.get_all(
+		item_doctype,
+		filters={"parent": return_doc.return_against, "parenttype": return_doc.doctype},
+		fields=["item_code", "uom", "price_list_rate"],
+	)
+	rates = {}
+	for row in rows:
+		key = (row.item_code, row.uom)
+		rates[key] = max(rates.get(key, 0), as_decimal(row.price_list_rate))
+	return rates
+
+
 def _negate_actual_charges(taxes):
 	"""A return gives back its original's actual charges, as ERPNext maps them."""
 	for tax in taxes:

@@ -122,10 +122,16 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		"""Fill the rows' units, item details, accounts and standard rates."""
 		populate_units(rows)
 		items = _item_details({row.item_code for row in rows if row.item_code}, self.document_date)
-		rates = pricing.standard_rates(self) if items else {}
+		rates = self.row_rates() if items else {}
 		for row in rows:
 			if row.item_code in items:
 				_populate_row(self, row, items[row.item_code], rates)
+
+	def row_rates(self):
+		"""The rates rows without one take: a return's are those its original sold at."""
+		if self.get("return_against"):
+			return returns.sold_rates(self)
+		return pricing.standard_rates(self)
 
 	def set_loyalty_amount(self):
 		"""Set what redeemed loyalty points pay; only sales redeem them."""

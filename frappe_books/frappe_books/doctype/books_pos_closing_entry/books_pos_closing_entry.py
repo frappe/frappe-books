@@ -94,15 +94,31 @@ class BooksPOSClosingEntry(Document):
 
 	@frappe.whitelist()
 	def preview(self):
-		"""Fill the closing amounts a save would store, without saving. Counted cash, if any, sets the cash methods' amounts."""
+		"""Fill the closing amounts a save would store, without saving. Counted cash, if any, sets the cash methods' amounts.
+
+		A new count starts from the opening one.
+		"""
 		check_preview_permission(self)
 		if not (self.pos_opening_entry or open_shift_name()):
 			# Without a shift of their own, the user picks the one to close.
 			return
 		self.set_pos_opening_entry()
+		self.set_closing_cash()
 		self.set_closing_amounts()
 		if self.closing_cash:
 			self.split_counted_cash()
+
+	def set_closing_cash(self):
+		"""Start a count from the denominations the shift opened with, and their counts."""
+		if self.closing_cash:
+			return
+		opening_cash = frappe.get_all(
+			"Books Opening Cash",
+			filters={"parent": self.pos_opening_entry, "parenttype": "Books POS Opening Entry"},
+			fields=["denomination", "count"],
+			order_by="idx",
+		)
+		self.set("closing_cash", opening_cash)
 
 	def set_pos_opening_entry(self):
 		"""Close the user's own open shift unless they picked one they can read, and show whose shift it is."""

@@ -17,7 +17,8 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { InvoiceItem } from './InvoiceItem';
 import type { TaxSummary } from './TaxSummary';
 
-// A new rate for rows priced by the server follows these.
+// A new rate for rows priced by the server follows these;
+// a return keeps its original's rates.
 const RATE_SOURCE_FIELDS = [
   'party',
   'date',
@@ -208,7 +209,8 @@ export abstract class Invoice extends FrappeDoc {
   };
 
   override async change(arg: ChangeArg) {
-    if (arg.changed && RATE_SOURCE_FIELDS.includes(arg.changed)) {
+    const isRateSourceChange = RATE_SOURCE_FIELDS.includes(arg.changed ?? '');
+    if (isRateSourceChange && !this.isReturn) {
       this.repriceRows();
     }
 

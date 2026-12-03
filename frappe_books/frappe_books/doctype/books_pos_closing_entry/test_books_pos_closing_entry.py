@@ -137,6 +137,15 @@ class IntegrationTestBooksPOSClosingEntry(IntegrationTestCase):
 
 		self.assertRaises(frappe.LinkExistsError, frappe.get_doc(opening.doctype, opening.name).cancel)
 
+	def test_an_open_shift_that_took_payments_cannot_be_cancelled(self):
+		opening = open_shift(100)
+		invoice = self._pos_invoice()
+		pay_pos_invoice(invoice.name, [{"mode_of_payment": "Cash", "amount": invoice.base_grand_total}])
+
+		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.cancel)
+		close_shift(opening, 100 + invoice.base_grand_total).cancel()
+		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.reload().cancel)
+
 	def test_preview_fills_the_open_shift_amounts_without_saving(self):
 		opening = open_shift(100)
 		invoice = self._pos_invoice()

@@ -200,7 +200,7 @@ class IntegrationTestBooksPOSOpeningEntry(IntegrationTestCase):
 def set_pos_accounts():
 	"""Configure POS accounts and start without an open shift, as tests in a class share one transaction."""
 	while shift := any_open_shift():
-		frappe.get_doc("Books POS Opening Entry", shift).cancel()
+		frappe.get_doc({"doctype": "Books POS Closing Entry", "pos_opening_entry": shift}).insert().submit()
 	counter = make_account("POS Counter", account_type="Cash")
 	write_off = make_account("POS Write Off", root_type="Expense", account_type="Expense Account")
 	frappe.db.set_single_value(

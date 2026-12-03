@@ -91,12 +91,16 @@ function getEntries(groups: SidebarRoot[]): SidebarEntry[] {
   );
 }
 
+/** Entries of the route's doctype; a filtered list owns its records, but no other list. */
 function getMatchingEntries(
   groups: SidebarRoot[],
   route: SidebarRoute
 ): SidebarEntry[] {
   const path = getSidebarPath(route);
-  return getEntries(groups).filter(({ item }) =>
-    matchesSidebarPath(path, item.route)
+  const isRecord = !!route.meta.sidebarPath;
+  return getEntries(groups).filter(
+    ({ item }) =>
+      (isRecord || !item.filters?.length) &&
+      matchesSidebarPath(path, item.route)
   );
 }

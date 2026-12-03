@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { loadFrappeModels } from './helpers/models.mjs';
 import {
+  dialog,
   frappeModels,
   fyo,
   getDocType,
@@ -41,6 +42,36 @@ test('a fully billed shipment does not offer an invoice', () => {
   assert.equal(makeInvoice.condition(shipment), true);
   shipment.per_billed = 100;
   assert.equal(makeInvoice.condition(shipment), false);
+});
+
+test('a fully returned shipment does not offer a return', () => {
+  const settings = fyo.singles.AccountingSettings;
+  fyo.singles.AccountingSettings = { enable_invoice_returns: true };
+  const makeReturn = getAction('DeliveryNote', 'Return');
+  const shipment = newFrappeDoc('DeliveryNote', {
+    docstatus: 1,
+    per_returned: 50,
+  });
+
+  assert.equal(makeReturn.condition(shipment), true);
+  shipment.per_returned = 100;
+  assert.equal(makeReturn.condition(shipment), false);
+  fyo.singles.AccountingSettings = settings;
+});
+
+test("a mapped document action shows the mapper's error", async () => {
+  const message = 'SHPM-1008 is already fully returned.';
+  stubFrappe(() => ({ status: 417, body: { errors: [{ message }] } }));
+  const shown = [];
+  dialog.confirm = ({ title, onCancel }) => {
+    shown.push(title);
+    void onCancel();
+  };
+  const shipment = await getSaved('DeliveryNote', 'SHPM-1008');
+
+  await getAction('DeliveryNote', 'Return').action(shipment, router);
+
+  assert.equal(shown.length, 1);
 });
 
 // By source: each action that builds a document with a mapper of the source, the mapper, and what it builds.

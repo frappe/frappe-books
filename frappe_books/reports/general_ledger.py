@@ -50,7 +50,7 @@ def get_data(filters) -> list[dict]:
 	conditions = _conditions(filters)
 	group_field = GROUP_FIELDS.get(filters.get("group_by") or "none")
 	opening_field = group_field if group_field in OPENING_GROUP_FIELDS else None
-	openings = _opening_balances(conditions, filters.get("from_date"), opening_field)
+	openings = _opening_balances(conditions, filters, opening_field)
 	groups = _grouped_entries(_period_entries(conditions, filters), openings, group_field)
 	index = count(1)
 	rows = []
@@ -81,12 +81,17 @@ def _conditions(filters):
 	return conditions
 
 
-def _opening_balances(conditions, from_date, group_field):
-	if not from_date:
+def _shows_opening(filters):
+	"""A period shows its opening balance, but a document has none to show."""
+	return bool(filters.get("from_date")) and filters.get("group_by") != "reference_name"
+
+
+def _opening_balances(conditions, filters, group_field):
+	if not _shows_opening(filters):
 		return {}
 	rows = frappe.get_list(
 		DOCTYPE,
-		filters=[*conditions, ["posting_date", "<", from_date]],
+		filters=[*conditions, ["posting_date", "<", filters["from_date"]]],
 		fields=[group_field, BALANCE] if group_field else [BALANCE],
 		group_by=group_field,
 		order_by=group_field,
@@ -124,7 +129,7 @@ def _group_rows(key, entries, opening, filters, index):
 	for row in rows if filters.get("ascending") else reversed(rows):
 		balance += row["debit"] - row["credit"]
 		row["balance"] = balance
-	if filters.get("from_date") and filters.get("group_by") != "reference_name":
+	if _shows_opening(filters):
 		rows.insert(0, _opening_row(key, opening, filters.get("group_by")))
 	if filters.get("group_by") in GROUP_FIELDS:
 		rows += [_total_row(rows, balance), {}]

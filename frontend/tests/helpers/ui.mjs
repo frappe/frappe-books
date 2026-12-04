@@ -45,6 +45,7 @@ await build({
       export { default as ReportPage } from './src/pages/Report.vue';
       export { default as BaseDashboardChart } from './src/pages/Dashboard/BaseDashboardChart.vue';
       export { default as Paginator } from './src/components/Paginator.vue';
+      export { default as ChartOfAccounts } from './src/pages/ChartOfAccounts.vue';
     `,
     resolveDir: frontend,
   },
@@ -65,7 +66,7 @@ await build({
         }));
         // Components under test keep their script; the rest are stubs.
         const tested =
-          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|ReportPrintView|pages\/Report|BaseDashboardChart|Paginator|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
+          /\/(FilterLinkInput|FilterValueInput|Link|MultiLabelLink|GetStarted|ReportPrintView|pages\/Report|pages\/ChartOfAccounts|BaseDashboardChart|Paginator|StatusPill|Currency|Float|Int|ExchangeRate|Controls\/Select|Controls\/AutoComplete|Controls\/Color)\.vue$/;
         builder.onLoad({ filter: tested }, async (args) => ({
           contents: (await readFile(args.path, 'utf8')).match(
             /<script[^>]*>([\s\S]*?)<\/script>/
@@ -121,6 +122,7 @@ export const {
   ReportPage,
   BaseDashboardChart,
   Paginator,
+  ChartOfAccounts,
 } = createRequire(import.meta.url)(output);
 
 // No scheduled preview runs by itself, so none reaches a later test's stub.

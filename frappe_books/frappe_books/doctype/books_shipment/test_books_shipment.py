@@ -16,6 +16,7 @@ from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchas
 from frappe_books.frappe_books.doctype.books_shipment.books_shipment import make_return, make_sales_invoice
 from frappe_books.tests.accounting import (
 	ensure_user,
+	foreign_currency,
 	ledger_entries,
 	make_account,
 	make_invoice,
@@ -399,6 +400,20 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		invoice.make_auto_stock_transfer = 1
 		invoice.insert().submit()
 		self.assertEqual(stock_quantity(item.name, "Stores"), 1)
+
+	def test_invoice_in_another_currency_bills_a_shipment_at_its_value(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		receivable = make_account("Receivable", account_type="Receivable").name
+		party = make_party(receivable, currency=foreign_currency()).name
+		shipment = self._make_shipment(item, quantity=2, rate=80, party=party)
+		shipment.submit()
+
+		with patch("frappe_books.accounting.invoice.exchange_rate", return_value=80):
+			invoice = make_sales_invoice(shipment.name)
+
+		self.assertEqual((invoice.items[0].rate, invoice.grand_total), (1, 2))
+		self.assertEqual(invoice.base_grand_total, shipment.grand_total)
 
 	def test_invoice_cancel_and_delete_keep_the_shipment_it_bills(self):
 		item, _cogs, _stock = self._tracked_item()

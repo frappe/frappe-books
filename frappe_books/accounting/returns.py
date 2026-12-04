@@ -11,6 +11,9 @@ from frappe_books.accounting.money import as_decimal, currency_unit, rounded, su
 from frappe_books.inventory.stock import parse_serial_numbers
 from frappe_books.settings import require_feature
 
+# The row field that links a return row to the original row it takes back.
+RETURN_ROW_FIELD = "return_against_row"
+
 
 def map_return(invoice_doctype, invoice_name):
 	"""Return an unsaved credit note or purchase return for the whole invoice."""
@@ -32,7 +35,7 @@ def map_return(invoice_doctype, invoice_name):
 					"loyalty_points",
 				],
 			},
-			item_doctype: {"doctype": item_doctype},
+			item_doctype: {"doctype": item_doctype, "field_map": {"name": RETURN_ROW_FIELD}},
 			"Books Applied Coupon Codes": {"doctype": "Books Applied Coupon Codes", "ignore": True},
 		},
 		postprocess=_prepare_return,
@@ -49,18 +52,16 @@ def _prepare_return(invoice, credit_note):
 
 
 def return_unreturned_rows(original, return_doc):
-	"""Negate each row, limited to what earlier returns have not taken back."""
+	"""Negate each row, limited to what earlier returns have not taken back of its original row."""
 	# Imported here: inventory.returns imports this module.
-	from frappe_books.inventory.returns import batch_quantities, remaining_quantities
+	from frappe_books.inventory.returns import unreturned_quantities
 
 	returned_rows = _submitted_returns(original)[1]
-	remaining = remaining_quantities(batch_quantities(original.items), returned_rows)
+	left = unreturned_quantities(original, returned_rows)
 	returned_serials = {serial for row in returned_rows for serial in parse_serial_numbers(row.serial_number)}
 	rows = []
 	for row in return_doc.items:
-		key = (row.item, row.batch or "")
-		quantity = min(abs(as_decimal(row.quantity)), remaining[key])
-		remaining[key] -= quantity
+		quantity = min(abs(as_decimal(row.quantity)), left[row.get(RETURN_ROW_FIELD)])
 		if quantity > 0:
 			_negate_row(row, quantity, returned_serials)
 			rows.append(row)
@@ -123,22 +124,29 @@ def _validate_returned_rows(original, returned_rows, rows):
 	numbers are the original's, or those the transfers made from it picked."""
 	# Imported here: inventory.returns imports this module.
 	from frappe_books.inventory.invoice_transfer import transferred_rows
-	from frappe_books.inventory.returns import _validate_serial_numbers, validate_moved_quantities
+	from frappe_books.inventory.returns import (
+		_validate_serial_numbers,
+		validate_moved_quantities,
+		validate_returned_row_quantities,
+	)
 
 	validate_moved_quantities(
 		original, [*returned_rows, *rows], _("Returns of {0} exceed the quantity of {1} in {2}.")
 	)
+	validate_returned_row_quantities(original, returned_rows, rows)
 	_validate_serial_numbers(original, returned_rows, rows, [*original.items, *transferred_rows(original)])
 
 
 def _validate_returned_rates(invoice, original):
-	"""A return credits each item at most at what it was sold for per stock unit, net of discount and with
-	tax, as ERPNext caps a returned rate."""
+	"""A return credits each row at most at what its original row sold for per stock unit, net of discount
+	and with tax, as ERPNext caps a returned rate; a row without a link at most at the item's highest."""
+	sold_rows = {row.name: _unit_value(original, row) for row in original.items}
 	sold = {}
 	for row in original.items:
-		sold[row.item] = max(sold.get(row.item, 0), _unit_value(original, row))
+		sold[row.item] = max(sold.get(row.item, 0), sold_rows[row.name])
 	for row in invoice.items:
-		if row.item in sold and _unit_value(invoice, row) > sold[row.item] + _unit_rounding(invoice, row):
+		limit = sold_rows.get(row.get(RETURN_ROW_FIELD), sold.get(row.item))
+		if limit is not None and _unit_value(invoice, row) > limit + _unit_rounding(invoice, row):
 			frappe.throw(
 				_("Row #{0}: {1} cannot be returned at more than it was sold for in {2}.").format(
 					row.idx, row.item, original.name
@@ -170,22 +178,25 @@ def _validate_value(invoice, original, returns, returned_row_count):
 
 
 def share_fixed_row_discounts(credit_note, original):
-	"""Give each fixed row discount of a return its share of the original's, by quantity."""
-	per_unit = _fixed_discounts_per_unit(original.items)
+	"""Give each fixed row discount of a return its share of its original row's, by quantity; a row
+	without a link its share of its item's and batch's."""
+	per_row = _fixed_discounts_per_unit(original.items, lambda row: row.name)
+	per_item = _fixed_discounts_per_unit(original.items, lambda row: (row.item, row.batch))
 	for row in credit_note.items:
 		if row.set_item_discount_amount:
-			share = per_unit[row.item, row.batch] * abs(as_decimal(row.quantity))
+			unit_discount = per_row.get(row.get(RETURN_ROW_FIELD), per_item[row.item, row.batch])
+			share = unit_discount * abs(as_decimal(row.quantity))
 			row.item_discount_amount = rounded(share, credit_note.get("currency"))
 
 
-def _fixed_discounts_per_unit(rows):
+def _fixed_discounts_per_unit(rows, key):
 	discounts = defaultdict(as_decimal)
 	quantities = defaultdict(as_decimal)
 	for row in rows:
 		if row.set_item_discount_amount:
-			discounts[row.item, row.batch] += as_decimal(row.item_discount_amount)
-			quantities[row.item, row.batch] += abs(as_decimal(row.quantity))
-	return defaultdict(as_decimal, {key: discounts[key] / quantities[key] for key in discounts})
+			discounts[key(row)] += as_decimal(row.item_discount_amount)
+			quantities[key(row)] += abs(as_decimal(row.quantity))
+	return defaultdict(as_decimal, {group: discounts[group] / quantities[group] for group in discounts})
 
 
 def update_return_status(return_invoice, *, include_current):
@@ -223,7 +234,7 @@ def _submitted_returns(original, *, exclude=None):
 			"parentfield": "items",
 			"parent": ["in", [row.name for row in returns]],
 		},
-		fields=["item", "batch", "quantity", "serial_number"],
+		fields=["item", "batch", "quantity", "serial_number", RETURN_ROW_FIELD],
 	)
 	return returns, rows
 

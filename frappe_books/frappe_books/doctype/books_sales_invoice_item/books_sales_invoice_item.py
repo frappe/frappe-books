@@ -33,6 +33,7 @@ class BooksSalesInvoiceItem(InvoiceItemController):
 		qty: DF.Float
 		quantity: DF.Float
 		rate: DF.Currency
+		return_against_row: DF.Data | None
 		serial_number: DF.Text | None
 		set_item_discount_amount: DF.Check
 		stock_not_transferred: DF.Float

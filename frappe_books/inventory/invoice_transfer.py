@@ -6,11 +6,13 @@ from frappe.model.delete_doc import raise_link_exists_exception
 from frappe.model.mapper import get_mapped_doc
 
 from frappe_books.accounting.money import as_decimal
+from frappe_books.accounting.returns import RETURN_ROW_FIELD
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.inventory.returns import (
 	batch_quantities,
 	remaining_quantities,
 	returned_rows,
+	unreturned_quantities,
 	validate_moved_quantities,
 )
 from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
@@ -412,48 +414,58 @@ def _returned_transfers(invoice) -> list[str]:
 
 
 def _returnable(doctype, name):
-	"""What a transfer has left to take back: its quantities by item and batch, and its serial numbers."""
+	"""What a transfer has left to take back, row by row: its quantity and serial numbers."""
 	transfer = frappe.get_doc(doctype, name)
 	returned = returned_rows(transfer)
 	taken = {serial for row in returned for serial in parse_serial_numbers(row.serial_number)}
-	serials = defaultdict(list)
-	for row in transfer.items:
-		serials[row.item] += [s for s in parse_serial_numbers(row.serial_number) if s not in taken]
-	quantities = remaining_quantities(batch_quantities(transfer.items), returned)
-	return frappe._dict(name=name, quantities=quantities, serials=serials)
+	left = unreturned_quantities(transfer, returned)
+	rows = [
+		frappe._dict(
+			name=row.name,
+			key=(row.item, row.batch or ""),
+			left=left[row.name],
+			serials=[serial for serial in parse_serial_numbers(row.serial_number) if serial not in taken],
+		)
+		for row in transfer.items
+	]
+	return frappe._dict(name=name, rows=rows)
 
 
 def _split_return_row(row, originals):
-	"""Split a return row over the original transfers, in order, by what each has left to take back.
-	What none has left stays on the first, whose return checks then refuse it."""
+	"""Split a return row over the original transfers' rows, in order, by what each has left to take back,
+	linking each part to its row. What none has left stays on the first transfer, unlinked, whose return
+	checks then refuse it."""
 	key = (row["item"], row["batch"] or "")
 	quantity = abs(as_decimal(row["quantity"]))
 	listed = parse_serial_numbers(row["serial_number"])
 	parts = []
 	for original in originals:
-		left = original.serials[row["item"]]
-		if listed:
-			serials = [serial for serial in listed if serial in left]
-			count = as_decimal(len(serials))
-		else:
-			# An invoice row may leave its serial numbers to the transfer, which picks them.
-			count = min(quantity, max(original.quantities[key], 0))
-			serials = left[: int(count)]
-		if not count:
-			continue
-		parts.append((original.name, _return_part(row, count, serials)))
-		original.quantities[key] -= count
-		original.serials[row["item"]] = [serial for serial in left if serial not in serials]
-		listed = [serial for serial in listed if serial not in serials]
-		quantity -= count
-		if quantity <= 0:
-			return parts
-	return [*parts, (originals[0].name, _return_part(row, quantity, listed))]
+		for source in original.rows:
+			if source.key != key:
+				continue
+			if listed:
+				serials = [serial for serial in listed if serial in source.serials]
+				count = as_decimal(len(serials))
+			else:
+				# An invoice row may leave its serial numbers to the transfer, which picks them.
+				count = min(quantity, max(source.left, 0))
+				serials = source.serials[: int(count)]
+			if not count:
+				continue
+			parts.append((original.name, _return_part(row, count, serials, source.name)))
+			source.left -= count
+			source.serials = [serial for serial in source.serials if serial not in serials]
+			listed = [serial for serial in listed if serial not in serials]
+			quantity -= count
+			if quantity <= 0:
+				return parts
+	return [*parts, (originals[0].name, _return_part(row, quantity, listed, None))]
 
 
-def _return_part(row, quantity, serials):
+def _return_part(row, quantity, serials, source_row):
 	return {
 		**row,
+		RETURN_ROW_FIELD: source_row,
 		"quantity": -quantity,
 		"transfer_quantity": -quantity / as_decimal(row["unit_conversion_factor"]),
 		"serial_number": "\n".join(serials) or None,

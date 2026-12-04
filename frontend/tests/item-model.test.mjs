@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getBooksMeta } from './helpers/doctypes.mjs';
 import {
-  errors,
   frappeModels,
   fyo,
   getSchema,
@@ -104,7 +103,10 @@ test('a saved item keeps its set-once fields and hides tracking it did not use',
 test('the item form shows bad values at their fields, as the server refuses them', async () => {
   fyo.singles.AccountingSettings = { country: 'India' };
   const item = newFrappeDoc('Item', { name: 'Mug' });
-  await assert.rejects(item.set('barcode', '123'), errors.ValidationError);
+  await assert.rejects(item.set('barcode', '123'), {
+    name: 'ValidationError',
+    message: 'Barcode must contain exactly 12 digits.',
+  });
   await assert.rejects(item.set('rate', fyo.pesa(-1)), {
     name: 'ValidationError',
     message: 'Value cannot be negative for Books Item: Rate',

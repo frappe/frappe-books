@@ -311,7 +311,15 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 	def test_returns_take_quantities_back_and_other_shipments_send_them(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=2, rate=10)
-		shipment = self._make_shipment(item, quantity=-2, rate=25)
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"Quantity must be greater than zero",
+			self._make_shipment,
+			item,
+			quantity=-2,
+			rate=25,
+		)
+		shipment = self._make_shipment(item, quantity=2, rate=25)
 		shipment.submit()
 
 		returned = self._make_shipment(item, quantity=1, rate=25, return_against=shipment.name)

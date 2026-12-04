@@ -260,14 +260,11 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		self.assertEqual((row.quantity, row.transfer_quantity, row.qty), (-1, -1, -1))
 		self.assertLess(credit_note.grand_total, 0)
 
-	def test_other_invoices_have_positive_quantities(self):
+	def test_other_invoices_refuse_negative_quantities(self):
 		invoice = self._make_invoice()
 		invoice.items[0].quantity = -2
 
-		invoice.save()
-
-		row = invoice.items[0]
-		self.assertEqual((row.quantity, row.transfer_quantity, row.qty), (2, 2, 2))
+		self.assertRaisesRegex(frappe.ValidationError, "Quantity must be greater than zero", invoice.save)
 
 	def test_items_follow_their_item_usage(self):
 		purchase_item = make_item(self.income.name, self.expense.name, item_usage="Purchases")

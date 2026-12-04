@@ -1,9 +1,11 @@
+from decimal import Decimal
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_shipment.test_books_shipment import make_batch, seed_stock
-from frappe_books.tests.accounting import make_account, make_invoice, make_item, make_party
+from frappe_books.tests.accounting import make_account, make_invoice, make_item, make_party, make_tax
 
 
 class IntegrationTestInvoiceReturns(IntegrationTestCase):
@@ -60,6 +62,21 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 		credit_note.insert()
 
 		self.assertEqual((credit_note.items[0].rate, credit_note.grand_total), (100, -200))
+
+	def test_a_few_grams_of_an_item_sold_by_the_kilogram_can_come_back(self):
+		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name
+		tax = make_tax(make_account("Return Tax", root_type="Liability").name, rate=18).name
+		item = make_item(self.income.name, expense, tax, unit="Kg").name
+		invoice = self._submitted_invoice(item, rate="5.79", quantity="2.354")
+
+		credit_note = map_return(invoice.doctype, invoice.name)
+		credit_note.items[0].update({"quantity": "-0.001", "transfer_quantity": None})
+		credit_note.insert()
+
+		# A gram rounds to a cent, more per kilogram than 16.08 for 2.354 kg, but at the rate it was sold at.
+		self.assertEqual(
+			(credit_note.items[0].rate, credit_note.grand_total), (Decimal("5.79"), Decimal("-0.01"))
+		)
 
 	def _submitted_invoice(self, item, **row):
 		return make_invoice(

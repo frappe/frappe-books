@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GSTR1, getGstrJsonData, makeFyo } from './helpers/accounting.mjs';
+import {
+  GSTR1,
+  GSTR2,
+  getGstrJsonData,
+  makeFyo,
+} from './helpers/accounting.mjs';
 import { reportResult, stubServer } from './helpers/server.mjs';
 
 const GSTIN = '27AAAAA0000A1Z5';
@@ -66,5 +71,21 @@ test('GSTR lists the places by GST state code', async () => {
   assert.deepEqual(
     place.options.map((option) => option.value),
     ['07', '10', '27']
+  );
+});
+
+test('GSTR-1 lists exports and GSTR-2 unregistered suppliers as their own sections', async () => {
+  const fyo = await makeFyo();
+  fyo.store.indianStates = {};
+  const sections = (report) =>
+    report.getFilters().find((f) => f.fieldname === 'transferType').options;
+
+  assert.deepEqual(
+    sections(new GSTR1(fyo)).find(({ value }) => value === 'EXP'),
+    { value: 'EXP', label: 'Exports' }
+  );
+  assert.deepEqual(
+    sections(new GSTR2(fyo)).find(({ value }) => value === 'B2BUR'),
+    { value: 'B2BUR', label: 'B2B (Unregistered)' }
   );
 });

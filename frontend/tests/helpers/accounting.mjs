@@ -45,6 +45,7 @@ await build({
         getInvoiceSummary,
       } from './src/utils/dashboard';
       export { GSTR1 } from './reports/GoodsAndServiceTax/GSTR1';
+      export { GSTR2 } from './reports/GoodsAndServiceTax/GSTR2';
       export { getGstrJsonData } from './reports/GoodsAndServiceTax/gstExporter';
       export { call } from './src/web/api';
       export { getDocuments } from './src/frappe/api';
@@ -119,6 +120,7 @@ export const {
   appFyo,
   getReportDefaultFilters,
   GSTR1,
+  GSTR2,
   getGstrJsonData,
   call,
   getDocuments,

@@ -619,11 +619,23 @@ test('the coupon form shows what it showed and names a new coupon from its name'
   );
   assert.equal(pricingRule.create, false);
 
+  // As the server: a new coupon's edited name gives its code.
+  respond = ({ path, body }) => {
+    if (path !== '/api/v2/method/run_doc_method') {
+      return { data: [] };
+    }
+    const { document, kwargs } = body;
+    const code = document.coupon_name.replace(/\s+/g, '').toUpperCase();
+    const isNamed = document.__islocal && kwargs.changed.includes('coupon_name');
+    return { docs: [{ ...document, name: isNamed ? code.slice(0, 8) : document.name }] };
+  };
   const coupon = newFrappeDoc('CouponCode');
   await coupon.set('coupon_name', 'Save Twenty Five');
+  await coupon.whenFilled();
   assert.equal(coupon.name, 'SAVETWEN');
   await loadSaved(coupon);
   await coupon.set('coupon_name', 'Other');
+  await coupon.whenFilled();
   assert.equal(coupon.name, 'SAVETWEN');
 });
 

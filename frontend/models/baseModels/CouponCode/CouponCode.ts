@@ -1,7 +1,11 @@
-import { ChangeArg, FiltersMap, ListViewSettings } from 'fyo/model/types';
+import type { DocValueMap } from 'fyo/core/types';
+import { FiltersMap, ListViewSettings } from 'fyo/model/types';
 import { FrappeDoc } from 'src/frappe/document';
 
-/** Books Coupon Code, served by Frappe. The server names a coupon from its name. */
+/**
+ * Books Coupon Code, served by Frappe. A coupon is named by its code, which
+ * the server's preview makes from its name until the user types one.
+ */
 export class CouponCode extends FrappeDoc {
   static override doctype = 'Books Coupon Code';
   static override presentation = {
@@ -17,18 +21,13 @@ export class CouponCode extends FrappeDoc {
     ],
     fields: { pricing_rule: { create: false } },
   };
+  static override previewMethod = 'preview';
 
-  coupon_name?: string;
-
-  override async change(change: ChangeArg) {
-    await super.change(change);
-    // Mirrors the server's naming, so a new coupon shows its code as its name is typed.
-    const code = this.coupon_name
-      ?.replace(/\s+/g, '')
-      .toUpperCase()
-      .slice(0, 8);
-    if (change.changed === 'coupon_name' && this.notInserted && code) {
-      this.name = code;
+  /** A new coupon takes the code the server gives it. */
+  override applyPreview(previewed: DocValueMap) {
+    super.applyPreview(previewed);
+    if (this.notInserted && previewed.name) {
+      this.name = previewed.name as string;
     }
   }
 

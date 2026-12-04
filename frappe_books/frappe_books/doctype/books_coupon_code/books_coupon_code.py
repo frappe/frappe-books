@@ -10,6 +10,8 @@ from frappe.utils import getdate
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.commerce.pricing import coupon_uses, validate_dates, validate_range
+from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits
 from frappe_books.settings import require_feature
 
 
@@ -36,10 +38,22 @@ class BooksCouponCode(Document):
 	_DOCTYPE_NAME = "Books Coupon Code"
 
 	def autoname(self):
-		code = re.sub(r"\s+", "", self.coupon_name or "").upper()[:8]
+		code = coupon_code(self.coupon_name)
 		if not code:
 			frappe.throw("Coupon Name must contain at least one non-space character.")
 		self.name = code
+
+	@frappe.whitelist()
+	def preview(self, changed: list[str] | None = None):
+		"""Fill the code a new coupon takes from its name, without saving, for the form to show it.
+
+		A new name gives the code again, unless the user also typed one.
+		"""
+		check_preview_permission(self)
+		edited = Edits(changed).fields
+		code = coupon_code(self.coupon_name)
+		if self.is_new() and code and "coupon_name" in edited and "name" not in edited:
+			self.name = code
 
 	def validate(self):
 		require_feature("enable_coupon_code")
@@ -63,3 +77,8 @@ class BooksCouponCode(Document):
 			frappe.throw(_("Coupon validity cannot start before its pricing rule."))
 		if rule.valid_to and getdate(self.valid_to) > getdate(rule.valid_to):
 			frappe.throw(_("Coupon validity cannot end after its pricing rule."))
+
+
+def coupon_code(coupon_name):
+	"""The Books code of a coupon name: no spaces, upper case, at most 8 letters."""
+	return re.sub(r"\s+", "", coupon_name or "").upper()[:8]

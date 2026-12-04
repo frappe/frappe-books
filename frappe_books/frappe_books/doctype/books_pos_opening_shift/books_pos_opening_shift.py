@@ -65,15 +65,23 @@ class BooksPosOpeningShift(StatusMixin, Document):
 
 	@frappe.whitelist()
 	def preview(self):
-		"""Fill the opening cash amount a save expects, without saving."""
+		"""Fill the profile, a row per payment method and the opening cash amount, without saving."""
 		check_preview_permission(self)
 		self.set_pos_profile()
+		self.set_opening_amounts()
 		self.set_opening_cash_amount()
 
 	def set_pos_profile(self):
 		"""A shift sells with the profile POS Settings names, unless the cashier picks another."""
 		if not self.pos_profile:
 			self.pos_profile = frappe.db.get_single_value("Books Pos Settings", "pos_profile")
+
+	def set_opening_amounts(self):
+		"""A new shift lists every payment method, as the POS takes them all."""
+		if self.opening_amounts:
+			return
+		for method in frappe.get_all("Books Payment Method", pluck="name", order_by="creation desc"):
+			self.append("opening_amounts", {"payment_method": method, "amount": 0})
 
 	def set_opening_cash_amount(self):
 		"""The counted cash, if any, is the first cash method's opening amount."""

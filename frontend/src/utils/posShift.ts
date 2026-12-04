@@ -54,20 +54,15 @@ export function usePOSShift() {
 export type POSShift = ReturnType<typeof usePOSShift>;
 
 /**
- * A new shift with the POS Settings profile, a zero count of each cash
- * denomination and a zero amount per payment method; these are no edit of the user's.
+ * A new shift with a zero count of each cash denomination; this is no edit of
+ * the user's. Its preview fills the profile and a row per payment method.
  */
-export function newOpeningShift(paymentMethods: string[]): POSOpeningShift {
+export function newOpeningShift(): POSOpeningShift {
   const denominations = fyo.singles.Defaults?.pos_cash_denominations ?? [];
   return newFrappeDoc(ModelNameEnum.POSOpeningShift, {
-    pos_profile: fyo.singles.POSSettings?.pos_profile,
     opening_cash: denominations.map(({ denomination }) => ({
       denomination,
       count: 0,
-    })),
-    opening_amounts: paymentMethods.map((payment_method) => ({
-      payment_method,
-      amount: fyo.pesa(0),
     })),
   }) as POSOpeningShift;
 }

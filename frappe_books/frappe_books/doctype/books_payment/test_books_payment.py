@@ -314,6 +314,22 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		payment.preview()
 		self.assertEqual([row.amount for row in payment.payment_references], [100, 180])
 
+	def test_preview_fills_again_what_follows_the_edits(self):
+		frappe.db.set_value("Books Payment Method", "Cash", "account", self.cash.name)
+		other = make_account("Rules Other Cash", account_type="Cash").name
+
+		def preview(changed, **values):
+			payment = self._payment(self.invoice, payment_account=other, **values)
+			payment.payment_references[0].name = "ref-1"
+			payment.preview(changed=changed)
+			return payment
+
+		self.assertEqual(preview([]).payment_account, other)
+		self.assertEqual(preview(["payment_method"]).payment_account, self.cash.name)
+		# A reference edit gives its invoice's amount, and the payment amount follows it.
+		edited = preview(["payment_references", "payment_references.ref-1.reference_name"], amount=50)
+		self.assertEqual((edited.payment_references[0].amount, edited.amount), (180, 180))
+
 	def test_a_supplier_reference_is_a_purchase_invoice(self):
 		supplier = make_party(self.payable.name, role="Supplier")
 		payment = frappe.new_doc("Books Payment", party=supplier.name)

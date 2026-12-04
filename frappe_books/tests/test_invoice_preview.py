@@ -185,6 +185,47 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 
 		self.assertEqual(_rates(_preview(values, changed=["date"])), [95])
 
+	def test_a_row_edit_fills_what_follows_it(self):
+		other = make_item(self.income.name, self.expense.name, rate=40)
+		row = {"name": "row-1", "item": other.name, "quantity": 3, "transfer_quantity": 6, "rate": 100}
+		values = self._draft([row])
+
+		# Without edits, the sent rate stays and the quantity gives the transfer quantity.
+		self.assertEqual(_row(_preview(values), "rate", "qty"), (100, 3))
+		# A new item takes its own rate; a typed transfer quantity gives the quantity.
+		edited = _preview(values, changed=["items.row-1.item", "items.row-1.transfer_quantity"])
+		self.assertEqual(_row(edited, "rate", "quantity", "is_manual_rate"), (40, 6, 0))
+		typed = _preview(values, changed=["items.row-1.rate"])
+		self.assertEqual(_row(typed, "rate", "is_manual_rate"), (100, 1))
+		# Qty is the transfer quantity the item table shows.
+		self.assertEqual(
+			_row(_preview({**values, "items": [{**row, "qty": 5}]}, changed=["items.row-1.qty"]), "quantity"),
+			(5,),
+		)
+
+	def test_a_new_item_on_a_purchase_row_clears_its_batch(self):
+		payable = make_account("Preview Payable", root_type="Liability", account_type="Payable")
+		supplier = make_party(payable.name, role="Supplier")
+		row = {"name": "row-1", "item": self.item.name, "quantity": 1, "batch": "OLD-BATCH"}
+		values = {"party": supplier.name, "date": str(now_datetime()), "items": [row]}
+
+		for changed, batch in (([], "OLD-BATCH"), (["items.row-1.item"], None)):
+			invoice = frappe.get_doc({"doctype": "Books Purchase Invoice", **values, "__islocal": 1})
+			invoice.preview(changed=changed)
+			self.assertEqual(invoice.items[0].batch, batch)
+
+	def test_a_row_discounts_by_the_amount_or_the_percentage_typed(self):
+		row = {"name": "row-1", "item": self.item.name, "quantity": 1, "rate": 100, "tax": ""}
+		values = self._draft([{**row, "item_discount_percent": 10, "item_discount_amount": 5}])
+
+		amount = _preview(values, changed=["items.row-1.item_discount_amount"])
+		self.assertEqual(_row(amount, "set_item_discount_amount", "item_discounted_total"), (1, 95))
+		percent = _preview(
+			{**values, "items": [{**values["items"][0], "set_item_discount_amount": 1}]},
+			changed=["items.row-1.item_discount_percent"],
+		)
+		self.assertEqual(_row(percent, "set_item_discount_amount", "item_discounted_total"), (0, 90))
+
 	def test_only_whitelisted_methods_run(self):
 		with self.assertRaisesRegex(frappe.PermissionError, "not whitelisted"):
 			run_doc_method("calculate", _new_document(self.values))
@@ -277,3 +318,8 @@ def _price_list(item, rate):
 
 def _rates(invoice):
 	return [row["rate"] for row in invoice["items"]]
+
+
+def _row(invoice, *fields):
+	row = invoice["items"][0]
+	return tuple(row.get(field) for field in fields)

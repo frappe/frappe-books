@@ -154,9 +154,11 @@ def _unit_value(invoice, row):
 
 def _unit_rounding(invoice, row):
 	"""A row rounds its amount, discount and each tax, so a unit of another row can differ by that many
-	smallest units."""
+	smallest units, and a row of less than a unit by that many shared over its quantity: a few grams of an
+	item kept in kilograms differ by much more per kilogram."""
 	taxes = frappe.get_cached_doc("Books Tax", row.tax).details if row.tax else []
-	return currency_unit(invoice.get("currency")) * (2 + len(taxes))
+	units = min(abs(as_decimal(row.quantity)), 1)
+	return currency_unit(invoice.get("currency")) * (2 + len(taxes)) / units
 
 
 def _validate_value(invoice, original, returns, returned_row_count):

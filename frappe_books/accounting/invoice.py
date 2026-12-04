@@ -45,6 +45,17 @@ from frappe_books.status import StatusMixin
 
 # Besides the party and the date, the fields that standard rates follow.
 RATE_FIELDS = ("price_list", "currency", "exchange_rate")
+# The details a row takes from its item.
+ITEM_DETAILS = ("item_code", "description", "unit", "transfer_unit", "tax", "hsn_code", "account")
+# A row's price, details and other quantities follow these edits; a rate per transfer unit gives the rate.
+ROW_FOLLOWS = {
+	"item": ("rate", *ITEM_DETAILS),
+	"transfer_rate": ("rate",),
+	"transfer_unit": ("rate", "quantity"),
+	"quantity": ("qty", "transfer_quantity"),
+	"qty": ("quantity",),
+	"transfer_quantity": ("quantity",),
+}
 
 
 class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
@@ -60,6 +71,8 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 	party_account_type: str | None
 	# The item field that holds a row's income or expense account.
 	item_account_field: str
+	# The row fields the server fills again after a row's edits.
+	row_follows = ROW_FOLLOWS
 
 	def before_insert(self):
 		# Row accounts are the server's to fill for users who cannot write them.
@@ -151,12 +164,31 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		clear_followers(self, edited, self.follows)
 		if edited & {"party", "date", *RATE_FIELDS} and not self.get("return_against"):
 			_clear_standard_rates(self.items)
+		for row in self.items:
+			self.follow_row_edits(row, edits.of(row))
 
 	@property
 	def follows(self):
 		"""The fields the server fills from the party and the date; a quote has no party account."""
 		party_fields = ("currency", "exchange_rate", "account" if self.party_account_type else None)
 		return {"party": tuple(filter(None, party_fields)), "date": ("exchange_rate",)}
+
+	def follow_row_edits(self, row, edited):
+		"""Fill again what follows a row's edits.
+
+		A typed rate is the row's own; a new item or unit takes the standard rate again. Qty is the
+		transfer quantity as the item table shows it. A typed discount amount discounts by amount, and a
+		typed percentage by percentage.
+		"""
+		clear_followers(row, edited, self.row_follows)
+		if edited & {"rate", "transfer_rate"}:
+			row.is_manual_rate = 1
+		elif edited & {"item", "transfer_unit"}:
+			row.is_manual_rate = 0
+		if "qty" in edited:
+			row.transfer_quantity = row.qty
+		if "set_item_discount_amount" not in edited:
+			_follow_discount_edit(row, edited)
 
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
@@ -552,6 +584,13 @@ def _populate_currency(invoice, party_currency):
 		invoice.exchange_rate = 1
 	elif not invoice.get("exchange_rate"):
 		invoice.exchange_rate = exchange_rate(invoice.currency, company, invoice.date)
+
+
+def _follow_discount_edit(row, edited):
+	if "item_discount_amount" in edited:
+		row.set_item_discount_amount = 1
+	elif "item_discount_percent" in edited:
+		row.set_item_discount_amount = 0
 
 
 def _clear_standard_rates(rows):

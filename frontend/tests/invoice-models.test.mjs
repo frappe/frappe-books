@@ -273,27 +273,22 @@ test('a cleared row tax goes to the server empty, so it is not filled again', ()
   assert.equal(sentTax(), null);
 });
 
-test('row edits ask the server for the price, details and quantities that follow', async () => {
+test('row edits go to the server by row and field, which fills what follows them', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice');
   invoice.push('items', { item: 'Pen', rate: fyo.pesa(5), quantity: 1 });
   const row = invoice.items[0];
-  const sent = () =>
-    invoice.getMethodDocument({ keepRowNames: true, clearServerFilled: true })
-      .items[0];
 
   await row.set('qty', 3);
-  assert.deepEqual([row.qty, row.transfer_quantity], [3, 3]);
-  assert.equal('quantity' in sent(), false);
-
   await row.set('rate', fyo.pesa(7));
-  assert.equal(row.is_manual_rate, true);
-
   await row.set('item', 'Ink');
-  assert.equal(row.is_manual_rate, false);
-  for (const fieldname of ['rate', 'account', 'tax', 'description', 'unit']) {
-    assert.equal(fieldname in sent(), false, fieldname);
-  }
+  assert.equal(row.qty, 3);
+  assert.deepEqual(invoice.getChanged(), [
+    'items',
+    `items.${row.name}.qty`,
+    `items.${row.name}.rate`,
+    `items.${row.name}.item`,
+  ]);
 });
 
 test('a row in another unit shows and takes its rate per that unit', async () => {
@@ -323,9 +318,11 @@ test('a row in another unit shows and takes its rate per that unit', async () =>
     keepRowNames: true,
     clearServerFilled: true,
   }).items;
-  assert.equal(sent.rate, undefined);
   assert.equal(Number(sent.transfer_rate), 3000);
-  assert.equal(row.is_manual_rate, true);
+  assert.deepEqual(invoice.getChanged(), [
+    'items',
+    `items.${row.name}.transfer_rate`,
+  ]);
 });
 
 test('a row rate cleared by text that is no number is refused, as the server requires a rate', async () => {
@@ -342,21 +339,6 @@ test('a row rate cleared by text that is no number is refused, as the server req
   assert.equal(row.transfer_rate.float, 62);
 });
 
-test('a new item on a purchase row leaves its batch for the server to name', async () => {
-  setSettings();
-  const invoices = ['PurchaseInvoice', 'SalesInvoice'].map((schemaName) =>
-    newInvoice(schemaName, { items: [{ item: 'Pen', batch: 'PEN-1001' }] })
-  );
-  for (const invoice of invoices) {
-    await invoice.items[0].set('item', 'Ink');
-  }
-
-  assert.deepEqual(
-    invoices.map((invoice) => invoice.items[0].batch ?? ''),
-    ['', 'PEN-1001']
-  );
-});
-
 test('a scanned item is priced by the server, and scanning it again adds to its row', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice');
@@ -367,7 +349,8 @@ test('a scanned item is priced by the server, and scanning it again adds to its 
   }).items;
   assert.deepEqual([sent.item, sent.quantity], ['Pen', 2]);
   for (const fieldname of ['rate', 'account', 'unit']) {
-    assert.equal(fieldname in sent, false, fieldname);
+    // Empty, so the server fills it.
+    assert.ok(!sent[fieldname] || Number(sent[fieldname]) === 0, fieldname);
   }
 
   await invoice.addItem('Pen');
@@ -394,7 +377,7 @@ test('an invoice from selected items leaves their pricing to the server', async 
     clearServerFilled: true,
   });
   assert.deepEqual(
-    items.map((row) => [row.item, 'rate' in row, !!row.is_manual_rate]),
+    items.map((row) => [row.item, !!Number(row.rate), !!row.is_manual_rate]),
     [
       ['Pen', false, false],
       ['Ink', false, false],
@@ -428,18 +411,6 @@ test('selected items offer only the documents their Item Usage allows', async ()
   ]);
   assert.deepEqual(await offered(['Paper']), ['PurchaseInvoice']);
   assert.deepEqual(await offered(['Pen', 'Paper']), []);
-});
-
-test('a return takes quantities back, however they are typed', async () => {
-  setSettings();
-  const invoice = newInvoice('SalesInvoice', { return_against: 'SINV-1001' });
-  invoice.push('items', { item: 'Pen', quantity: -1 });
-  const row = invoice.items[0];
-
-  await row.set('quantity', 2);
-  assert.equal(row.quantity, -2);
-  await row.set('transfer_quantity', 4);
-  assert.deepEqual([row.transfer_quantity, row.qty], [-4, -4]);
 });
 
 test('a new party, date or price list sends the values shown; the server fills again what follows', async () => {

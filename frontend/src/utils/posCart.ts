@@ -42,8 +42,8 @@ export function addToCart(
 
 /**
  * Sets a cart row's quantity as the cart shows it. Restores it when the POS
- * location cannot supply it or the server refuses it, else leaves serial
- * numbers that no longer match to the server.
+ * location cannot supply it or the server refuses it. The server picks
+ * serial numbers again when they no longer match.
  */
 export function setCartQuantity(row: SalesInvoiceItem, quantity: number) {
   return queueCartChange(getSale(row), () => writeCartQuantity(row, quantity));
@@ -105,9 +105,12 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
   };
   try {
     await writeQuantity(row, field, quantity);
-    const rows = getItemRows(getSale(row), row.item, row.batch);
-    await validateStock(row.item as string, row.batch, rows);
-    refillSerialNumbers(row);
+    // A return brings stock back.
+    if (!row.isReturn) {
+      const rows = getItemRows(getSale(row), row.item, row.batch);
+      await validateStock(row.item as string, row.batch, rows);
+    }
+
     // The server refuses some quantities too, such as part of a whole-number unit.
     await getSale(row).whenFilled();
   } catch (error) {
@@ -135,9 +138,6 @@ export function getCartRowQuantity(row: SalesInvoiceItem): number {
 /** Sells a cart row in another unit; its stock quantity, and so its serial numbers, follow on the server. */
 export async function setCartUnit(row: SalesInvoiceItem, unit: string) {
   await row.set('transfer_unit', unit);
-  if (!row.isReturn) {
-    row.leaveToServer(['serial_number']);
-  }
 }
 
 /** Sets a cart row value as the cashier edits it; only the quantity field the cart shows is editable. */
@@ -151,9 +151,7 @@ export async function setPOSRowValue(
   }
 
   validateRowValue(row, field, value);
-  if (field !== 'transfer_rate') {
-    await row.set('set_item_discount_amount', field === 'item_discount_amount');
-  }
+  // The server discounts by the amount or the percentage, whichever was typed.
   await row.set(field, value);
 }
 
@@ -284,9 +282,9 @@ function toCartQuantity(row: SalesInvoiceItem, stockQuantity: number): number {
 }
 
 /**
- * Sets the row's quantity in `field`, which the row signs as its sale takes
- * it. A transfer quantity's stock quantity shows at once, for the stock
- * check; the server derives it again.
+ * Sets the row's quantity in `field`. A transfer quantity's stock quantity
+ * shows at once, for the stock check; the server derives it again, and signs
+ * both as the sale takes them.
  */
 async function writeQuantity(
   row: SalesInvoiceItem,
@@ -312,18 +310,6 @@ async function validateStock(
 
   if (doc.track_item) {
     await validatePOSStock(rows);
-  }
-}
-
-/**
- * Leaves a sale row's serial numbers to the server's preview, which picks
- * those in stock, when they no longer match its quantity; a return row
- * keeps the sold ones.
- */
-function refillSerialNumbers(row: SalesInvoiceItem) {
-  const quantity = row.quantity ?? 0;
-  if (quantity > 0 && getSerialNumberCount(row) !== quantity) {
-    row.leaveToServer(['serial_number']);
   }
 }
 

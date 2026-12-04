@@ -750,11 +750,8 @@ msgstr "Überziehungskonto"
 msgid "Barcode"
 msgstr ""
 
-#: frontend/models/baseModels/Item/Item.ts:116
-msgid "Barcode must be exactly 12 digits."
-msgstr ""
-
 #: frappe_books/frappe_books/doctype/books_item/books_item.py:63
+#: frontend/models/baseModels/Item/Item.ts:51
 msgid "Barcode must contain exactly 12 digits."
 msgstr ""
 

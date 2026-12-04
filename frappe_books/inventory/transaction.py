@@ -76,10 +76,13 @@ class StockTransactionController(SeriesNamingMixin, Document):
 
 	def before_submit(self):
 		transfers = self.transfer_rows()
-		# A return takes back stock that left, so an expired batch may come back.
-		if not self.get("return_against"):
+		if self.checks_batch_expiry():
 			validate_batch_expiry(transfers, self.posting_date)
 		validate_stock_available(transfers, self.posting_datetime())
+
+	def checks_batch_expiry(self):
+		"""A return takes back stock that left, so an expired batch may come back."""
+		return not self.get("return_against")
 
 	def before_cancel(self):
 		validate_stock_available(reverse_transfers(self.transfer_rows()), self.posting_datetime())
@@ -97,6 +100,10 @@ class StockTransactionController(SeriesNamingMixin, Document):
 class StockEntryController(StockTransactionController):
 	def before_validate(self):
 		self.calculate()
+
+	def checks_batch_expiry(self):
+		"""A material issue writes expired stock off, as ERPNext allows it."""
+		return self.purpose != "Material Issue"
 
 	def calculate(self):
 		"""Fill row warehouses, defaults and the total, without writing anything."""

@@ -6,6 +6,10 @@ from frappe import _
 from frappe.model.document import Document
 
 from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_row_followers
+
+# A row's new item gives its unit again.
+ITEM_FOLLOWS = {"item": ("unit",)}
 
 
 class BooksPriceList(Document):
@@ -30,9 +34,13 @@ class BooksPriceList(Document):
 	_DOCTYPE_NAME = "Books Price List"
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill each row's unit from its item, as a save would, for the form to show it."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill each row's unit from its item, as a save would, for the form to show it.
+
+		A row's new item gives its unit again.
+		"""
 		check_preview_permission(self)
+		clear_row_followers(self, Edits(changed), "price_list_item", ITEM_FOLLOWS)
 		for row in self.price_list_item:
 			row.get_invalid_links()
 

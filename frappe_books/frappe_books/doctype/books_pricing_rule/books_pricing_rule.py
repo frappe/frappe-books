@@ -7,8 +7,10 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.commerce.pricing import validate_dates, validate_range
+from frappe_books.frappe_books.doctype.books_price_list.books_price_list import ITEM_FOLLOWS
 from frappe_books.inventory.units import item_units
 from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_row_followers
 from frappe_books.series import SeriesNamingMixin
 
 # What /books says at each limit when it crosses the other limit of its pair.
@@ -83,9 +85,13 @@ class BooksPricingRule(SeriesNamingMixin, Document):
 	# end: auto-generated types
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill each applied item's unit from its item, as a save would, for the form to show it."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill each applied item's unit from its item, as a save would, for the form to show it.
+
+		A row's new item gives its unit again.
+		"""
 		check_preview_permission(self)
+		clear_row_followers(self, Edits(changed), "applied_items", ITEM_FOLLOWS)
 		for row in self.applied_items:
 			row.get_invalid_links()
 

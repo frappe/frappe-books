@@ -441,13 +441,17 @@ test('a price list or pricing rule row takes the unit of each item it is given',
     if (path !== '/api/v2/method/run_doc_method') {
       return { data: [] };
     }
-    // As the server's fetch_if_empty: an empty unit is the item's.
+    // As the server: an empty unit, or one whose item changed, is the item's.
     const table = body.document.price_list_item
       ? 'price_list_item'
       : 'applied_items';
     const rows = body.document[table].map((row) => {
       sent.push(row.unit ?? null);
-      return { ...row, unit: row.unit || units[row.item] };
+      const isNewItem = body.kwargs.changed.includes(
+        `${table}.${row.name}.item`
+      );
+      const unit = isNewItem ? null : row.unit;
+      return { ...row, unit: unit || units[row.item] };
     });
     return { docs: [{ ...body.document, [table]: rows }] };
   };
@@ -473,7 +477,7 @@ test('a price list or pricing rule row takes the unit of each item it is given',
     await row.set('unit', 'Kg');
     await doc.preview();
     assert.equal(row.unit, 'Kg');
-    assert.deepEqual(sent, [null, 'Gram', null, 'Kg']);
+    assert.deepEqual(sent, [null, 'Gram', 'Gram', 'Kg']);
   }
 });
 

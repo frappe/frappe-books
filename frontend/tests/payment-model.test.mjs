@@ -100,10 +100,10 @@ for (const [paymentType, from, to] of [
   });
 }
 
-test('the server fills an account again after the method or type it follows', async () => {
+test('a method edit goes to the server, which fills the account that follows it', async () => {
   const previews = [];
   stubFrappe(({ body }) => {
-    previews.push(body.document);
+    previews.push(body);
     return { docs: [{ ...body.document, payment_account: 'Bank' }] };
   });
   const payment = newFrappeDoc('Payment', { payment_account: 'Cash' });
@@ -111,18 +111,18 @@ test('the server fills an account again after the method or type it follows', as
   await payment.set('reference_id', 'CHQ-1');
   await payment.whenFilled();
   assert.equal(previews.length, 1);
-  assert.equal(previews[0].payment_account, 'Cash');
+  assert.equal(previews[0].document.payment_account, 'Cash');
 
   await payment.set('payment_method', 'Bank');
   await payment.whenFilled();
   assert.equal(previews.length, 2);
-  assert.equal('payment_account' in previews[1], false);
+  assert.deepEqual(previews[1].kwargs.changed, ['payment_method']);
 });
 
-test("a reference's amount is filled again for the invoice it now names", async () => {
+test("a reference's invoice edit goes to the server, which fills its amount again", async () => {
   const previews = [];
   stubFrappe(({ body }) => {
-    previews.push(body.document);
+    previews.push(body);
     return { docs: [body.document] };
   });
   const payment = newFrappeDoc('Payment', {
@@ -139,10 +139,12 @@ test("a reference's amount is filled again for the invoice it now names", async 
   await payment.payment_references[0].set('reference_name', 'SINV-2');
   await payment.whenFilled();
   assert.equal(previews.length, 1);
-  const [reference] = previews[0].payment_references;
+  const [reference] = previews[0].document.payment_references;
   assert.equal(reference.reference_name, 'SINV-2');
-  assert.equal('amount' in reference, false);
-  assert.equal('amount' in previews[0], false);
+  assert.deepEqual(previews[0].kwargs.changed, [
+    'payment_references',
+    `payment_references.${reference.name}.reference_name`,
+  ]);
 });
 
 test('payment links filter as they did', async () => {

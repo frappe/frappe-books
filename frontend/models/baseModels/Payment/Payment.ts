@@ -10,7 +10,7 @@ import { AccountFieldEnum, PaymentTypeEnum } from './types';
 
 /**
  * Books Payment, served by Frappe. Its `preview` fills the party, type,
- * accounts and amounts that a save would, while the user edits.
+ * accounts and amounts that a save would, again after each edit they follow.
  */
 export class Payment extends FrappeDoc {
   static override doctype = 'Books Payment';
@@ -64,13 +64,6 @@ export class Payment extends FrappeDoc {
   static override rowModels = {
     payment_references: PaymentFor,
     taxes: TaxSummary,
-  };
-  // What Books formulas recalculated after each edit.
-  static override refills = {
-    party: ['payment_type', 'account'],
-    payment_type: ['account', 'payment_account'],
-    payment_method: ['payment_account'],
-    payment_references: ['amount', 'payment_type'],
   };
 
   get isTransactional() {

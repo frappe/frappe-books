@@ -16,3 +16,9 @@ class IntegrationTestBooksTax(IntegrationTestCase):
 		tax = make_tax(ledger)
 		tax.details[0].payment_account = group
 		self.assertRaisesRegex(frappe.ValidationError, "Group account", tax.save)
+
+	def test_tax_account_cannot_repeat(self):
+		account = make_account("Output Tax", root_type="Liability", account_type="Tax").name
+		tax = make_tax(account)
+		tax.append("details", {"account": account, "rate": 5})
+		self.assertRaisesRegex(frappe.ValidationError, "entered twice", tax.save)

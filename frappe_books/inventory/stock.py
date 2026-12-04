@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Coalesce, Min, Sum
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, getdate
 
 from frappe_books.accounting.money import as_decimal, field_rounded, rounded
 from frappe_books.inventory.units import populate_units
@@ -31,6 +31,21 @@ def validate_batches(rows):
 	batch_items = _items_of("Books Batch", [row.get("batch") for row in rows])
 	for row in rows:
 		_validate_batch(row, items[row["item"]], batch_items)
+
+
+def validate_batch_expiry(transfers, date):
+	"""Stock cannot move through a batch after its expiry date, as ERPNext refuses it."""
+	batches = [row["batch"] for row in transfers if row.get("batch")]
+	if not batches:
+		return
+	expired = frappe.get_all(
+		"Books Batch",
+		filters=[["name", "in", batches], ["expiry_date", "is", "set"], ["expiry_date", "<", getdate(date)]],
+		fields=["name", "item"],
+		limit=1,
+	)
+	if expired:
+		frappe.throw(_("Batch {0} of Item {1} has expired.").format(expired[0].name, expired[0].item))
 
 
 def validate_listed_serial_numbers(rows):

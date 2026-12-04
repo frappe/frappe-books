@@ -62,6 +62,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 ## Masters and settings
 
+- A tax cannot list one account twice.
 - The expense account of a loyalty program is an expense ledger.
 - The conversion factor of an item's own stock unit is 1.
 - A price list is for selling, buying or both.

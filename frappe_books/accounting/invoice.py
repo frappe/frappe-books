@@ -37,10 +37,14 @@ from frappe_books.inventory.stock import (
 )
 from frappe_books.inventory.units import populate_units
 from frappe_books.permissions import check_preview_permission, reset_new_rows_above_permlevel
+from frappe_books.preview import Edits, clear_followers
 from frappe_books.regional import validate_hsn_codes
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.settings import require_feature, require_features, set_default_terms
 from frappe_books.status import StatusMixin
+
+# Besides the party and the date, the fields that standard rates follow.
+RATE_FIELDS = ("price_list", "currency", "exchange_rate")
 
 
 class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
@@ -123,16 +127,36 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		return sum_decimal(row_discount(self, row) for row in self.items)
 
 	@frappe.whitelist()
-	def preview(self, check_coupons: bool = False):
+	def preview(self, check_coupons: bool = False, changed: list[str] | None = None):
 		"""Calculate what a save would store, without saving, for a new document or an edited draft.
 
-		A POS sale's cart changes under its coupons, so its preview takes off the
+		`changed` names the fields the user edited since the last preview; what follows from them is
+		filled again. A POS sale's cart changes under its coupons, so its preview takes off the
 		ones that no longer apply, unless `check_coupons` asks why one does not.
 		"""
 		check_preview_permission(self)
 		self.set_number_series()
 		set_default_terms(self)
+		self.follow_edits(Edits(changed))
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
+
+	def follow_edits(self, edits):
+		"""Clear what follows from the edited fields, so that `calculate` fills it again.
+
+		A new party gives its account, currency and exchange rate, and a new date its exchange rate. Rows
+		take the rates of a new party, date, price list, currency or exchange rate, except on a return.
+		A field the user also edited stays.
+		"""
+		edited = edits.fields
+		clear_followers(self, edited, self.follows)
+		if edited & {"party", "date", *RATE_FIELDS} and not self.get("return_against"):
+			_clear_standard_rates(self.items)
+
+	@property
+	def follows(self):
+		"""The fields the server fills from the party and the date; a quote has no party account."""
+		party_fields = ("currency", "exchange_rate", "account" if self.party_account_type else None)
+		return {"party": tuple(filter(None, party_fields)), "date": ("exchange_rate",)}
 
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")

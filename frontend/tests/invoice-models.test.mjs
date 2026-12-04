@@ -430,44 +430,6 @@ test('selected items offer only the documents their Item Usage allows', async ()
   assert.deepEqual(await offered(['Pen', 'Paper']), []);
 });
 
-test('a new date fetches the exchange rate for it again', async () => {
-  setSettings();
-  const invoice = newInvoice('SalesInvoice', {
-    party: 'Acme',
-    currency: 'USD',
-    exchange_rate: 80,
-  });
-  invoice.push('items', { item: 'Pen', rate: fyo.pesa(5) });
-
-  await invoice.set('date', new Date('2026-01-15'));
-  const sent = invoice.getMethodDocument({
-    keepRowNames: true,
-    clearServerFilled: true,
-  });
-  assert.equal('exchange_rate' in sent, false);
-  assert.equal(sent.currency, 'USD');
-  assert.equal('rate' in sent.items[0], false);
-});
-
-test("a new date or exchange rate keeps a return's rates", async () => {
-  setSettings();
-  const invoice = newInvoice('SalesInvoice', {
-    party: 'Acme',
-    currency: 'USD',
-    exchange_rate: 80,
-    return_against: 'SINV-1001',
-  });
-  invoice.push('items', { item: 'Pen', rate: fyo.pesa(5) });
-
-  await invoice.set('date', new Date('2026-01-15'));
-  await invoice.set('exchange_rate', 82);
-  const sent = invoice.getMethodDocument({
-    keepRowNames: true,
-    clearServerFilled: true,
-  });
-  assert.equal(Number(sent.items[0].rate), 5);
-});
-
 test('a return takes quantities back, however they are typed', async () => {
   setSettings();
   const invoice = newInvoice('SalesInvoice', { return_against: 'SINV-1001' });
@@ -480,28 +442,31 @@ test('a return takes quantities back, however they are typed', async () => {
   assert.deepEqual([row.transfer_quantity, row.qty], [-4, -4]);
 });
 
-test('a new party or price list prices rows again, except manual and free ones', async () => {
+test('a new party, date or price list sends the values shown; the server fills again what follows', async () => {
   setSettings();
-  const invoice = newInvoice('SalesInvoice');
-  invoice.push('items', { item: 'Pen', rate: fyo.pesa(5) });
-  invoice.push('items', {
-    item: 'Ink',
-    rate: fyo.pesa(9),
-    is_manual_rate: true,
-  });
-  invoice.push('items', { item: 'Cap', is_free_item: true });
+  for (const schemaName of ['SalesInvoice', 'PurchaseInvoice', 'SalesQuote']) {
+    const invoice = newInvoice(schemaName, {
+      currency: 'USD',
+      exchange_rate: 80,
+    });
+    invoice.push('items', { item: 'Pen', rate: fyo.pesa(5) });
 
-  await invoice.set('party', 'Acme');
-  const sent = invoice.getMethodDocument({
-    keepRowNames: true,
-    clearServerFilled: true,
-  });
-  assert.equal('account' in sent, false);
-  assert.equal('currency' in sent, false);
-  assert.deepEqual(
-    sent.items.map((row) => 'rate' in row),
-    [false, true, true]
-  );
+    await invoice.set('party', 'Acme');
+    await invoice.set('date', new Date('2026-01-15'));
+    await invoice.set('price_list', 'Retail');
+    const sent = invoice.getMethodDocument({
+      keepRowNames: true,
+      clearServerFilled: true,
+    });
+    assert.equal(sent.currency, 'USD', schemaName);
+    assert.equal(sent.exchange_rate, 80, schemaName);
+    assert.equal(Number(sent.items[0].rate), 5, schemaName);
+    assert.deepEqual(
+      invoice.getChanged(),
+      ['party', 'date', 'price_list'],
+      schemaName
+    );
+  }
 });
 
 test('amounts show in the party currency, base amounts in the company one', () => {

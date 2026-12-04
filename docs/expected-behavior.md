@@ -14,11 +14,12 @@ When Books differs from ERPNext and nobody decided that here, treat the differen
 
 The server owns every business rule. The client shows what the server decides. A client check is allowed only as fast feedback for a server rule, with the same message.
 
-When the user edits a form, the client sends the document to the server preview. The server decides which values follow from the edit.
+When the user edits a form, the client sends the edited fields to the server preview. The server decides which values follow from the edit. `docs/server-rules.md` lists each rule the client held and what the server does with it.
 
 ## Numbers
 
 - Rates per stock unit are stored to 9 decimals. A rate per stock unit can be less than the smallest currency unit, for example a gram of an item sold by the kilogram.
+- Exchange rates are stored to 9 decimals.
 - Amounts, totals, taxes and outstanding are stored to the currency precision.
 - Round only a final value: a value that is stored or compared. Round it to the precision of its field.
 
@@ -48,7 +49,9 @@ When the user edits a form, the client sends the document to the server preview.
 - A stock movement row cannot move stock into the location it leaves.
 - An invoice made from a shipment or purchase receipt bills only what is left after returns.
 - A shipment or purchase receipt made from an invoice in another currency takes the rates and fixed discounts in the company currency.
-- A purchase return takes stock at the cost its purchase receipt received it at.
+- An invoice in another currency bills a shipment or purchase receipt at its value in the invoice currency.
+- A purchase return takes stock at the cost its purchase receipt received it at. If no stock is left at that cost, it takes the oldest stock (first in, first out).
+- Stock cannot move through an expired batch. A material issue can take it, to write it off.
 
 ## Point of Sale
 

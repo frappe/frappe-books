@@ -11,7 +11,6 @@ import { ValidationError } from 'fyo/utils/errors';
 import { getMappedDocAction } from 'models/helpers';
 import { isHsnCodeHidden } from 'models/regionalModels/in/hsnCode';
 import { ModelNameEnum } from 'models/types';
-import { Money } from 'pesa';
 import { FrappeDoc } from 'src/frappe/document';
 import { getFrappeRows } from 'src/frappe/list';
 import { AccountRootTypeEnum } from '../Account/types';
@@ -51,11 +50,6 @@ export class Item extends FrappeDoc {
         throw new ValidationError(
           this.fyo.t`Barcode must be exactly 12 digits.`
         );
-      }
-    },
-    rate: (value: DocValue) => {
-      if ((value as Money).isNegative()) {
-        throw new ValidationError(this.fyo.t`Rate can't be negative.`);
       }
     },
   };

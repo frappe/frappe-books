@@ -376,26 +376,28 @@ test('a save waits for the fills of the last edit', async () => {
   const requests = stubDocument(savedPen, ({ path, body }) => {
     if (path.endsWith('run_doc_method')) {
       const { document } = body;
+      // As the server, which fills the account again after a new type.
+      const isNewType = body.kwargs.changed.includes('item_type');
       const account = document.item_type === 'Service' ? 'Service' : 'Sales';
       return {
         docs: [
-          { ...document, income_account: document.income_account ?? account },
+          {
+            ...document,
+            income_account: isNewType ? account : document.income_account,
+          },
         ],
       };
     }
   });
   const item = newFrappeDoc('Item', { name: 'Chai', income_account: 'Sales' });
-  TestItem.refills = { item_type: ['income_account'] };
   await item.set('item_type', 'Service');
-  TestItem.refills = {};
 
   await item.sync();
   assert.deepEqual(
     requests.map(({ path }) => path),
     ['/api/v2/method/run_doc_method', '/api/v2/document/Books Item']
   );
-  // The model refills the account after the type, though the user set it.
-  assert.equal('income_account' in requests[0].body.document, false);
+  assert.deepEqual(requests[0].body.kwargs.changed, ['item_type']);
   assert.equal(requests[1].body.income_account, 'Service');
 });
 

@@ -208,9 +208,8 @@ export default defineComponent({
   },
   async mounted() {
     this.isValuesSeeded = false;
-    this.posShiftDoc = newOpeningShift(Object.keys(this.shift.methodTypes));
-
-    await this.seedProfiles();
+    this.posShiftDoc = newOpeningShift();
+    await Promise.all([this.seedProfiles(), this.preview()]);
     this.isValuesSeeded = true;
   },
   activated() {
@@ -240,6 +239,14 @@ export default defineComponent({
       }
 
       await this.$router.push('/');
+    },
+    /** The server's preview fills the profile and a row per payment method. */
+    async preview() {
+      try {
+        await this.posShiftDoc?.preview();
+      } catch (error) {
+        showToast({ type: 'error', message: getErrorMessage(error as Error) });
+      }
     },
     async seedProfiles() {
       this.profiles = (

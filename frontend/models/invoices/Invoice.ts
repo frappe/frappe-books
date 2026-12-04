@@ -1,7 +1,6 @@
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import {
-  ChangeArg,
   CurrenciesMap,
   FiltersMap,
   HiddenMap,
@@ -17,17 +16,6 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { InvoiceItem } from './InvoiceItem';
 import type { TaxSummary } from './TaxSummary';
 
-// A new rate for rows priced by the server follows these;
-// a return keeps its original's rates.
-const RATE_SOURCE_FIELDS = [
-  'party',
-  'date',
-  'price_list',
-  'currency',
-  'exchange_rate',
-];
-// The server fills these from the party.
-const PARTY_FIELDS = ['account', 'currency', 'exchange_rate'];
 /** Invoice and quote fields: links that offer no Create, and items edited in the row editor. */
 export const INVOICE_FIELDS = {
   ...withoutCreate([
@@ -43,7 +31,8 @@ export const INVOICE_FIELDS = {
 
 /**
  * An invoice or quote served by Frappe. Its controller fills defaults,
- * prices, taxes and totals; the `preview` shows them while the user edits.
+ * prices, taxes and totals, and what follows from each edit; the `preview`
+ * shows them while the user edits.
  */
 export abstract class Invoice extends FrappeDoc {
   static override previewMethod = 'preview';
@@ -51,8 +40,6 @@ export abstract class Invoice extends FrappeDoc {
     'make_auto_payment',
     'make_auto_stock_transfer',
   ];
-  // The exchange rate is the one on the invoice date.
-  static override refills = { party: PARTY_FIELDS, date: ['exchange_rate'] };
 
   items?: InvoiceItem[];
   date?: Date;
@@ -215,24 +202,6 @@ export abstract class Invoice extends FrappeDoc {
   static override createFilters: FiltersMap = {
     party: (doc: FrappeDoc) => [['role', '=', doc.isSales ? 'Customer' : 'Supplier']],
   };
-
-  override async change(arg: ChangeArg) {
-    const isRateSourceChange = RATE_SOURCE_FIELDS.includes(arg.changed ?? '');
-    if (isRateSourceChange && !this.isReturn) {
-      this.repriceRows();
-    }
-
-    await super.change(arg);
-  }
-
-  /** Lets the server price rows again, except free rows and rates the user set. */
-  repriceRows() {
-    for (const row of this.items ?? []) {
-      if (!row.is_free_item && !row.is_manual_rate) {
-        row.leaveToServer(['rate']);
-      }
-    }
-  }
 
   override applyPreview(previewed: DocValueMap) {
     super.applyPreview(previewed);

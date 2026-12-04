@@ -152,8 +152,23 @@ function makeStockBalance() {
       location,
       balance_quantity: quantity,
       balance_value: value,
+      // The server adds each item's balance and the total value.
+      item_balance_quantity: sum(rows, item, 2),
+      item_balance_value: sum(rows, item, 3),
+      total_balance_value: sum(rows, null, 3),
     }))
   );
+}
+
+/** The sum of a column of the rows, of one item or of all rows. */
+function sum(
+  rows: readonly (readonly [string, string, number, number])[],
+  item: string | null,
+  index: 2 | 3
+) {
+  return rows
+    .filter((row) => item === null || row[0] === item)
+    .reduce((total, row) => total + row[index], 0);
 }
 
 function makeStockLedger() {

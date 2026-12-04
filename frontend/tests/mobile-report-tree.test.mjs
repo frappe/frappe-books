@@ -74,3 +74,37 @@ test('a phone Stock Balance item counts its locations, not its batch rows', () =
 
   assert.equal(pen.subtitle, '2 locations');
 });
+
+test("a phone Stock Balance shows the server's item and report totals", () => {
+  const report = new StockBalance(fyo);
+  report.columns = [
+    { fieldname: 'item', label: 'Item', fieldtype: 'Data' },
+    { fieldname: 'location', label: 'Location', fieldtype: 'Data' },
+    { fieldname: 'balance_quantity', label: 'Qty', fieldtype: 'Float' },
+    { fieldname: 'balance_value', label: 'Value', fieldtype: 'Float' },
+  ];
+  const totals = {
+    item_balance_quantity: 5,
+    item_balance_value: 50,
+    total_balance_value: 70,
+  };
+  report.reportData = [
+    ['Pen', 'Stores', 2, 20],
+    ['Pen', 'Counter', 3, 30],
+  ].map(([item, location, balance_quantity, balance_value]) =>
+    report.getReportRow({
+      item,
+      location,
+      balance_quantity,
+      balance_value,
+      ...totals,
+    })
+  );
+  const tree = new MobileTree(report, StockBalance.phoneLayout);
+
+  const rows = tree.getRows(tree.getValueColumns());
+  const texts = (row) => row.values.map(({ text }) => text);
+
+  assert.deepEqual(texts(rows[0]), ['5', '50']);
+  assert.deepEqual(texts(rows.at(-1)), ['', '70']);
+});

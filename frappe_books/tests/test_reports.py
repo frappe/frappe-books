@@ -379,6 +379,17 @@ class IntegrationTestStockReports(IntegrationTestCase):
 		self.assertEqual(tuple(rows[0][column] for column in columns), _decimals(6, 80, 5, 60, 20))
 		self.assertEqual((rows[0]["balance_quantity"], rows[0]["valuation_rate"]), _decimals(1, 20))
 
+	def test_stock_balance_rows_carry_their_items_balance_and_the_total_value(self):
+		other = self._item()
+		move(other, "MaterialReceipt", 2, 5, now_datetime())
+
+		rows = _run("Books Stock Balance", to_date=nowdate())
+
+		mine = next(row for row in rows if row["item"] == self.item)
+		theirs = next(row for row in rows if row["item"] == other)
+		self.assertEqual((theirs["item_balance_quantity"], theirs["item_balance_value"]), _decimals(2, 10))
+		self.assertEqual(mine["total_balance_value"], sum(row["balance_value"] for row in rows))
+
 	def test_stock_balance_ignores_serial_numbers_while_they_are_off(self):
 		frappe.db.set_single_value("Books Inventory Settings", "enable_serial_number", 0)
 

@@ -14,6 +14,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_shift.test_books_pos_op
 	open_shift,
 	set_pos_accounts,
 )
+from frappe_books.frappe_books.doctype.books_shipment.test_books_shipment import seed_stock
 from frappe_books.tests.accounting import (
 	foreign_currency,
 	ledger_entries,
@@ -22,6 +23,7 @@ from frappe_books.tests.accounting import (
 	make_item,
 	make_party,
 	make_tax,
+	set_inventory_accounts,
 	unique_name,
 )
 
@@ -98,6 +100,7 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 
 	def test_item_discount_stays_within_the_row(self):
 		for values, message in (
+			({"is_manual_rate": 1, "rate": -1}, "Item rate cannot be negative."),
 			({"item_discount_percent": 101}, "between 0 and 100"),
 			({"set_item_discount_amount": 1, "item_discount_amount": 201}, "cannot exceed the row amount"),
 			({"set_item_discount_amount": 1, "item_discount_amount": -1}, "cannot exceed the row amount"),
@@ -366,6 +369,25 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		invoice.preview()
 
 		self.assertEqual(invoice.party, self.party.name)
+
+	def test_a_pos_row_picks_serial_numbers_again_when_its_quantity_no_longer_matches(self):
+		received = make_account("Received", root_type="Liability")
+		cogs = make_account("COGS", root_type="Expense", account_type="Cost of Goods Sold")
+		set_inventory_accounts(make_account("Stock", account_type="Stock").name, received.name, cogs.name)
+		frappe.db.set_single_value("Books Pos Settings", {"pos_profile": None, "inventory": "Stores"})
+		item = make_item(self.income.name, received.name, track_item=1, has_serial_number=1)
+		serials = [unique_name("SN") for _serial in range(3)]
+		seed_stock(item.name, quantity=3, rate=10, serial_number="\n".join(serials))
+		row = {"name": "row-1", "item": item.name, "quantity": 2, "serial_number": serials[0]}
+		values = {"party": self.party.name, "is_pos": 1, "items": [row]}
+
+		def serial_numbers(**kwargs):
+			invoice = frappe.get_doc({"doctype": "Books Sales Invoice", **values, "__islocal": 1})
+			invoice.preview(**kwargs)
+			return invoice.items[0].serial_number.splitlines()
+
+		self.assertEqual(serial_numbers(), [serials[0]])
+		self.assertEqual(len(serial_numbers(changed=["items.row-1.quantity"])), 2)
 
 	def test_invoice_bills_in_the_party_currency(self):
 		currency = foreign_currency()

@@ -35,7 +35,7 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
   }
 
   if (path.endsWith('run_doc_method')) {
-    return previewSale(body.document);
+    return previewSale(body.document, body.kwargs?.changed);
   }
 
   return { data: [] };
@@ -90,7 +90,7 @@ test('a scale quantity is in the stock unit, whatever unit its row shows', async
   assert.equal(row.quantity, 1.25);
 });
 
-test('every quantity change leaves serial numbers that no longer match to the server', async () => {
+test('every quantity or unit change goes to the server, which picks serial numbers again', async () => {
   stock = { [flour]: 10 };
   setUOMConversions(false);
   const changes = [
@@ -104,23 +104,15 @@ test('every quantity change leaves serial numbers that no longer match to the se
     const sale = makeSale([
       { item: flour, unit: 'Kg', quantity: 2, serial_number: 'S1\nS2' },
     ]);
-    await change(sale.items[0]);
-    assert.equal('serial_number' in getSentRow(sale), false, String(change));
+    const [row] = sale.items;
+    await change(row);
+    await sale.whenFilled();
+    const edited = getLastChanged().filter((field) =>
+      field.startsWith(`items.${row.name}.`)
+    );
+    assert.ok(edited.length, String(change));
+    assert.equal(getLastSentRow().serial_number, 'S1\nS2', String(change));
   }
-
-  const matching = makeSale([
-    { item: flour, quantity: 1, serial_number: 'S1\nS2' },
-  ]);
-  await posCart.setCartQuantity(matching.items[0], 2);
-  assert.equal(getSentRow(matching).serial_number, 'S1\nS2');
-
-  const returned = makeSale(
-    [{ item: flour, quantity: -2, serial_number: 'SOLD-1\nSOLD-2' }],
-    { return_against: 'SINV-1001' }
-  );
-  await posCart.stepCartQuantity(returned.items[0], -1);
-  assert.equal(returned.items[0].quantity, -1);
-  assert.equal(getSentRow(returned).serial_number, 'SOLD-1\nSOLD-2');
 });
 
 test('a batch add merges into its row and restores it when the POS location cannot supply it', async () => {
@@ -209,6 +201,7 @@ test('a cart quantity must be above zero, and a return takes it back', async () 
   await posCart.stepCartQuantity(row, -1);
   assert.equal(row.quantity, 1);
 
+  // The server signs a return's quantities.
   const [returned] = makeSale([{ item: tea, quantity: -1 }], {
     return_against: 'SINV-1001',
   }).items;
@@ -238,9 +231,12 @@ test('a new cart row needs its item in stock and leaves its price to the server'
   assert.deepEqual(shortfalls, []);
   const sent = getSentRow(sale);
   assert.deepEqual([sent.item, sent.transfer_quantity], [service, 2]);
-  for (const fieldname of ['rate', 'quantity', 'unit']) {
-    assert.equal(fieldname in sent, false, fieldname);
-  }
+  const row = sale.items[0].name;
+  assert.deepEqual(sale.getChanged(), [
+    'items',
+    `items.${row}.item`,
+    `items.${row}.transfer_quantity`,
+  ]);
 });
 
 test('fast taps add to one cart row, within the stock', async () => {
@@ -304,20 +300,15 @@ test('a cart row needs a serial number for each unit, blank lines aside', () => 
   posCart.validateSerialNumberCount(row);
 });
 
-test('a cart discount edit picks amount or percent discounts', async () => {
-  const [row] = makeSale([{ item: tea, quantity: 1 }]).items;
+test('a cart discount edit goes to the server, which discounts by what was typed', async () => {
+  const sale = makeSale([{ item: tea, quantity: 1 }]);
+  const [row] = sale.items;
   await posCart.setPOSRowValue(row, 'item_discount_amount', fyo.pesa(5));
-  assert.equal(row.set_item_discount_amount, true);
-  await posCart.setPOSRowValue(row, 'item_discount_percent', 10);
-  assert.deepEqual(
-    [row.set_item_discount_amount, row.item_discount_percent],
-    [false, 10]
-  );
-  await posCart.setPOSRowValue(row, 'transfer_rate', fyo.pesa(7));
-  assert.deepEqual(
-    [row.set_item_discount_amount, row.transfer_rate.float],
-    [false, 7]
-  );
+  assert.equal(row.item_discount_amount.float, 5);
+  assert.deepEqual(sale.getChanged(), [
+    'items',
+    `items.${row.name}.item_discount_amount`,
+  ]);
 });
 
 test('a cart rate or discount the server refuses at save is refused as typed', async () => {
@@ -377,13 +368,40 @@ function getSentRow(sale) {
     .items[0];
 }
 
-/** The server's preview: it derives the quantity a row was not sent, and refuses part of a tea, as its unit is whole. */
-function previewSale(document) {
+/** The fields the last preview named as edited. */
+function getLastChanged() {
+  return getLastPreview().kwargs.changed;
+}
+
+/** The first row the last preview sent. */
+function getLastSentRow() {
+  return getLastPreview().document.items[0];
+}
+
+function getLastPreview() {
+  return requests.filter(({ path }) => path.endsWith('run_doc_method')).at(-1)
+    .body;
+}
+
+/**
+ * The server's preview: it derives again the quantity that follows an edited
+ * one, signs a return's quantities, and refuses part of a tea, as its unit is
+ * whole.
+ */
+function previewSale(document, changed = []) {
+  const sign = document.return_against ? -1 : 1;
   const items = document.items.map((row) => {
+    const isEdited = (field) => changed.includes(`items.${row.name}.${field}`);
     const factor = row.unit_conversion_factor || 1;
-    const transfer_quantity = row.transfer_quantity ?? row.quantity / factor;
-    const quantity = row.quantity ?? transfer_quantity * factor;
-    return { ...row, transfer_quantity, quantity };
+    const sentQuantity = isEdited('transfer_quantity') ? null : row.quantity;
+    const sentTransfer = isEdited('quantity') ? null : row.transfer_quantity;
+    const transfer_quantity = sentTransfer ?? sentQuantity / factor;
+    const quantity = sentQuantity ?? transfer_quantity * factor;
+    return {
+      ...row,
+      transfer_quantity: sign * Math.abs(transfer_quantity),
+      quantity: sign * Math.abs(quantity),
+    };
   });
   if (
     items.every(

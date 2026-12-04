@@ -291,15 +291,22 @@ test('a lead makes its customer with the server mapper, as an unsaved party', as
   );
 });
 
-test('a party leaves its default account and currency to the server', async () => {
+test('a party role edit goes to the server, which fills its default account again', async () => {
+  respond = ({ path, body }) =>
+    path === '/api/v2/method/run_doc_method'
+      ? { docs: [{ ...body.document, default_account: 'Creditors' }] }
+      : { data: [] };
   const party = newFrappeDoc('Party', {
     name: 'Acme',
     role: 'Customer',
     default_account: 'Debtors',
   });
   await party.set('role', 'Supplier');
-  assert.ok(!party.default_account);
-  assert.ok(!party.currency);
+  await party.whenFilled();
+  const { document, kwargs } = requests.at(-1).body;
+  assert.equal(document.default_account, 'Debtors');
+  assert.deepEqual(kwargs.changed, ['role']);
+  assert.equal(party.default_account, 'Creditors');
 });
 
 test('saving or deleting a converted party refreshes its open lead only', async () => {
@@ -441,13 +448,17 @@ test('a price list or pricing rule row takes the unit of each item it is given',
     if (path !== '/api/v2/method/run_doc_method') {
       return { data: [] };
     }
-    // As the server's fetch_if_empty: an empty unit is the item's.
+    // As the server: an empty unit, or one whose item changed, is the item's.
     const table = body.document.price_list_item
       ? 'price_list_item'
       : 'applied_items';
     const rows = body.document[table].map((row) => {
       sent.push(row.unit ?? null);
-      return { ...row, unit: row.unit || units[row.item] };
+      const isNewItem = body.kwargs.changed.includes(
+        `${table}.${row.name}.item`
+      );
+      const unit = isNewItem ? null : row.unit;
+      return { ...row, unit: unit || units[row.item] };
     });
     return { docs: [{ ...body.document, [table]: rows }] };
   };
@@ -473,7 +484,7 @@ test('a price list or pricing rule row takes the unit of each item it is given',
     await row.set('unit', 'Kg');
     await doc.preview();
     assert.equal(row.unit, 'Kg');
-    assert.deepEqual(sent, [null, 'Gram', null, 'Kg']);
+    assert.deepEqual(sent, [null, 'Gram', 'Gram', 'Kg']);
   }
 });
 
@@ -608,11 +619,23 @@ test('the coupon form shows what it showed and names a new coupon from its name'
   );
   assert.equal(pricingRule.create, false);
 
+  // As the server: a new coupon's edited name gives its code.
+  respond = ({ path, body }) => {
+    if (path !== '/api/v2/method/run_doc_method') {
+      return { data: [] };
+    }
+    const { document, kwargs } = body;
+    const code = document.coupon_name.replace(/\s+/g, '').toUpperCase();
+    const isNamed = document.__islocal && kwargs.changed.includes('coupon_name');
+    return { docs: [{ ...document, name: isNamed ? code.slice(0, 8) : document.name }] };
+  };
   const coupon = newFrappeDoc('CouponCode');
   await coupon.set('coupon_name', 'Save Twenty Five');
+  await coupon.whenFilled();
   assert.equal(coupon.name, 'SAVETWEN');
   await loadSaved(coupon);
   await coupon.set('coupon_name', 'Other');
+  await coupon.whenFilled();
   assert.equal(coupon.name, 'SAVETWEN');
 });
 

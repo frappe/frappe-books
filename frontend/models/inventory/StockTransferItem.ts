@@ -2,11 +2,7 @@ import type { FiltersMap, HiddenMap } from 'fyo/model/types';
 import { isHsnCodeHidden } from 'models/regionalModels/in/hsnCode';
 import { FrappeDoc } from 'src/frappe/document';
 import { withoutCreate } from 'src/frappe/schema';
-import {
-  getStockRowHiddenMap,
-  getTransferUnitFilter,
-  stockRowRefills,
-} from './stockRows';
+import { getStockRowHiddenMap, getTransferUnitFilter } from './stockRows';
 
 /** Links of a shipment or purchase receipt row that offer no Create, as before. */
 export const transferRowLinks = withoutCreate([
@@ -40,13 +36,11 @@ export const transferRowFields = [
   'item_discount_percent',
 ];
 
-/** A shipment or purchase receipt row. The server fills its units, rate, location and serial numbers. */
+/**
+ * A shipment or purchase receipt row. The server fills its units, rate,
+ * location and serial numbers, again after each edit they follow.
+ */
 export abstract class StockTransferItem extends FrappeDoc {
-  static override refills = {
-    ...stockRowRefills,
-    item: [...stockRowRefills.item, 'description', 'hsn_code'],
-  };
-
   override hidden: HiddenMap = {
     ...getStockRowHiddenMap(this),
     hsn_code: () => isHsnCodeHidden(this.fyo),

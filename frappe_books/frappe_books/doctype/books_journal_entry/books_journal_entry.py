@@ -12,7 +12,7 @@ from frappe_books.accounting.ledger import (
 	throw_unbalanced,
 	validate_leaf_accounts,
 )
-from frappe_books.accounting.money import as_decimal, rounded, validate_number_sizes
+from frappe_books.accounting.money import as_decimal, rounded, sum_decimal, validate_number_sizes
 from frappe_books.permissions import check_preview_permission
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.status import StatusMixin
@@ -61,9 +61,24 @@ class BooksJournalEntry(StatusMixin, SeriesNamingMixin, Document):
 
 	@frappe.whitelist()
 	def preview(self):
-		"""Fill the values a save would fill, without saving, for the form to show them."""
+		"""Fill the values a save would fill, without saving, for the form to show them.
+
+		The form also shows the amount that balances the entry on its first row without amounts.
+		"""
 		check_preview_permission(self)
 		self.set_number_series()
+		self.fill_balancing_amount()
+
+	def fill_balancing_amount(self):
+		"""Give the first row without amounts what balances the entry, as the Books app and ERPNext's form do."""
+		row = next(
+			(row for row in self.accounts if not (as_decimal(row.debit) or as_decimal(row.credit))), None
+		)
+		difference = rounded(
+			sum_decimal(as_decimal(row.debit) - as_decimal(row.credit) for row in self.accounts)
+		)
+		if row and difference:
+			row.set("credit" if difference > 0 else "debit", abs(difference))
 
 	def validate(self):
 		if len(self.accounts) < 2:

@@ -54,7 +54,11 @@ import { getFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
 import { getGetStartedConfig } from 'src/utils/getStartedConfig';
 import { GetStartedConfigItem } from 'src/utils/types';
+import { call } from 'src/web/api';
 import { defineComponent } from 'vue';
+
+const COMPLETE_ONBOARDING =
+  'frappe_books.frappe_books.doctype.books_get_started.books_get_started.complete_onboarding';
 
 type ListItem = GetStartedConfigItem['items'][number];
 
@@ -110,15 +114,14 @@ export default defineComponent({
           break;
       }
     },
-    /** Once the server finds every task done, Get Started hides itself, only the first time. */
+    /** Once the server finds every task done, it hides Get Started, only the first time. */
     async hideWhenComplete() {
-      const doc = fyo.singles.GetStarted!;
-      if (doc.onboarding_complete || !doc.tasks_complete) {
+      if (!(await call<boolean>(COMPLETE_ONBOARDING))) {
         return;
       }
 
-      await this.updateChecks({ onboarding_complete: true });
-      await fyo.singles.SystemSettings!.setAndSync('hide_get_started', true);
+      await fyo.singles.GetStarted?.load();
+      await fyo.singles.SystemSettings?.load();
     },
     async updateChecks(toUpdate: Record<string, DocValue>) {
       if (!fyo.can('GetStarted', 'write')) {

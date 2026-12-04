@@ -2,7 +2,7 @@ import { FiltersMap } from 'fyo/model/types';
 import type { Filter } from 'src/frappe/api';
 import { FrappeDoc } from 'src/frappe/document';
 
-/** A Books Payment For row: an invoice the payment settles. */
+/** A Books Payment For row: an invoice the payment settles, whose amount the server fills. */
 export class PaymentFor extends FrappeDoc {
   static override presentation = {
     label: 'Payment For',
@@ -16,8 +16,6 @@ export class PaymentFor extends FrappeDoc {
       reference_name: { create: false },
     },
   };
-  // A new invoice's outstanding amount, as Books formulas recalculated it.
-  static override refills = { reference_name: ['amount'] };
 
   static filters: FiltersMap = {
     reference_name: (doc) => {

@@ -347,7 +347,8 @@ test('cart values fit and expanded item fields open a usable keypad', async ({
     .getByRole('textbox', { name: 'Quantity', exact: true })
     .fill('-1');
   await keypad.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(keypad).toContainText('cannot be negative');
+  // The cart's check, which the server's quantity rule mirrors.
+  await expect(keypad).toContainText('Quantity must be greater than zero.');
   await page.screenshot({
     animations: 'disabled',
     path: test.info().outputPath('keypad-validation.png'),
@@ -370,24 +371,20 @@ test('a cart row in boxes shows and takes its rate per box', async ({
   await keypad.getByRole('textbox', { name: 'Rate', exact: true }).fill('3000');
   await keypad.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(keypad).toBeHidden();
-  // The server's preview sets the rate per stock unit from the rate per box.
-  const sent = await page.evaluate(() => {
+  // The server's preview sets the rate per stock unit from the rate per box, and keeps it as the row's own.
+  const sent = await page.evaluate(async () => {
     const { invoice } = (window as any).posFixture.state;
+    await invoice.whenFilled();
     const [row] = invoice.getMethodDocument({
       keepRowNames: true,
       clearServerFilled: true,
     }).items;
     return {
-      hasRate: 'rate' in row,
       transferRate: Number(row.transfer_rate),
       isManualRate: invoice.items[0].is_manual_rate,
     };
   });
-  expect(sent).toEqual({
-    hasRate: false,
-    transferRate: 3000,
-    isManualRate: true,
-  });
+  expect(sent).toEqual({ transferRate: 3000, isManualRate: true });
 });
 
 test('the transfer quantity keypad is titled as its cart field', async ({

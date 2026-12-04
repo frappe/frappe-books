@@ -37,9 +37,7 @@ const rowMeta = {
   ],
 };
 
-class MoveRow extends FrappeDoc {
-  static refills = { item: ['rate'] };
-}
+class MoveRow extends FrappeDoc {}
 
 class Move extends FrappeDoc {
   static doctype = 'Books Move';
@@ -50,7 +48,7 @@ class Move extends FrappeDoc {
 
 const rates = { Pen: 10, Ink: 20 };
 
-/** Answers previews as a server would: a return's quantities are negative, missing rates come from the item. */
+/** Answers previews as a server would: a return's quantities are negative, and a missing rate, or that of a new item, comes from the item. */
 function stubServer() {
   const previews = [];
   const requests = stubFrappe(({ path, body }) => {
@@ -62,11 +60,13 @@ function stubServer() {
       return { data: [] };
     }
 
-    const { document } = body;
+    const { document, kwargs } = body;
     previews.push(document);
     const rows = (document.rows ?? []).map((row) => ({
       ...row,
-      rate: row.rate || rates[row.item],
+      rate: kwargs.changed.includes(`rows.${row.name}.item`)
+        ? rates[row.item]
+        : row.rate || rates[row.item],
       quantity: row.quantity && -Math.abs(row.quantity),
     }));
     const series = document.series ?? 'MOVE-';
@@ -100,8 +100,23 @@ test('editing a field has the preview fill the fields derived from it again', as
 
   await move.rows[0].set('item', 'Ink');
   await move.preview();
-  assert.equal('rate' in previews[2].rows[0], false);
+  assert.equal(previews[2].rows[0].rate, 15);
   assert.equal(move.rows[0].rate, 20);
+});
+
+test('a preview names the fields edited since the server last answered one', async () => {
+  const { requests } = stubServer();
+  const move = newFrappeDoc('Move');
+  const changed = () => requests.at(-1).body.kwargs.changed;
+  await move.append('rows', { item: 'Pen' });
+  await move.set('kind', 'Return');
+  await move.rows[0].set('item', 'Ink');
+
+  await move.preview();
+  const row = move.rows[0].name;
+  assert.deepEqual(changed(), ['rows', 'kind', `rows.${row}.item`]);
+  await move.preview();
+  assert.deepEqual(changed(), []);
 });
 
 test('a value the user entered stays theirs when the server only corrects it', async () => {

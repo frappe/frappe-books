@@ -79,12 +79,6 @@ export default defineComponent({
         ) || this.t`Value`
       );
     },
-    allowNegative(): boolean {
-      const isQuantity = ['quantity', 'transfer_quantity'].includes(
-        this.selectedItemField
-      );
-      return isQuantity && !!this.selectedItemRow?.isReturn;
-    },
     keypad(): NumericKeypadRef | undefined {
       return this.$refs.keypad as NumericKeypadRef | undefined;
     },
@@ -136,22 +130,12 @@ export default defineComponent({
         this.saving = false;
       }
     },
+    /** A number, or null; `setPOSRowValue` checks it by the server's rules. */
     getValidatedValue(): number | null {
       this.validationError = '';
       const value = parseNumericDraft(this.selectedValue);
       if (value === null) {
         this.validationError = this.t`Enter a valid number.`;
-        return null;
-      }
-
-      if (!this.allowNegative && value < 0) {
-        this.validationError = this.t`Value cannot be negative.`;
-        return null;
-      }
-
-      if (this.selectedItemField === 'item_discount_percent' && value > 100) {
-        this.validationError = this.t`Discount percent cannot be greater than 100.`;
-        return null;
       }
 
       return value;

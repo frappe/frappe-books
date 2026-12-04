@@ -174,7 +174,8 @@ function answer(path: string, body: Row, params: Row): unknown {
   }
 
   if (method === 'run_doc_method') {
-    return checkCoupons(body) ?? { docs: [preview(body.document)] };
+    const changed = (body.kwargs?.changed ?? []) as string[];
+    return checkCoupons(body) ?? { docs: [preview(body.document, changed)] };
   }
 
   return { data: getDocuments(path, params) };
@@ -204,16 +205,23 @@ function getDocuments(path: string, params: Row): unknown {
 
 /**
  * Totals as the server leaves them. A sale fills the checks it was sent
- * without, as Frappe sends every check, and takes its customer's loyalty
- * program and points. An opening shift's first cash row takes the counted
- * cash; a closing shift expects what its shift opened with and shares the
- * counted cash among the cash methods.
+ * without, as Frappe sends every check, takes its customer's loyalty
+ * program and points, and keeps a typed rate as the row's own. An opening
+ * shift lists every payment method and its first cash row takes the counted
+ * cash; a closing shift starts its count from the opening one, expects what
+ * its shift opened with and shares the counted cash among the cash methods.
  */
-function preview(document: Row): Row {
+function preview(document: Row, changed: string[] = []): Row {
   if (document.doctype === 'Books Sales Invoice') {
     const party = getRecord('Books Party', document.party);
     return {
       ...document,
+      items: (document.items ?? []).map((row: Row) => ({
+        ...row,
+        is_manual_rate: changed.includes(`items.${row.name}.transfer_rate`)
+          ? 1
+          : row.is_manual_rate,
+      })),
       make_auto_payment: document.make_auto_payment ?? 0,
       make_auto_stock_transfer: document.make_auto_stock_transfer ?? 0,
       loyalty_program: party?.loyalty_program ?? null,
@@ -222,7 +230,12 @@ function preview(document: Row): Row {
   }
 
   if (document.doctype === 'Books Pos Opening Shift') {
-    const [cashRow] = getCashRows(document.opening_amounts ?? []);
+    if (!document.opening_amounts?.length) {
+      document.opening_amounts = records['Books Payment Method'].map(
+        ({ name }) => ({ payment_method: name, amount: 0 })
+      );
+    }
+    const [cashRow] = getCashRows(document.opening_amounts);
     if (cashRow) {
       cashRow.amount = getCashTotal(document.opening_cash);
     }
@@ -231,6 +244,12 @@ function preview(document: Row): Row {
 
   if (document.doctype !== 'Books Pos Closing Shift') {
     return document;
+  }
+
+  if (!document.closing_cash?.length) {
+    document.closing_cash = openingShift.opening_cash.map(
+      ({ denomination, count }) => ({ denomination, count })
+    );
   }
 
   const counted = new Map(

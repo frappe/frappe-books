@@ -68,5 +68,20 @@ class BooksGetStarted(Document):
 		return has_record("Books Purchase Invoice")
 
 
+@frappe.whitelist(methods=["POST"])
+def complete_onboarding() -> bool:
+	"""Mark onboarding complete and hide Get Started once every task is done, the first time only."""
+	get_started = frappe.get_single("Books Get Started")
+	get_started.check_permission("write")
+	if get_started.onboarding_complete or not get_started.tasks_complete:
+		return False
+	get_started.onboarding_complete = 1
+	get_started.save()
+	settings = frappe.get_single("Books System Settings")
+	settings.hide_get_started = 1
+	settings.save()
+	return True
+
+
 def has_record(doctype, **filters):
 	return int(bool(frappe.db.exists(doctype, filters or {"name": ["is", "set"]})))

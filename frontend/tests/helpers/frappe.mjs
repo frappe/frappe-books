@@ -64,7 +64,6 @@ await build({
       export { ProfitAndLoss } from './reports/ProfitAndLoss/ProfitAndLoss';
       export { StockBalance } from './reports/inventory/StockBalance';
       export { MobileTree } from './src/components/Report/Mobile/MobileTree';
-      export { getCsvData, getJsonData } from './reports/commonExporter';
       export { getRowReference } from './src/components/Report/Mobile/mobileRows';
       export { Importer, getGridRows, getImportableSchemaNames } from './src/importer';
       export {
@@ -202,8 +201,6 @@ export const {
   ProfitAndLoss,
   StockBalance,
   MobileTree,
-  getCsvData,
-  getJsonData,
   getRowReference,
   getLedgerLink,
   Importer,

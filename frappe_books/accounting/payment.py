@@ -18,6 +18,7 @@ from frappe_books.accounting.ledger import LedgerPosting, delete_entries, revers
 from frappe_books.accounting.money import as_decimal, rounded, sum_decimal, validate_number_sizes
 from frappe_books.commerce.pos import counter_cash_account, open_shift_name, takes_counter_cash
 from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_followers, clear_row_followers
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.status import StatusMixin
 
@@ -27,6 +28,8 @@ REFERENCE_DOCTYPES = {
 	"Books Sales Invoice": "Books Sales Invoice",
 	"Books Purchase Invoice": "Books Purchase Invoice",
 }
+# A reference takes its invoice's amount again when its invoice changes.
+REFERENCE_FOLLOWS = dict.fromkeys(("reference_type", "reference_name"), ("amount",))
 
 
 class PaymentController(StatusMixin, SeriesNamingMixin, Document):
@@ -37,10 +40,17 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		self.set_missing_values()
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill the values a save would fill, without saving, for the form to show them."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill the values a save would fill, without saving, for the form to show them.
+
+		`changed` names the fields the user edited since the last preview; what follows from them is
+		filled again.
+		"""
 		check_preview_permission(self)
 		self.set_number_series()
+		edits = Edits(changed)
+		clear_followers(self, edits.fields, self.follows)
+		clear_row_followers(self, edits, "payment_references", REFERENCE_FOLLOWS)
 		self.round_amounts()
 		self.set_missing_values()
 		# The fills show what the invoices hold, which only their readers may see.
@@ -48,6 +58,20 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 			if row.reference_name:
 				frappe.has_permission(row.reference_type, "read", doc=row.reference_name, throw=True)
 		self.settle_only_reference()
+
+	@property
+	def follows(self):
+		"""What the server fills again: accounts after the party, type or method, and the amount after the references.
+
+		The references also give the type, unless no invoice does.
+		"""
+		has_invoice = bool(self.payment_references and self.payment_references[0].reference_name)
+		return {
+			"party": ("payment_type", "account"),
+			"payment_type": ("account", "payment_account"),
+			"payment_method": ("payment_account",),
+			"payment_references": ("amount", "payment_type") if has_invoice else ("amount",),
+		}
 
 	def round_amounts(self):
 		"""Round the typed amounts to the currency, so the invoices settle by what the ledger posts."""

@@ -161,16 +161,14 @@ test('a transfer row shows the item discounts of its invoice only when it has th
   assert.equal(hidden('item_discount_percent'), false);
 });
 
-test('a row takes its item defaults again when its item changes', async () => {
+test('a stock row edit goes to the server, which fills what follows it', async () => {
   const movement = newFrappeDoc('StockMovement');
   await movement.append('items', { item: 'Pen', batch: 'PEN-1' });
   const [row] = movement.items;
   await row.set('item', 'Ink');
 
-  const sent = row.getFrappeValues({ clearServerFilled: true });
-  for (const fieldname of ['rate', 'unit', 'batch', 'serial_number']) {
-    assert.equal(fieldname in sent, false, fieldname);
-  }
+  assert.equal(row.batch, 'PEN-1');
+  assert.deepEqual(movement.getChanged(), ['items', `items.${row.name}.item`]);
 });
 
 test('picking an invoice fills a shipment with the rows its mapper gives', async () => {

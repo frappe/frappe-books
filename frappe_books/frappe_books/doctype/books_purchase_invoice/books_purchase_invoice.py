@@ -3,7 +3,7 @@
 
 import frappe
 
-from frappe_books.accounting.invoice import PostingInvoiceController
+from frappe_books.accounting.invoice import ROW_FOLLOWS, PostingInvoiceController
 from frappe_books.accounting.payment import map_invoice_payment
 from frappe_books.accounting.returns import map_return
 from frappe_books.inventory.invoice_transfer import map_invoice_transfer
@@ -58,6 +58,11 @@ class BooksPurchaseInvoice(PostingInvoiceController):
 	is_purchase = True
 	party_account_type = "Payable"
 	item_account_field = "expense_account"
+
+	@property
+	def row_follows(self):
+		"""A new item also clears the batch, which a save names from the item's series."""
+		return {**ROW_FOLLOWS, "item": (*ROW_FOLLOWS["item"], "batch")}
 
 	def create_batches(self):
 		"""Give batch rows without a batch a new one from the item's series; a return keeps the original's."""

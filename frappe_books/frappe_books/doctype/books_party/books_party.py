@@ -10,10 +10,14 @@ from frappe_books.accounting.accounts import company_party_account, validate_par
 from frappe_books.accounting.money import company_currency
 from frappe_books.accounting.settlement import party_outstanding
 from frappe_books.commerce.loyalty import get_available_points
+from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_followers
 from frappe_books.regional import validate_gstin
 from frappe_books.settings import require_features
 
 ROLE_ACCOUNTS = {"Customer": ("Receivable", "Debtors"), "Supplier": ("Payable", "Creditors")}
+# A new role gives its default account again.
+ROLE_FOLLOWS = {"role": ("default_account",)}
 
 
 class BooksParty(Document):
@@ -44,9 +48,22 @@ class BooksParty(Document):
 	_DOCTYPE_NAME = "Books Party"
 
 	def before_validate(self):
+		self.set_defaults()
+		self.set_balances()
+
+	@frappe.whitelist()
+	def preview(self, changed: list[str] | None = None):
+		"""Fill the defaults a save would, without saving, for the form to show them.
+
+		A new role gives its default account again, unless the user also picked one.
+		"""
+		check_preview_permission(self)
+		clear_followers(self, Edits(changed).fields, ROLE_FOLLOWS)
+		self.set_defaults()
+
+	def set_defaults(self):
 		self.default_account = self.default_account or _default_account(self.role)
 		self.currency = self.currency or company_currency()
-		self.set_balances()
 
 	def set_balances(self):
 		"""What the party owes and its points come from its invoices and point entries, whatever a save sends."""

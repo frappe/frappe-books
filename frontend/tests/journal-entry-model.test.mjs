@@ -74,32 +74,43 @@ test('references and attachments hide on a submitted entry without them', () => 
   assert.equal(hidden('reference_number'), false);
 });
 
-test('a row without amounts takes what balances the entry, as Books did', async () => {
-  stubFrappe(({ body }) => ({ docs: [body.document] }));
+/** Answers previews as the server: the first row without amounts takes what balances the entry. */
+function stubBalancingServer() {
+  const amount = (row, field) => Number(row[field] ?? 0);
+  stubFrappe(({ body }) => {
+    const rows = body.document.accounts.map((row) => ({ ...row }));
+    const difference = rows.reduce(
+      (total, row) => total + amount(row, 'debit') - amount(row, 'credit'),
+      0
+    );
+    const row = rows.find(
+      (row) => !amount(row, 'debit') && !amount(row, 'credit')
+    );
+    if (row && difference) {
+      row[difference > 0 ? 'credit' : 'debit'] = Math.abs(difference);
+    }
+    return { docs: [{ ...body.document, accounts: rows }] };
+  });
+}
+
+test('the server balances the entry on a row without amounts until the user types one', async () => {
+  stubBalancingServer();
   const entry = newFrappeDoc('JournalEntry');
   await entry.append('accounts', { account: 'Cash' });
   await entry.accounts[0].set('debit', fyo.pesa(100));
   await entry.append('accounts', { account: 'Capital' });
+  await entry.whenFilled();
   assert.equal(entry.accounts[1].credit.float, 100);
 
-  // A filled row keeps its amount when another row changes.
   await entry.accounts[0].set('debit', fyo.pesa(150));
-  assert.equal(entry.accounts[1].credit.float, 100);
-  await entry.append('accounts', { account: 'Bank' });
-  assert.equal(entry.accounts[2].credit.float, 50);
-  assert.equal(entry.accounts[2].debit.float, 0);
-});
+  await entry.whenFilled();
+  assert.equal(entry.accounts[1].credit.float, 150);
 
-test('a row amount cleared by text that is no number still balances the entry', async () => {
-  stubFrappe(({ body }) => ({ docs: [body.document] }));
-  const entry = newFrappeDoc('JournalEntry');
-  await entry.append('accounts', { account: 'Cash' });
-  await entry.accounts[0].set('debit', fyo.pesa(100));
-  await entry.append('accounts', { account: 'Capital' });
-  await entry.accounts[1].set('credit', null);
-
+  await entry.accounts[1].set('credit', fyo.pesa(120));
   await entry.append('accounts', { account: 'Bank' });
-  assert.equal(entry.accounts[1].credit.float, 100);
+  await entry.whenFilled();
+  assert.equal(entry.accounts[1].credit.float, 120);
+  assert.equal(entry.accounts[2].credit.float, 30);
 });
 
 test('journal entry links filter accounts and series as before', async () => {

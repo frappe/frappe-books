@@ -48,7 +48,7 @@ export class Item extends FrappeDoc {
     barcode: (value: DocValue) => {
       if (value && !(value as string).match(/^\d{12}$/)) {
         throw new ValidationError(
-          this.fyo.t`Barcode must be exactly 12 digits.`
+          this.fyo.t`Barcode must contain exactly 12 digits.`
         );
       }
     },

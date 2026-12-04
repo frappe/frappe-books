@@ -1,7 +1,6 @@
 import { Fyo } from 'fyo';
 import type { DocValue, DocValueMap } from 'fyo/core/types';
 import {
-  ChangeArg,
   CurrenciesMap,
   FiltersMap,
   HiddenMap,
@@ -24,21 +23,10 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { Invoice } from './Invoice';
 import { setCurrencies } from './Invoice';
 
-// The server fills these from the row's item.
-const ITEM_DETAILS = [
-  'item_code',
-  'description',
-  'unit',
-  'transfer_unit',
-  'tax',
-  'hsn_code',
-  'account',
-];
-const QUANTITY_FIELDS = ['qty', 'transfer_quantity', 'quantity'];
-
 /**
- * An invoice or quote row. The server fills its item details, units, price
- * and amounts; the row only turns the user's edits into what the server reads.
+ * An invoice or quote row. The server fills its item details, units, price,
+ * amounts and the sign of a return's quantity, again after each edit they
+ * follow.
  */
 export class InvoiceItem extends FrappeDoc {
   static override presentation = {
@@ -96,17 +84,6 @@ export class InvoiceItem extends FrappeDoc {
       'is_manual_rate',
     ],
   };
-  // The server prices the row, turns a typed rate per transfer unit into the
-  // rate, and derives the other quantities again.
-  static override refills = {
-    item: ['rate', ...ITEM_DETAILS],
-    transfer_rate: ['rate'],
-    transfer_unit: ['rate', 'quantity'],
-    quantity: ['qty', 'transfer_quantity'],
-    qty: ['quantity'],
-    transfer_quantity: ['quantity'],
-  };
-
   parentdoc?: Invoice;
   item?: string;
   rate?: Money;
@@ -143,11 +120,6 @@ export class InvoiceItem extends FrappeDoc {
     return !!this.parentdoc?.isReturn;
   }
 
-  override async change(arg: ChangeArg) {
-    await super.change(arg);
-    this.followEdit(arg.changed);
-  }
-
   /** A cleared tax goes empty, not null, as the server fills a missing one from the item. */
   override _getFrappeValue(field: Field, options: FrappeValueOptions) {
     if (field.fieldname === 'tax' && this.tax === '') {
@@ -155,37 +127,6 @@ export class InvoiceItem extends FrappeDoc {
     }
 
     return super._getFrappeValue(field, options);
-  }
-
-  /** What an edit asks of the server besides its refills: a price of its own or the server's. */
-  followEdit(fieldname?: string) {
-    if (fieldname === 'rate' || fieldname === 'transfer_rate') {
-      this.is_manual_rate = true;
-    } else if (fieldname === 'item') {
-      this.followItem();
-    } else if (fieldname === 'transfer_unit') {
-      this.is_manual_rate = false;
-    } else if (fieldname && QUANTITY_FIELDS.includes(fieldname)) {
-      this.followQuantity(fieldname);
-    }
-  }
-
-  followItem() {
-    this.is_manual_rate = false;
-    // The server names an empty purchase batch from the new item's series on save.
-    if (!this.isSales) {
-      this.batch = undefined;
-    }
-  }
-
-  /** Signs the quantity as the invoice takes it; the server derives the other quantities. */
-  followQuantity(fieldname: string) {
-    const quantity = Math.abs(this[fieldname] as number);
-    this[fieldname] = this.isReturn ? -quantity : quantity;
-    // Qty is the quantity in the transfer unit, as the item table shows it.
-    if (fieldname !== 'quantity') {
-      this.qty = this.transfer_quantity = this[fieldname] as number;
-    }
   }
 
   // The rate per transfer unit is the rate the server requires, as the row shows it.

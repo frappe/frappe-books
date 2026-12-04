@@ -92,11 +92,6 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   static previewMethod?: string;
   /** The models of a table's rows by table fieldname; other rows are plain `FrappeDoc`s. */
   static rowModels: Record<string, typeof FrappeDoc> = {};
-  /**
-   * Fields the server fills again after the user edits the field they follow,
-   * by that field, e.g. a payment account after its method; see `leaveToServer`.
-   */
-  static refills: Record<string, string[]> = {};
   /** Fields whose default the server decides, like one that follows a setting; see `leaveToServer`. */
   static serverDefaults: string[] = [];
 
@@ -145,6 +140,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   _previewing?: Promise<void>;
   /** An edit's fills are not back from the server yet. */
   _isPreviewDue = false;
+  /** Fields edited since the server last answered a preview; it fills again what follows from them. */
+  _changedSincePreview = new Set<string>();
   _edits = 0;
 
   validations: ValidationMap = {};
@@ -739,6 +736,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     await this._syncValues(data);
     this._setDirty(false);
     this._notInserted = false;
+    this._changedSincePreview.clear();
     this._rememberSavedRows();
   }
 
@@ -841,6 +839,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     this._unschedulePreview();
     this._isPreviewDue = false;
     this._serverFilled.clear();
+    this._changedSincePreview.clear();
     await this._syncValues(this.toDocValues(values), action);
     this._rememberSavedRows();
   }
@@ -1009,9 +1008,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
   async change({ changed }: ChangeArg) {
     if (changed) {
+      this._changedSincePreview.add(changed);
       this._serverFilled.delete(changed);
-      const { refills } = this.constructor as typeof FrappeDoc;
-      this.leaveToServer(refills[changed] ?? []);
     }
 
     // An unsaved document shows the name Frappe will give it.
@@ -1105,15 +1103,31 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
       keepRowNames: true,
       clearServerFilled: true,
     });
-    const previewed = await this._fetchPreview(document, kwargs);
+    const previewed = await this._fetchPreview(document, {
+      changed: this.getChanged(),
+      ...kwargs,
+    });
     if (edits !== this._edits || !this.dirty) {
       return;
     }
 
     this._isPreviewDue = false;
+    this._getDocAndRows().forEach((doc) => doc._changedSincePreview.clear());
     if (previewed) {
       this.applyPreview(this.toDocValues(previewed));
     }
+  }
+
+  /** The fields edited since the last preview: the document's own, and a row's as `table.row.field`. */
+  getChanged(): string[] {
+    const rowFields = this._getDocAndRows()
+      .slice(1)
+      .flatMap((row) =>
+        [...row._changedSincePreview].map(
+          (fieldname) => `${row.parentFieldname!}.${row.name!}.${fieldname}`
+        )
+      );
+    return [...this._changedSincePreview, ...rowFields];
   }
 
   /** The server's preview, or none for a document changed elsewhere, which only its save reports. */

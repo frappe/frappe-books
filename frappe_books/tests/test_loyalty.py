@@ -135,6 +135,17 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 			self._loyalty_program(maximum_use=-1)
 		self.assertEqual(str(raised.exception), "Maximum use cannot be negative")
 
+	def test_maximum_use_cannot_go_below_the_uses(self):
+		program = self._loyalty_program(maximum_use=2)
+		self._loyalty_invoice(program).submit()
+		for _redemption in range(2):
+			self._loyalty_invoice(program, redeem_loyalty_points=1, loyalty_points=10).submit()
+
+		program.reload().maximum_use = 1
+		self.assertRaisesRegex(
+			frappe.ValidationError, "Used count cannot exceed maximum use limit", program.save
+		)
+
 	def test_a_save_counts_the_redemptions_whatever_it_is_sent(self):
 		program = self._loyalty_program(used=5)
 		self.assertEqual(program.used, 0)

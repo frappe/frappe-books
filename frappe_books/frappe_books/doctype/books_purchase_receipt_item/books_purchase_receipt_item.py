@@ -27,6 +27,7 @@ class BooksPurchaseReceiptItem(Document):
 		parenttype: DF.Data
 		quantity: DF.Float
 		rate: DF.Currency
+		return_against_row: DF.Data | None
 		serial_number: DF.Text | None
 		transfer_quantity: DF.Float
 		transfer_unit: DF.Link | None

@@ -744,10 +744,10 @@ export default defineComponent({
     async setItemQtyMap() {
       this.itemQtyMap = await getItemQtyMap();
     },
-    /** A new POS sale; the server bills it to the POS account. */
+    /** A new POS sale for the POS customer the server picked; the server bills it to the POS account. */
     setSinvDoc() {
       this.sinvDoc = newFrappeDoc(ModelNameEnum.SalesInvoice, {
-        party: this.sinvDoc.party ?? this.defaultCustomer,
+        party: this.defaultCustomer,
         is_pos: true,
       }) as SalesInvoice;
     },
@@ -931,10 +931,6 @@ export default defineComponent({
       this.setSinvDoc();
       this.posCheckout.reset();
       await this.setItems();
-
-      if (!this.defaultCustomer) {
-        this.sinvDoc.party = '';
-      }
     },
     toggleModal(modal: ModalName, value?: boolean) {
       if (value !== undefined) {

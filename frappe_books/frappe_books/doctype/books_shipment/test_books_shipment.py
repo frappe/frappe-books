@@ -594,6 +594,27 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		second.insert().submit()
 		self.assertRaisesRegex(frappe.ValidationError, "fully returned", make_return, shipment.name)
 
+	def test_a_return_takes_back_what_each_shipment_row_has_left(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		row = {"item": item.name, "location": "Stores", "quantity": 1}
+		shipment = self._make_shipment(item, 1, 25, items=[{**row, "rate": 25}, {**row, "rate": 10}])
+		shipment.submit()
+		over = make_return(shipment.name)
+		over.set("items", over.items[1:])
+		over.items[0].update({"quantity": -2, "transfer_quantity": -2})
+		self.assertRaisesRegex(frappe.ValidationError, "Cannot return more than 1 of", over.insert)
+		first = make_return(shipment.name)
+		first.set("items", first.items[:1])
+		first.insert().submit()
+
+		second = make_return(shipment.name)
+
+		self.assertEqual(
+			[(row.quantity, row.rate, row.return_against_row) for row in second.items],
+			[(-1, 10, shipment.items[1].name)],
+		)
+
 	def test_frappe_mapper_makes_shipment_returns(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=1, rate=10)

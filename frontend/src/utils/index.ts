@@ -41,7 +41,18 @@ export function fuzzyMatch(input: string, target: string) {
     distance += candidateLetters.length;
   }
 
-  return { isMatch, distance };
+  const isPrefix = target.toLowerCase().startsWith(input.toLowerCase());
+  return { isMatch, isPrefix, distance };
+}
+
+type FuzzyMatch = ReturnType<typeof fuzzyMatch>;
+
+/** Orders matches as Frappe's link search does: those that start with the text first, then the closest. */
+export function compareFuzzyMatches(left: FuzzyMatch, right: FuzzyMatch) {
+  return (
+    Number(right.isPrefix) - Number(left.isPrefix) ||
+    left.distance - right.distance
+  );
 }
 
 /** The closest fuzzy match of `keyword` among an item's values. */
@@ -49,10 +60,10 @@ export function getBestFuzzyMatch(keyword: string, values: unknown[]) {
   return values
     .filter((value) => value !== undefined && value !== null && String(value))
     .map((value) => fuzzyMatch(keyword, String(value)))
-    .reduce((best, match) => (match.distance < best.distance ? match : best), {
-      isMatch: false,
-      distance: Number.MAX_SAFE_INTEGER,
-    });
+    .reduce(
+      (best, match) => (compareFuzzyMatches(match, best) < 0 ? match : best),
+      { isMatch: false, isPrefix: false, distance: Number.MAX_SAFE_INTEGER }
+    );
 }
 
 /** Items by how closely `keyword` fuzzy matches them; `onlyMatches` drops the rest. */
@@ -69,7 +80,7 @@ export function sortByFuzzyMatch<T>(
   return items
     .map((item) => ({ item, ...getBestFuzzyMatch(keyword, getValues(item)) }))
     .filter(({ isMatch }) => isMatch || !onlyMatches)
-    .sort((a, b) => a.distance - b.distance)
+    .sort(compareFuzzyMatches)
     .map(({ item }) => item);
 }
 

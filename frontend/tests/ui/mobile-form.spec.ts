@@ -76,6 +76,20 @@ test('a link field searches full screen and creates a record in a sheet', async 
   await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
 });
 
+test('the link picker lists Create after the records that match', async ({
+  page,
+}) => {
+  const name = `Phone Picked ${Date.now()}`;
+  await insertDocument(page, 'Books Party', { name, role: 'Customer' });
+  await page.getByRole('button', { name: 'Customer', exact: true }).click();
+
+  const picker = page.getByRole('dialog', { name: 'Customer' });
+  await picker.getByPlaceholder('Search').fill(name);
+  const options = picker.getByRole('option');
+  await expect(options.first()).toContainText(name);
+  await expect(options.last()).toContainText('Create');
+});
+
 test('rows open in a sheet', async ({ page }) => {
   // Items is the first table on the form.
   await page.getByRole('button', { name: 'Add row' }).first().click();

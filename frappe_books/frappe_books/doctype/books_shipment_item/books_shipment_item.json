@@ -20,7 +20,8 @@
   "item_discount_amount",
   "item_discount_percent",
   "description",
-  "hsn_code"
+  "hsn_code",
+  "return_against_row"
  ],
  "fields": [
   {
@@ -123,13 +124,22 @@
    "fieldtype": "Data",
    "label": "HSN/SAC",
    "placeholder": "HSN/SAC Code"
+  },
+  {
+   "fieldname": "return_against_row",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Return Against Row",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-03 13:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Shipment Item",

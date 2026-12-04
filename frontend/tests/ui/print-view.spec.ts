@@ -56,7 +56,9 @@ test('Save as PDF downloads the PDF Frappe makes', async ({ page }) => {
 test('Print opens Frappe print view, which prints', async ({ page }) => {
   await page
     .context()
-    .route(/\/printview\?/, (route) => route.fulfill({ body: '<html></html>' }));
+    .route(/\/printview\?/, (route) =>
+      route.fulfill({ body: '<html></html>' })
+    );
 
   const popup = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Print', exact: true }).click();
@@ -66,6 +68,42 @@ test('Print opens Frappe print view, which prints', async ({ page }) => {
   expect(params.get('format')).toBe('Business - Sales Invoice');
   expect(params.get('trigger_print')).toBe('1');
   await expect(page.getByText('Print dialog opened')).toBeVisible();
+});
+
+test('a missing entry shows as not found', async ({ page }) => {
+  const name = `Missing Print ${Date.now()}`;
+  await routeTo(page, `/print/SalesInvoice/${name}`);
+  await expect(page.getByText(`Sales Invoice ${name} not found`)).toBeVisible();
+});
+
+test('Print and Save as PDF stay off with no print template', async ({
+  page,
+}) => {
+  await page.route('**/frappe.client.get_list', (route) =>
+    route.request().postDataJSON().doctype === 'Print Format'
+      ? route.fulfill({ json: { message: [] } })
+      : route.fallback()
+  );
+  // Nor does a default template stand in for one.
+  await page.evaluate(() => {
+    const app = (document.querySelector('#app') as any).__vue_app__;
+    const fyo = app._context.mixins
+      .find((m: any) => m.computed?.fyo)
+      .computed.fyo();
+    fyo.singles.Defaults.sales_invoice_print_template = null;
+  });
+  const name = `${NAME} Without Template`;
+  await routeInvoice(page, name);
+  await routeTo(page, `/print/SalesInvoice/${name}`);
+
+  await expect(
+    page.getByText('No print templates found for entry type Sales Invoice')
+  ).toBeVisible();
+  for (const label of ['Print', 'Save as PDF']) {
+    await expect(
+      page.getByRole('button', { name: label, exact: true })
+    ).toBeDisabled();
+  }
 });
 
 test.describe('on a phone that can share files', () => {
@@ -109,7 +147,10 @@ test.describe('on a phone that can share files', () => {
     let fetches = 0;
     await page.route(/frappe\.utils\.print_format\.download_pdf/, (route) => {
       fetches += 1;
-      return route.fulfill({ body: '%PDF-1.4', contentType: 'application/pdf' });
+      return route.fulfill({
+        body: '%PDF-1.4',
+        contentType: 'application/pdf',
+      });
     });
     await page.evaluate(() => ((window as any).shareState.refuseNext = true));
     const share = page.getByRole('button', { name: 'Share', exact: true });

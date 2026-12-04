@@ -729,9 +729,26 @@ class IntegrationTestPricing(IntegrationTestCase):
 
 		self.assertEqual((price_list.price_list_item[0].unit, rule.applied_items[0].unit), ("Kg", "Kg"))
 
+	def test_a_coupon_preview_makes_its_code_from_its_name_unless_one_is_typed(self):
+		def code(changed, name="New Coupon 1"):
+			coupon = frappe.get_doc(
+				{
+					"doctype": "Books Coupon Code",
+					"name": name,
+					"coupon_name": "Save Twenty Five",
+					"__islocal": 1,
+				}
+			)
+			coupon.preview(changed=changed)
+			return coupon.name
+
+		self.assertEqual(code(["coupon_name"]), "SAVETWEN")
+		self.assertEqual(code(["coupon_name", "name"], name="SPRING"), "SPRING")
+		self.assertEqual(code([], name="SPRING"), "SPRING")
+
 	def test_previews_need_the_right_to_make_the_document(self):
 		with self.set_user(ensure_user("books-pricing-preview@example.com")):
-			for doctype in ("Books Price List", "Books Pricing Rule"):
+			for doctype in ("Books Price List", "Books Pricing Rule", "Books Coupon Code"):
 				with self.assertRaises(frappe.PermissionError):
 					frappe.new_doc(doctype).preview()
 

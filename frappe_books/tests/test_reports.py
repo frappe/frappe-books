@@ -823,6 +823,14 @@ class IntegrationTestReportPeriods(IntegrationTestCase):
 		self.assertEqual(len(periods), 12)
 		self.assertEqual((periods[-1].from_date, periods[0].to_date), _dates("2026-01-01", "2026-12-31"))
 
+	def test_fiscal_years_start_in_2000(self):
+		for from_year, to_year in ((1999, 2026), (2026, 26)):
+			with self.subTest(from_year=from_year, to_year=to_year):
+				filters = frappe._dict(
+					based_on="Fiscal Year", periodicity="Yearly", from_year=from_year, to_year=to_year
+				)
+				self.assertRaisesRegex(frappe.ValidationError, "must be 2000 or later", get_periods, filters)
+
 	def test_until_date_defaults_to_today(self):
 		with self.freeze_time("2026-09-28"):
 			defaults = get_default_filters("Books Balance Sheet")

@@ -261,6 +261,28 @@ class IntegrationTestBooksStockMovement(IntegrationTestCase):
 		for serial_number in serials.splitlines():
 			self.assertEqual(frappe.db.get_value("Books Serial Number", serial_number, "status"), "Active")
 
+	def test_only_a_material_issue_takes_stock_from_an_expired_batch(self):
+		tracked_item = make_item(
+			self.item.income_account, self.item.expense_account, track_item=1, has_batch=1
+		)
+		batch = unique_name("BATCH")
+		frappe.get_doc({"doctype": "Books Batch", "name": batch, "item": tracked_item.name}).insert()
+		row = {"item": tracked_item.name, "quantity": 1, "batch": batch}
+		make_movement(
+			"MaterialReceipt", [{**row, "to_location": "Stores", "quantity": 2, "rate": 5}]
+		).submit()
+		frappe.db.set_value("Books Batch", batch, "expiry_date", add_to_date(now_datetime(), days=-1))
+
+		transfer = make_movement(
+			"MaterialTransfer", [{**row, "from_location": "Stores", "to_location": self.warehouse.name}]
+		)
+		self.assertRaisesRegex(
+			frappe.ValidationError, f"Batch {batch} of Item .* has expired", transfer.submit
+		)
+		make_movement("MaterialIssue", [{**row, "from_location": "Stores"}]).submit()
+
+		self.assertEqual(stock_quantity(tracked_item.name, "Stores"), 1)
+
 	def test_receipt_requires_an_existing_batch(self):
 		tracked_item = make_item(
 			self.item.income_account,

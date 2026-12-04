@@ -179,9 +179,7 @@ class DocumentGenerator:
 
 	def make_invoice(self, doctype, party):
 		use_price_list = doctype == SALE and self.chance(0.5)
-		# Each item once: Books tracks returns by item, not by row, so a second row of an item at
-		# another rate is returned at the higher row's rate, more than it billed.
-		items = self.random.sample(self.items, self.random.randint(1, 3))
+		items = self.random.choices(self.items, k=self.random.randint(1, 3))
 		invoice = frappe.get_doc(
 			{
 				"doctype": doctype,

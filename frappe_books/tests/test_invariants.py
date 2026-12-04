@@ -11,6 +11,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting.money import as_decimal, currency_unit, rounded, sum_decimal
+from frappe_books.accounting.returns import RETURN_ROW_FIELD
 from frappe_books.tests.document_generator import (
 	JOURNAL,
 	MOVEMENT,
@@ -259,7 +260,8 @@ def expected_statuses(invoice, outstanding, total):
 
 
 def excess_returns(run):
-	"""Returns take back at most each item's quantity, net of earlier returns, and the original's value."""
+	"""Returns take back at most each item's and each row's quantity, net of earlier returns, and the
+	original's value."""
 	violations = []
 	for doctype, name in documents(run, docstatus=1, doctypes=(SALE, PURCHASE, SHIPMENT, RECEIPT)):
 		original = frappe.get_doc(doctype, name)
@@ -280,11 +282,28 @@ def excess_returns(run):
 			for item in returned
 			if returned[item] > sold[item]
 		]
+		violations += [f"{doctype} {name}: {problem}" for problem in excess_row_returns(original, returns)]
 		value = sum_decimal(abs(as_decimal(return_doc.grand_total)) for return_doc in returns)
 		rows = len(original.items) + sum(len(return_doc.items) for return_doc in returns)
 		if value > abs(as_decimal(original.grand_total)) + rows * currency_unit(original.get("currency")):
 			violations.append(f"{doctype} {name}: returns of {value} exceed {original.grand_total}")
 	return violations
+
+
+def excess_row_returns(original, returns):
+	"""Each return row links to the original row it takes back, and takes back at most that row's quantity."""
+	sold = {row.name: abs(as_decimal(row.quantity)) for row in original.items}
+	returned = defaultdict(Decimal)
+	problems = []
+	for row in (row for return_doc in returns for row in return_doc.items):
+		if row.get(RETURN_ROW_FIELD) not in sold:
+			problems.append(f"{row.parent} row {row.idx} links to no row of it")
+		returned[row.get(RETURN_ROW_FIELD)] += abs(as_decimal(row.quantity))
+	return problems + [
+		f"returns take back {quantity} of row {link}, more than {sold[link]}"
+		for link, quantity in returned.items()
+		if link in sold and quantity > sold[link]
+	]
 
 
 def item_quantities(rows):

@@ -157,6 +157,24 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 		journal_entry.number_series = make_number_series("JournalEntry")
 		self.assertRaises(frappe.CannotChangeConstantError, journal_entry.save)
 
+	def test_preview_balances_the_entry_on_its_first_row_without_amounts(self):
+		bank = make_account("Test Bank")
+		journal_entry = frappe.new_doc("Books Journal Entry")
+		journal_entry.extend(
+			"accounts",
+			[
+				{"account": self.cash.name, "debit": 100},
+				{"account": self.equity.name, "credit": 30},
+				{"account": bank.name},
+				{"account": self.equity.name},
+			],
+		)
+
+		journal_entry.preview()
+
+		amounts = [(as_decimal(row.debit), as_decimal(row.credit)) for row in journal_entry.accounts]
+		self.assertEqual(amounts, [(100, 0), (0, 30), (0, 70), (0, 0)])
+
 	def test_preview_keeps_a_chosen_series(self):
 		journal_entry = frappe.new_doc("Books Journal Entry", number_series="JV-")
 		journal_entry.preview()

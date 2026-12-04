@@ -50,7 +50,7 @@ The client keeps one generic fact: a value that it sent empty and that the serve
 | `models/baseModels/Account/Account.ts:42`, `src/pages/ChartOfAccounts.vue:437` | A root account or a group with children cannot be deleted | b | Kept. The messages match `books_account.py`. |
 | `src/pages/ChartOfAccounts.vue:572` | A new child account takes the parent's root type and account type | d | Removed. The server sets both from the parent. 85040b88 |
 | `models/inventory/posStock.ts:49`, `src/utils/pos.ts:74` | POS stock and quantity checks | b | Kept. The server gives the shortfalls and refuses them on submit. |
-| `src/utils/posCart.ts:95` | A cart quantity is above zero | b | Kept. The server refuses zero with "Item quantity cannot be zero". |
+| `src/utils/posCart.ts:95` | A cart quantity is above zero | b | Kept. The server refuses zero with "Item quantity cannot be zero", and a negative quantity outside a return with the same message as the cart. |
 | `src/utils/posCart.ts:294` | The other quantity shows at once | b | Kept for the instant stock check. The edit goes in `changed`, and the server works the other quantity out again. |
 | `src/utils/posCart.ts:151` | A discount amount clears the percentage, and the other way | d | Moved to `ROW_FOLLOWS`, as ERPNext keeps one of the two. 0cc4d652 |
 | `src/utils/posCart.ts:156` | Rate and discount limits | b | Kept. The messages match `invoice.py`. |

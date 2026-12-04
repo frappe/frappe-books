@@ -4,6 +4,7 @@ import type { Report } from 'reports/Report';
 import type {
   ColumnField,
   PhoneTreeLayout,
+  PhoneValueColumn,
   ReportCell,
   ReportRow,
 } from 'reports/types';
@@ -20,6 +21,8 @@ export interface MobileValueColumn {
   fieldtype: FieldType;
   /** The cell of a row shown in this column. */
   getCell: (row: ReportRow) => ReportCell | undefined;
+  /** The server's row values that hold a group's total and the report's total of this column. */
+  totals?: PhoneValueColumn['totals'];
 }
 
 export interface MobileValue {
@@ -100,7 +103,7 @@ export class MobileTree {
         // Group keys outlive reloads, so collapsed groups stay collapsed.
         key: row.isGroup ? `group:${String(label?.rawValue)}` : String(index),
         label: label?.value ?? '',
-        values: values.map((value) => this.getValue([row], value)),
+        values: values.map((value) => this.getValue(row, value)),
         depth: row.level ?? 0,
         isGroup: !!row.isGroup,
         isTotal: !!row.isTotal,
@@ -127,7 +130,7 @@ export class MobileTree {
       rows.push(this.getGroupRow(name, children, values));
       rows.push(
         ...children.map((row, index) => ({
-          ...this.getSummaryRow(`${name}:${index}`, [row], values),
+          ...this.getSummaryRow(`${name}:${index}`, row, values),
           label: row.cells[this.labelIndex]?.value ?? '',
           depth: 1,
           isChild: true,
@@ -136,10 +139,10 @@ export class MobileTree {
       );
     }
 
-    const all = [...groups.values()].flat();
-    if (all.length) {
+    const [first] = [...groups.values()].flat();
+    if (first) {
       rows.push({
-        ...this.getSummaryRow(TOTAL_COLUMN, all, values),
+        ...this.getSummaryRow(TOTAL_COLUMN, first, values, 'report'),
         label: t`Total`,
         isTotal: true,
       });
@@ -154,22 +157,24 @@ export class MobileTree {
       rows.map((row) => row.cells[this.labelIndex]?.value)
     );
     return {
-      ...this.getSummaryRow(`group:${name}`, rows, values),
+      ...this.getSummaryRow(`group:${name}`, rows[0], values, 'group'),
       label: name,
       subtitle: this.layout.describeGroup?.(labels.size),
       isGroup: true,
     };
   }
 
+  /** A row of `row`'s cells, or of the server's totals of its group or of the report. */
   getSummaryRow(
     key: string,
-    rows: ReportRow[],
-    values: MobileValueColumn[]
+    row: ReportRow,
+    values: MobileValueColumn[],
+    total?: 'group' | 'report'
   ): MobileTreeRow {
     return {
       key,
       label: '',
-      values: values.map((value) => this.getValue(rows, value)),
+      values: values.map((value) => this.getValue(row, value, total)),
       depth: 0,
       isGroup: false,
       isTotal: false,
@@ -177,30 +182,38 @@ export class MobileTree {
     };
   }
 
-  /** A row's own cell, or the sum of a group's cells. */
-  getValue(rows: ReportRow[], column: MobileValueColumn): MobileValue {
-    const cells = rows.map((row) => column.getCell(row));
-    const sum = cells.reduce(
-      (total, cell) => total + Number(cell?.rawValue ?? 0),
-      0
-    );
-    const precision = this.report.fyo.singles.SystemSettings?.display_precision;
-    const isZero = Number(sum.toFixed(precision ?? 2)) === 0;
-    if (cells.length === 1) {
-      return { text: cells[0]?.value ?? '', isZero };
+  /** A row's own cell, or the server's total of its group or of the report; blank where there is none. */
+  getValue(
+    row: ReportRow,
+    column: MobileValueColumn,
+    total?: 'group' | 'report'
+  ): MobileValue {
+    if (!total) {
+      const cell = column.getCell(row);
+      return { text: cell?.value ?? '', isZero: this.isZero(cell?.rawValue) };
     }
 
-    if (cells.every((cell) => !cell?.value)) {
-      return { text: '', isZero };
+    const fieldname = column.totals?.[total];
+    const amount = fieldname ? row.values?.[fieldname] : undefined;
+    if (amount === undefined || amount === null) {
+      return { text: '', isZero: true };
     }
 
-    return { text: this.report.fyo.format(sum, column.fieldtype), isZero };
+    const text = this.report.fyo.format(amount, column.fieldtype);
+    return { text, isZero: this.isZero(amount) };
+  }
+
+  /** Whether a value shows as zero at the display precision. */
+  isZero(value: unknown): boolean {
+    const precision =
+      this.report.fyo.singles.SystemSettings?.display_precision ?? 2;
+    return Number(Number(value ?? 0).toFixed(precision)) === 0;
   }
 
   getValueColumn(
     column: ColumnField,
     index: number,
-    value?: { label?: string; width?: number }
+    value?: PhoneValueColumn
   ): MobileValueColumn {
     return {
       key: column.fieldname,
@@ -208,6 +221,7 @@ export class MobileTree {
       width: value?.width ?? DEFAULT_WIDTH,
       fieldtype: column.fieldtype,
       getCell: (row) => row.cells[index],
+      totals: value?.totals,
     };
   }
 }

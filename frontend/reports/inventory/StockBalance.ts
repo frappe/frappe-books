@@ -17,9 +17,20 @@ export class StockBalance extends StockLedger {
     describeGroup: (count) =>
       count === 1 ? t`1 location` : t`${count} locations`,
     icon: 'lucide-map-pin',
+    // Items differ in unit, so only values have a report total.
     values: [
-      { fieldname: 'balance_quantity', label: t`Qty`, width: 52 },
-      { fieldname: 'balance_value', label: t`Value`, width: 112 },
+      {
+        fieldname: 'balance_quantity',
+        label: t`Qty`,
+        width: 52,
+        totals: { group: 'item_balance_quantity' },
+      },
+      {
+        fieldname: 'balance_value',
+        label: t`Value`,
+        width: 112,
+        totals: { group: 'item_balance_value', report: 'total_balance_value' },
+      },
     ],
     chips: ['toDate', 'location', 'item'],
   };

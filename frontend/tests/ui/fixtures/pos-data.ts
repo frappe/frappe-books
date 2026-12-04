@@ -206,7 +206,8 @@ function getDocuments(path: string, params: Row): unknown {
 /**
  * Totals as the server leaves them. A sale fills the checks it was sent
  * without, as Frappe sends every check, takes its customer's loyalty
- * program and points, and keeps a typed rate as the row's own. An opening shift's first cash row takes the counted
+ * program and points, and keeps a typed rate as the row's own. An opening
+ * shift lists every payment method and its first cash row takes the counted
  * cash; a closing shift starts its count from the opening one, expects what
  * its shift opened with and shares the counted cash among the cash methods.
  */
@@ -229,7 +230,12 @@ function preview(document: Row, changed: string[] = []): Row {
   }
 
   if (document.doctype === 'Books Pos Opening Shift') {
-    const [cashRow] = getCashRows(document.opening_amounts ?? []);
+    if (!document.opening_amounts?.length) {
+      document.opening_amounts = records['Books Payment Method'].map(
+        ({ name }) => ({ payment_method: name, amount: 0 })
+      );
+    }
+    const [cashRow] = getCashRows(document.opening_amounts);
     if (cashRow) {
       cashRow.amount = getCashTotal(document.opening_cash);
     }

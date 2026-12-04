@@ -76,6 +76,16 @@ class IntegrationTestBooksPosOpeningShift(IntegrationTestCase):
 		self.assertIsNone(draft.name)
 		self.assertEqual([row.amount for row in draft.opening_amounts], [150, 0])
 
+	def test_preview_lists_every_payment_method_once(self):
+		draft = frappe.new_doc("Books Pos Opening Shift")
+
+		draft.preview()
+		draft.preview()
+
+		methods = frappe.get_all("Books Payment Method", pluck="name")
+		self.assertCountEqual([row.payment_method for row in draft.opening_amounts], methods)
+		self.assertEqual({row.amount for row in draft.opening_amounts}, {0})
+
 	def test_preview_needs_the_right_to_open_a_shift(self):
 		with self.set_user(ensure_user("books-pos-shift-preview-stranger@example.com")):
 			self.assertRaises(frappe.PermissionError, make_opening_shift(100).preview)

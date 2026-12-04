@@ -26,25 +26,21 @@ export class LoyaltyProgram extends FrappeDoc {
   static override rowModels = { collection_rules: CollectionRulesItems };
 
   maximum_use?: number;
+  used?: number;
   status?: 'Active' | 'Expired' | 'Disabled' | 'Maxed';
 
-  // The server checks these too; mirrored to show its message at the field.
+  // The server counts the uses and checks these too; mirrored to show its message at the field.
   validations: ValidationMap = {
-    used: (value: DocValue) => {
-      const maximumUse = this.maximum_use ?? 0;
-      if ((value as number) < 0) {
-        throw new ValidationError(t`Used count cannot be negative`);
+    maximum_use: (value: DocValue) => {
+      const maximumUse = value as number;
+      if (maximumUse < 0) {
+        throw new ValidationError(t`Maximum use cannot be negative`);
       }
 
-      if (maximumUse > 0 && (value as number) > maximumUse) {
+      if (maximumUse > 0 && (this.used ?? 0) > maximumUse) {
         throw new ValidationError(
           t`Used count cannot exceed maximum use limit`
         );
-      }
-    },
-    maximum_use: (value: DocValue) => {
-      if ((value as number) < 0) {
-        throw new ValidationError(t`Maximum use cannot be negative`);
       }
     },
   };

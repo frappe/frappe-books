@@ -39,6 +39,30 @@ test('a submitted entry shows its accounting entries in the ledger list', async 
   await expect(page.getByText(entry, { exact: true })).toHaveCount(2);
 });
 
+test('the submit toast keeps its message on one or two lines', async ({
+  page,
+}) => {
+  const entry = await insertEntry(page, `Toast JE ${run}`, 0);
+  await page.goto(`/books/edit/JournalEntry/${entry}`);
+  await waitForBooks(page);
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await page.getByRole('button', { name: 'Yes', exact: true }).click();
+
+  const toast = page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: `${entry} submitted` });
+  await expect(
+    toast.getByRole('button', { name: 'View ledger', exact: true })
+  ).toBeVisible();
+  const lines = await toast
+    .locator('[data-title]')
+    .evaluate(
+      (title: HTMLElement) =>
+        title.offsetHeight / parseFloat(getComputedStyle(title).lineHeight)
+    );
+  expect(lines).toBeLessThanOrEqual(2);
+});
+
 test.describe('on a phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -59,13 +83,21 @@ test.describe('on a phone', () => {
   });
 });
 
-async function submitEntry(page: Page, reference: string): Promise<string> {
+function submitEntry(page: Page, reference: string): Promise<string> {
+  return insertEntry(page, reference, 1);
+}
+
+async function insertEntry(
+  page: Page,
+  reference: string,
+  docstatus: number
+): Promise<string> {
   const [asset] = await getLeafAccounts(page, 'Asset');
   const [equity] = await getLeafAccounts(page, 'Equity');
   const entry = await insertDocument(page, 'Books Journal Entry', {
     entry_type: 'Journal Entry',
     reference_number: reference,
-    docstatus: 1,
+    docstatus,
     accounts: [
       { account: asset, debit: 10 },
       { account: equity, credit: 10 },

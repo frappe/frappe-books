@@ -90,12 +90,21 @@ def sold_rates(return_doc):
 
 
 def set_quantity_signs(rows, is_return):
-	"""A return takes quantities back, so its quantities are negative, and every other document's positive."""
-	sign = -1 if is_return else 1
+	"""A return takes quantities back, so its quantities are negative."""
+	if not is_return:
+		return
 	for row in rows:
 		for fieldname in ("quantity", "transfer_quantity"):
 			if row.get(fieldname):
-				row.set(fieldname, sign * abs(flt(row.get(fieldname))))
+				row.set(fieldname, -abs(flt(row.get(fieldname))))
+
+
+def validate_quantity_signs(document):
+	"""Only a return takes quantities back, so other documents refuse a negative quantity, as ERPNext does."""
+	if document.get("return_against"):
+		return
+	if any(flt(row.quantity) < 0 or flt(row.transfer_quantity) < 0 for row in document.items):
+		frappe.throw(_("Quantity must be greater than zero."))
 
 
 def validate_no_submitted_returns(doctype, name):

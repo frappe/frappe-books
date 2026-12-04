@@ -6,7 +6,7 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.accounts import validate_item_usage, validate_party_role
 from frappe_books.accounting.money import as_decimal
-from frappe_books.accounting.returns import set_quantity_signs
+from frappe_books.accounting.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.inventory import entry_costs, invoice_transfer, stock_posting
 from frappe_books.inventory.returns import validate_transfer_return
 from frappe_books.inventory.stock import (
@@ -147,6 +147,7 @@ class StockTransferController(StockTransactionController):
 	def validate(self):
 		require_feature("enable_inventory")
 		require_features(self, {"return_against": "enable_invoice_returns"})
+		validate_quantity_signs(self)
 		validate_party_role(self, self.transfer_type == "purchase")
 		validate_item_usage(self, self.transfer_type == "purchase")
 		if self.transfer_type == "purchase" and not self.return_against:

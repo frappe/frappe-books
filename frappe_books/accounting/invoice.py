@@ -425,6 +425,7 @@ def row_discount(invoice, row):
 def validate_invoice(invoice):
 	if not invoice.items:
 		frappe.throw(_("At least one invoice item is required."))
+	returns.validate_quantity_signs(invoice)
 	_validate_features(invoice)
 	_validate_party_and_account(invoice)
 	pricing.validate_price_list(invoice)

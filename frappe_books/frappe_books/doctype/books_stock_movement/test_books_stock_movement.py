@@ -479,6 +479,15 @@ class IntegrationTestStockMovementPostings(IntegrationTestCase):
 
 		self.assertEqual((transfer.items[0].amount, transfer.amount), (40, 40))
 
+	def test_rows_show_the_cost_moved_rounded_to_their_precision(self):
+		self.submit(
+			"MaterialReceipt", [self.row(1, 10, to_location="Stores"), self.row(2, 20, to_location="Stores")]
+		)
+
+		issue = self.submit("MaterialIssue", [self.row(3, 99, from_location="Stores")])
+
+		self.assertEqual((issue.items[0].rate, issue.items[0].amount), (Decimal("16.666666667"), 50))
+
 	def test_cancelling_a_movement_reverses_its_entries(self):
 		receipt = self.submit("MaterialReceipt", [self.row(4, 10, to_location="Stores")])
 

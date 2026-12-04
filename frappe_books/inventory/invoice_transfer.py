@@ -5,8 +5,9 @@ from frappe import _
 from frappe.model.delete_doc import raise_link_exists_exception
 from frappe.model.mapper import get_mapped_doc
 
-from frappe_books.accounting.money import as_decimal
+from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.commerce.pos import pos_profile
+from frappe_books.commerce.pricing import in_invoice_currency
 from frappe_books.inventory.returns import (
 	batch_quantities,
 	remaining_quantities,
@@ -314,19 +315,30 @@ def _bill_transfer(transfer, invoice):
 	"""Keep on an invoice mapped from the transfer only what its invoices have not billed yet."""
 	_validate_billable(transfer)
 	left = _unbilled_quantities(transfer, _kept_quantities(transfer))
+	# The party's currency and exchange rate, which the transfer's rates convert to.
+	invoice.populate_party_defaults()
 	rows = []
 	for row in invoice.items:
 		key = (row.item, row.batch or "")
 		quantity = min(abs(as_decimal(row.quantity)), left[key])
 		left[key] -= quantity
 		if quantity > 0:
-			row.quantity = quantity
-			row.transfer_quantity = quantity / as_decimal(row.unit_conversion_factor or 1)
+			_bill_row(invoice, row, quantity)
 			rows.append(row)
 	if not rows:
 		frappe.throw(_("{0} is already fully billed.").format(transfer.name))
 	invoice.set("items", rows)
 	invoice.fill_mapped_values()
+
+
+def _bill_row(invoice, row, quantity):
+	"""Bill the row's quantity at its rate and discount, which a transfer keeps in the company currency."""
+	row.quantity = quantity
+	row.transfer_quantity = quantity / as_decimal(row.unit_conversion_factor or 1)
+	row.rate = in_invoice_currency(invoice, row.rate)
+	row.item_discount_amount = rounded(
+		in_invoice_currency(invoice, row.item_discount_amount), invoice.currency
+	)
 
 
 def _kept_quantities(transfer):

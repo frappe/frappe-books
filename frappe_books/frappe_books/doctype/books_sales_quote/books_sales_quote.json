@@ -160,6 +160,7 @@
    "fieldtype": "Float",
    "hidden": 1,
    "label": "Exchange Rate",
+   "precision": "9",
    "read_only": 1
   },
   {
@@ -236,7 +237,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Sales Quote",

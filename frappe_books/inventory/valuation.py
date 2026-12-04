@@ -124,15 +124,21 @@ def transaction_entries(reference_type, reference_names):
 
 def outgoing_rates(reference_type, reference_names):
 	"""Map (transaction, item, batch) to the average rate at which each transaction took stock out."""
-	return _average_rates(reference_type, reference_names, ["<", 0])
+	return _average_rates(reference_type, reference_names, ["<", 0], lambda entry: entry.value_change)
 
 
 def incoming_rates(reference_type, reference_names):
-	"""Map (transaction, item, batch) to the average rate at which each transaction brought stock in."""
-	return _average_rates(reference_type, reference_names, [">", 0])
+	"""Map (transaction, item, batch) to the average rate each transaction brought stock in at: its
+	entries' own rates, not their rounded values, so a return finds the stock at that rate, as in ERPNext."""
+	return _average_rates(
+		reference_type,
+		reference_names,
+		[">", 0],
+		lambda entry: as_decimal(entry.rate) * as_decimal(entry.quantity),
+	)
 
 
-def _average_rates(reference_type, reference_names, direction):
+def _average_rates(reference_type, reference_names, direction, entry_value):
 	entries = frappe.get_all(
 		DOCTYPE,
 		filters={
@@ -140,13 +146,13 @@ def _average_rates(reference_type, reference_names, direction):
 			"reference_name": ["in", reference_names],
 			"quantity": direction,
 		},
-		fields=["reference_name", "item", "batch", "value_change", "quantity"],
+		fields=["reference_name", "item", "batch", "value_change", "rate", "quantity"],
 	)
 	values = defaultdict(as_decimal)
 	quantities = defaultdict(as_decimal)
 	for entry in entries:
 		key = (entry.reference_name, entry.item, entry.batch or "")
-		values[key] += as_decimal(entry.value_change)
+		values[key] += as_decimal(entry_value(entry))
 		quantities[key] += as_decimal(entry.quantity)
 	return {key: values[key] / quantities[key] for key in values}
 
@@ -204,21 +210,17 @@ def _consume_layers(queue, quantity, rate):
 
 
 def _remove_at_rate(queue, quantity, rate):
-	"""Take stock out at a fixed rate from the layers at that rate, as ERPNext does.
-
-	When too little stock is at that rate, the layers merge into one at the average cost left.
-	"""
+	"""Take stock out of the layers at a fixed rate first, then of the oldest layers at their own
+	rates, as ERPNext does."""
+	value_change = as_decimal(0)
 	remaining = quantity
 	for layer in queue:
 		if layer[1] == rate and remaining:
 			taken = min(remaining, layer[0])
 			layer[0] -= taken
 			remaining -= taken
+			value_change -= taken * rate
 	layers = [layer for layer in queue if layer[0]]
-	if remaining:
-		quantity_left = sum(layer[0] for layer in layers) - remaining
-		value_left = sum(layer[0] * layer[1] for layer in layers) - remaining * rate
-		layers = [[quantity_left, value_left / quantity_left]] if quantity_left > 0 else []
 	queue.clear()
 	queue.extend(layers)
-	return -quantity * rate
+	return value_change + _consume_layers(queue, -remaining, rate)

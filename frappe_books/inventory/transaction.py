@@ -16,6 +16,7 @@ from frappe_books.inventory.stock import (
 	populate_stock_rows,
 	reverse_transfers,
 	start_row_quantities,
+	validate_batch_expiry,
 	validate_stock_available,
 	validate_transfer_rows,
 )
@@ -41,7 +42,11 @@ class StockTransactionController(StatusMixin, SeriesNamingMixin, Document):
 		raise NotImplementedError
 
 	def before_submit(self):
-		validate_stock_available(self.transfer_rows(), self.date)
+		transfers = self.transfer_rows()
+		# A return takes back stock that left, so an expired batch may come back.
+		if not self.get("return_against"):
+			validate_batch_expiry(transfers, self.date)
+		validate_stock_available(transfers, self.date)
 
 	def before_cancel(self):
 		validate_stock_available(reverse_transfers(self.transfer_rows()), self.date)

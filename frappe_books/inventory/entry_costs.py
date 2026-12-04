@@ -4,7 +4,7 @@ from collections import defaultdict
 
 import frappe
 
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal, field_rounded, rounded
 from frappe_books.inventory import valuation
 
 DOCTYPE = "Books Stock Movement"
@@ -59,7 +59,7 @@ def store_costs(movement):
 			key = (row.item, row.to_location, row.batch or "", True)
 		else:
 			continue
-		row.rate = rates[key]
+		row.rate = field_rounded(row, "rate", rates[key])
 		row.amount = rounded(rates[key] * as_decimal(row.quantity))
 		row.db_update()
 	movement.db_set("amount", total_amount(movement.items), update_modified=False)

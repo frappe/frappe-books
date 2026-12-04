@@ -16,6 +16,7 @@ from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchas
 from frappe_books.frappe_books.doctype.books_shipment.books_shipment import make_return, make_sales_invoice
 from frappe_books.tests.accounting import (
 	ensure_user,
+	foreign_currency,
 	ledger_entries,
 	make_account,
 	make_invoice,
@@ -275,6 +276,23 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 				items=[self._row(item, -2, batches[1])],
 			)
 
+	def test_an_expired_batch_cannot_ship_but_its_shipments_can_come_back(self):
+		item, _cogs, _stock = self._tracked_item(has_batch=1)
+		batch = make_batch(item.name)
+		seed_stock(item.name, quantity=2, rate=10, batch=batch, date=add_to_date(now_datetime(), days=-10))
+		row = self._row(item, 1, batch)
+		shipped = add_to_date(now_datetime(), days=-8)
+		shipment = self._make_shipment(item, quantity=1, rate=25, date=shipped, items=[row])
+		shipment.submit()
+		frappe.db.set_value("Books Batch", batch, "expiry_date", add_to_date(now_datetime(), days=-5))
+
+		late = self._make_shipment(item, quantity=1, rate=25, items=[row])
+		self.assertRaisesRegex(frappe.ValidationError, f"Batch {batch} of Item .* has expired", late.submit)
+		returned = self._make_shipment(
+			item, quantity=1, rate=25, return_against=shipment.name, items=[self._row(item, -1, batch)]
+		)
+		returned.submit()
+
 	def test_return_takes_back_only_shipped_serial_numbers(self):
 		item, _cogs, _stock = self._tracked_item(has_serial_number=1)
 		serials = [unique_name("SER") for _ in range(3)]
@@ -399,6 +417,20 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		invoice.make_auto_stock_transfer = 1
 		invoice.insert().submit()
 		self.assertEqual(stock_quantity(item.name, "Stores"), 1)
+
+	def test_invoice_in_another_currency_bills_a_shipment_at_its_value(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=10)
+		receivable = make_account("Receivable", account_type="Receivable").name
+		party = make_party(receivable, currency=foreign_currency()).name
+		shipment = self._make_shipment(item, quantity=2, rate=80, party=party)
+		shipment.submit()
+
+		with patch("frappe_books.accounting.invoice.exchange_rate", return_value=80):
+			invoice = make_sales_invoice(shipment.name)
+
+		self.assertEqual((invoice.items[0].rate, invoice.grand_total), (1, 2))
+		self.assertEqual(invoice.base_grand_total, shipment.grand_total)
 
 	def test_invoice_cancel_and_delete_keep_the_shipment_it_bills(self):
 		item, _cogs, _stock = self._tracked_item()

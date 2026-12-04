@@ -21,6 +21,9 @@ from frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice i
 )
 from frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice import make_shipment
 from frappe_books.frappe_books.doctype.books_shipment.books_shipment import (
+	make_return as make_shipment_return,
+)
+from frappe_books.frappe_books.doctype.books_shipment.books_shipment import (
 	make_sales_invoice as make_shipment_invoice,
 )
 from frappe_books.frappe_books.doctype.books_stock_movement.test_books_stock_movement import (
@@ -370,6 +373,22 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		purchase_return.insert().submit()
 
 		self.assertEqual(made_transfer(purchase_return).items[0].serial_number, received[0])
+
+	def test_return_shipment_links_each_row_to_the_shipment_row_it_takes_back(self):
+		invoice, item = self._sales_invoice(make_auto_stock_transfer=1)
+		invoice.items[0].quantity = 1
+		invoice.append("items", {"item": item, "account": invoice.items[0].account, "rate": 8, "quantity": 1})
+		invoice.save().submit()
+		shipment = made_transfer(invoice)
+		credit_note = make_sales_return(invoice.name)
+		credit_note.insert().submit()
+
+		returned = made_transfer(credit_note)
+
+		self.assertEqual(
+			[row.return_against_row for row in returned.items], [row.name for row in shipment.items]
+		)
+		self.assertRaisesRegex(frappe.ValidationError, "fully returned", make_shipment_return, shipment.name)
 
 	def test_invoice_cancel_names_its_return_before_the_return_shipment(self):
 		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)

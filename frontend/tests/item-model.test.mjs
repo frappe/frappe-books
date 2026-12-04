@@ -105,7 +105,10 @@ test('the item form shows bad values at their fields, as the server refuses them
   fyo.singles.AccountingSettings = { country: 'India' };
   const item = newFrappeDoc('Item', { name: 'Mug' });
   await assert.rejects(item.set('barcode', '123'), errors.ValidationError);
-  await assert.rejects(item.set('rate', fyo.pesa(-1)), errors.ValidationError);
+  await assert.rejects(item.set('rate', fyo.pesa(-1)), {
+    name: 'ValidationError',
+    message: 'Value cannot be negative for Books Item: Rate',
+  });
 });
 
 test('HSN/SAC shows only for an Indian company, and keeps a bad code for the server to refuse', async () => {

@@ -3,6 +3,7 @@ from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_shipment.test_books_shipment import make_batch, seed_stock
+from frappe_books.patches import link_return_rows_to_original_rows
 from frappe_books.tests.accounting import make_account, make_invoice, make_item, make_party
 
 
@@ -100,6 +101,23 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 		credit_note.insert()
 
 		self.assertEqual(credit_note.items[0].item_discount_amount, 40)
+
+	def test_the_patch_links_old_return_rows_only_to_the_one_row_of_their_item(self):
+		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name
+		single = self._submitted_invoice(make_item(self.income.name, expense).name)
+		double = self._invoice_of_one_item_at_two_rates()
+		returns = [
+			map_return(invoice.doctype, invoice.name).insert().submit() for invoice in (single, double)
+		]
+		rows = {"parent": ["in", [credit_note.name for credit_note in returns]]}
+		frappe.db.set_value("Books Sales Invoice Item", rows, "return_against_row", None)
+
+		link_return_rows_to_original_rows.execute()
+
+		self.assertEqual(
+			[row.db_get("return_against_row") for row in returns[0].items], [single.items[0].name]
+		)
+		self.assertEqual([row.db_get("return_against_row") for row in returns[1].items], [None, None])
 
 	def _invoice_of_one_item_at_two_rates(self, first=None, second=None):
 		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name

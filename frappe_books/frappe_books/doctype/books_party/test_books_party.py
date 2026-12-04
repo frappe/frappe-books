@@ -6,7 +6,7 @@ from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting.money import company_currency
 from frappe_books.frappe_books.doctype.books_lead.books_lead import make_customer, make_sales_quote
-from frappe_books.frappe_books.doctype.books_party.books_party import make_sales_invoice
+from frappe_books.frappe_books.doctype.books_party.books_party import _default_account, make_sales_invoice
 from frappe_books.tests.accounting import make_account, make_invoice, make_item, make_party, unique_name
 
 # On IntegrationTestCase, the doctype test records and all
@@ -91,6 +91,23 @@ class IntegrationTestBooksParty(IntegrationTestCase):
 		).insert()
 
 		self.assertEqual((party.default_account, party.currency), ("Debtors", company_currency()))
+
+	def test_preview_gives_a_new_role_its_default_account(self):
+		if not frappe.db.exists("Books Account", "Creditors"):
+			make_account("Creditors", root_type="Liability", account_type="Payable", account_name="Creditors")
+		receivable = make_account("Preview Receivable", account_type="Receivable")
+		values = {"doctype": "Books Party", "name": unique_name("Preview Party"), "role": "Supplier"}
+
+		def preview(changed):
+			party = frappe.get_doc({**values, "default_account": receivable.name})
+			party.preview(changed=changed)
+			return party.default_account
+
+		self.assertEqual(preview([]), receivable.name)
+		self.assertEqual(preview(["role"]), _default_account("Supplier"))
+		self.assertIsNotNone(preview(["role"]))
+		# An account the user picked after the role stays.
+		self.assertEqual(preview(["role", "default_account"]), receivable.name)
 
 	def test_stale_party_save_cannot_reset_outstanding(self):
 		receivable = make_account("Stale Receivable", account_type="Receivable")

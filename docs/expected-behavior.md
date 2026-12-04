@@ -50,7 +50,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - An invoice made from a delivery note or receipt bills only what is left after returns.
 - An invoice in another currency bills a delivery note or receipt at its value in the invoice currency.
 - A purchase return takes stock at the incoming rate of its receipt. If no stock is left at that rate, it takes the oldest stock (first in, first out).
-- Stock cannot leave from an expired batch.
+- Stock cannot move through an expired batch. A material issue can take it, to write it off.
 
 ## Point of Sale
 

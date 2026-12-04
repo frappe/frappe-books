@@ -3,22 +3,6 @@ import type { HiddenMap } from 'fyo/model/types';
 import type { Filter } from 'src/frappe/api';
 import { getItemUnits } from './units';
 
-/** Fields a stock row takes from its item and quantities again when the user edits them. */
-export const stockRowRefills: Record<string, string[]> = {
-  item: [
-    'rate',
-    'unit',
-    'transfer_unit',
-    'unit_conversion_factor',
-    'transfer_quantity',
-    'batch',
-    'serial_number',
-  ],
-  quantity: ['transfer_quantity'],
-  transfer_quantity: ['quantity'],
-  transfer_unit: ['unit_conversion_factor', 'quantity'],
-};
-
 /** Stock row fields of the inventory features turned off. */
 export function getStockRowHiddenMap(doc: FrappeDoc): HiddenMap {
   const settings = () => doc.fyo.singles.InventorySettings;

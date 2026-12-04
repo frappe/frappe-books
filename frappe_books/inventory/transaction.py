@@ -20,6 +20,7 @@ from frappe_books.inventory.stock import (
 	validate_transfer_rows,
 )
 from frappe_books.permissions import check_preview_permission
+from frappe_books.preview import Edits, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.settings import require_feature, require_features, set_default_terms
@@ -30,6 +31,33 @@ MOVEMENT_LOCATION_FIELDS = {
 	"MaterialIssue": ("from_location", "to_location"),
 	"MaterialReceipt": ("to_location", "from_location"),
 }
+
+
+def row_follows(item_fields=()):
+	"""What a stock row takes again from its item and unit, and each quantity from the other.
+
+	A row's rate is per stock unit, so a new unit leaves it.
+	"""
+	return {
+		"item": (
+			*item_fields,
+			"rate",
+			"unit",
+			"transfer_unit",
+			"unit_conversion_factor",
+			"transfer_quantity",
+			"batch",
+			"serial_number",
+		),
+		"quantity": ("transfer_quantity",),
+		"transfer_quantity": ("quantity",),
+		"transfer_unit": ("unit_conversion_factor", "quantity"),
+	}
+
+
+MOVEMENT_ROW_FOLLOWS = row_follows()
+# A shipment or receipt row also takes its item's description and HSN code.
+TRANSFER_ROW_FOLLOWS = row_follows(("description", "hsn_code"))
 
 
 class StockTransactionController(StatusMixin, SeriesNamingMixin, Document):
@@ -68,10 +96,11 @@ class StockMovementController(StockTransactionController):
 		self.amount = entry_costs.total_amount(self.items)
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill what a save would store, without saving, for the form to show it."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill what a save would store, without saving, for the form to show it, again after the row edits `changed` names."""
 		check_preview_permission(self)
 		self.set_number_series()
+		clear_row_followers(self, Edits(changed), "items", MOVEMENT_ROW_FOLLOWS)
 		self.calculate()
 
 	def validate(self):
@@ -145,10 +174,11 @@ class StockTransferController(StockTransactionController):
 		return rows
 
 	@frappe.whitelist()
-	def preview(self):
-		"""Fill what a save would store, without saving, for the form to show it."""
+	def preview(self, changed: list[str] | None = None):
+		"""Fill what a save would store, without saving, for the form to show it, again after the row edits `changed` names."""
 		check_preview_permission(self)
 		self.set_number_series()
+		clear_row_followers(self, Edits(changed), "items", TRANSFER_ROW_FOLLOWS)
 		self.before_validate()
 
 	def update_returned_status(self):

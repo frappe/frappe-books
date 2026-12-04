@@ -1,12 +1,8 @@
 import type { FiltersMap, HiddenMap } from 'fyo/model/types';
 import { FrappeDoc } from 'src/frappe/document';
-import {
-  getStockRowHiddenMap,
-  getTransferUnitFilter,
-  stockRowRefills,
-} from './stockRows';
+import { getStockRowHiddenMap, getTransferUnitFilter } from './stockRows';
 
-/** A Books Stock Movement row. The server fills its units, rate and locations. */
+/** A Books Stock Movement row. The server fills its units, rate and locations, again after each edit they follow. */
 export class StockMovementItem extends FrappeDoc {
   static override presentation = {
     label: 'Stock Movement Item',
@@ -26,8 +22,6 @@ export class StockMovementItem extends FrappeDoc {
       'amount',
     ],
   };
-  static override refills = stockRowRefills;
-
   override hidden: HiddenMap = getStockRowHiddenMap(this);
 
   static filters: FiltersMap = {

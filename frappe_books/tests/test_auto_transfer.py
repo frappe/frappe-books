@@ -252,6 +252,16 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 
 		self.assertRaises(frappe.LinkExistsError, invoice.cancel)
 
+	def test_shipment_takes_the_invoice_discount_rounded_to_the_company_currency(self):
+		invoice, _item = self._sales_invoice(currency=foreign_currency(), exchange_rate=1.2345)
+		round_off = make_account("Auto Round Off", root_type="Expense").name
+		frappe.db.set_single_value("Books Accounting Settings", "round_off_account", round_off)
+		invoice.items[0].update({"set_item_discount_amount": 1, "item_discount_amount": 10})
+		invoice.save().submit()
+
+		# The row's discount of 10 is 12.345 in the company currency.
+		self.assertEqual(make_shipment(invoice.name).items[0].item_discount_amount, Decimal("12.35"))
+
 	def test_auto_transfer_requires_a_default_location(self):
 		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)
 		frappe.db.set_single_value("Books Defaults", "shipment_location", None)

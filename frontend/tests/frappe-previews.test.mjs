@@ -104,6 +104,21 @@ test('editing a field has the preview fill the fields derived from it again', as
   assert.equal(move.rows[0].rate, 20);
 });
 
+test('a preview names the fields edited since the server last answered one', async () => {
+  const { requests } = stubServer();
+  const move = newFrappeDoc('Move');
+  const changed = () => requests.at(-1).body.kwargs.changed;
+  await move.append('rows', { item: 'Pen' });
+  await move.set('kind', 'Return');
+  await move.rows[0].set('item', 'Ink');
+
+  await move.preview();
+  const row = move.rows[0].name;
+  assert.deepEqual(changed(), ['rows', 'kind', `rows.${row}.item`]);
+  await move.preview();
+  assert.deepEqual(changed(), []);
+});
+
 test('a value the user entered stays theirs when the server only corrects it', async () => {
   const { previews } = stubServer();
   const move = newFrappeDoc('Move');

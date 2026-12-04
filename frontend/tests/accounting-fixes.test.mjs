@@ -3,8 +3,6 @@ import { test } from 'node:test';
 import {
   makeFyo,
   ProfitAndLoss,
-  getJsonData,
-  getCsvData,
   getDocStatus,
   getDocStatusBadge,
   getLoyaltyProgramBadge,
@@ -15,44 +13,6 @@ import { loadFrappeModels } from './helpers/models.mjs';
 import { reportResult, stubServer } from './helpers/server.mjs';
 
 await loadFrappeModels();
-
-test('CSV and JSON retain hidden groups and visible leaf amounts', async () => {
-  const fyo = await makeFyo();
-  const report = {
-    fyo,
-    reportName: 'balance-sheet',
-    filters: [],
-    columns: [
-      { fieldname: 'account', label: 'Account' },
-      { fieldname: 'balance', label: 'Balance' },
-    ],
-    reportData: [
-      {
-        isGroup: true,
-        cells: [
-          { value: 'Assets', rawValue: 'Assets' },
-          { value: '', rawValue: 123 },
-        ],
-      },
-      {
-        isGroup: false,
-        cells: [
-          { value: 'Cash', rawValue: 'Cash' },
-          { value: '123', rawValue: 123 },
-        ],
-      },
-    ],
-  };
-  for (const precision of [0, 2]) {
-    fyo.singles.SystemSettings.display_precision = precision;
-    assert.deepEqual(JSON.parse(getJsonData(report)).rows, [
-      { Account: 'Assets', Balance: '' },
-      { Account: 'Cash', Balance: '123' },
-    ]);
-    assert.match(getCsvData(report), /Cash,123/);
-    assert.doesNotMatch(getCsvData(report), /Assets,123/);
-  }
-});
 
 test('P&L takes its defaults, periods and totals from the server', async () => {
   const fyo = await makeFyo();

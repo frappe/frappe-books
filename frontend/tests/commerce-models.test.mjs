@@ -291,15 +291,22 @@ test('a lead makes its customer with the server mapper, as an unsaved party', as
   );
 });
 
-test('a party leaves its default account and currency to the server', async () => {
+test('a party role edit goes to the server, which fills its default account again', async () => {
+  respond = ({ path, body }) =>
+    path === '/api/v2/method/run_doc_method'
+      ? { docs: [{ ...body.document, default_account: 'Creditors' }] }
+      : { data: [] };
   const party = newFrappeDoc('Party', {
     name: 'Acme',
     role: 'Customer',
     default_account: 'Debtors',
   });
   await party.set('role', 'Supplier');
-  assert.ok(!party.default_account);
-  assert.ok(!party.currency);
+  await party.whenFilled();
+  const { document, kwargs } = requests.at(-1).body;
+  assert.equal(document.default_account, 'Debtors');
+  assert.deepEqual(kwargs.changed, ['role']);
+  assert.equal(party.default_account, 'Creditors');
 });
 
 test('saving or deleting a converted party refreshes its open lead only', async () => {

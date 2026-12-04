@@ -18,7 +18,8 @@ import { PartyRole } from './types';
 
 /**
  * Books Party, a customer or supplier, served by Frappe. The server fills
- * its default account and currency on save, and marks its lead converted.
+ * its default account and currency, again after a new role, and marks its
+ * lead converted on save.
  */
 export class Party extends FrappeDoc {
   static override doctype = 'Books Party';
@@ -39,8 +40,7 @@ export class Party extends FrappeDoc {
     // GST fields are Indian; see the Indian Party.
     omitFields: ['gst_type', 'gstin'],
   };
-  // The server sets the new role's default account on save.
-  static override refills = { role: ['default_account'] };
+  static override previewMethod = 'preview';
 
   role?: PartyRole;
   from_lead?: string;

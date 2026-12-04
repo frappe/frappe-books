@@ -6,7 +6,7 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.party import PartyDocumentMixin
-from frappe_books.accounting.returns import set_quantity_signs
+from frappe_books.accounting.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.company import company_value
 from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_item.books_item import company_item_defaults
@@ -156,6 +156,7 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 	def validate(self):
 		require_feature("enable_inventory")
 		require_features(self, {"return_against": "enable_invoice_returns"})
+		validate_quantity_signs(self)
 		if self.transfer_type == "purchase" and not self.return_against:
 			create_series_batches(self.items)
 			create_series_serial_numbers(self.items)

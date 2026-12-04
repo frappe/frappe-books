@@ -51,6 +51,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A shipment or purchase receipt made from an invoice in another currency takes the rates and fixed discounts in the company currency.
 - An invoice in another currency bills a shipment or purchase receipt at its value in the invoice currency.
 - A purchase return takes stock at the cost its purchase receipt received it at. If no stock is left at that cost, it takes the oldest stock (first in, first out).
+- Only a return takes quantities back. Another document refuses a negative quantity. A return makes its quantities negative.
 - Stock cannot move through an expired batch. A material issue can take it, to write it off.
 
 ## Point of Sale

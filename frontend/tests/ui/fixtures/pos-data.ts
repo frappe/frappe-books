@@ -206,8 +206,8 @@ function getDocuments(path: string, params: Row): unknown {
  * Totals as the server leaves them. A sale fills the checks it was sent
  * without, as Frappe sends every check, and takes its customer's loyalty
  * program and points. An opening shift's first cash row takes the counted
- * cash; a closing shift expects what its shift opened with and shares the
- * counted cash among the cash methods.
+ * cash; a closing shift starts its count from the opening one, expects what
+ * its shift opened with and shares the counted cash among the cash methods.
  */
 function preview(document: Row): Row {
   if (document.doctype === 'Books Sales Invoice') {
@@ -231,6 +231,12 @@ function preview(document: Row): Row {
 
   if (document.doctype !== 'Books Pos Closing Shift') {
     return document;
+  }
+
+  if (!document.closing_cash?.length) {
+    document.closing_cash = openingShift.opening_cash.map(
+      ({ denomination, count }) => ({ denomination, count })
+    );
   }
 
   const counted = new Map(

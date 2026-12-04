@@ -76,6 +76,19 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		make_receipt(item.name, quantity=1, rate=5, date=add_to_date(now_datetime(), hours=-1))
 		self.assertEqual(stock_value_change(purchase_return), Decimal("-20"))
 
+	def test_purchase_return_of_stock_already_used_takes_the_oldest_stock(self):
+		item = self._tracked_item()
+		now = now_datetime()
+		receipt = make_receipt(item, quantity=1, rate=100, date=add_to_date(now, hours=-3))
+		move_stock(item, "MaterialIssue", 1, add_to_date(now, hours=-2), from_location="Stores")
+		move_stock(item, "MaterialReceipt", 2, add_to_date(now, hours=-1), to_location="Stores", rate=1)
+
+		purchase_return = make_receipt(item, quantity=-1, rate=100, return_against=receipt.name)
+
+		# No stock is left at 100, so the return takes stock at 1, as ERPNext does, and none goes below zero.
+		self.assertEqual(stock_value_change(purchase_return), Decimal("-1"))
+		self.assertEqual(stock_value(item), Decimal("1"))
+
 	def test_purchase_return_cannot_exceed_the_received_quantity(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,
@@ -188,6 +201,15 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		)
 		self.assertEqual(receipt.items[1].serial_number, f"{prefix}1003")
 
+	def _tracked_item(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		income = make_account("Income", root_type="Income").name
+		return make_item(income, make_account("Received", root_type="Liability").name, track_item=1).name
+
 
 def make_receipt(item, quantity, rate, return_against=None, date=None):
 	payable = make_account("Payable", root_type="Liability", account_type="Payable")
@@ -211,3 +233,19 @@ def stock_value_change(transaction):
 		pluck="value_change",
 	)
 	return sum(Decimal(str(value)) for value in values)
+
+
+def move_stock(item, movement_type, quantity, date, **row):
+	values = {"doctype": "Books Stock Movement", "movement_type": movement_type, "date": date}
+	frappe.get_doc({**values, "items": [{"item": item, "quantity": quantity, **row}]}).insert().submit()
+
+
+def stock_value(item):
+	"""The item's stock value in Stores, from its latest stock ledger entry."""
+	value = frappe.db.get_value(
+		"Books Stock Ledger Entry",
+		{"item": item, "location": "Stores"},
+		"balance_value",
+		order_by="date desc, name desc",
+	)
+	return Decimal(str(value))

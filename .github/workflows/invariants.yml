@@ -1,0 +1,96 @@
+name: Nightly invariants
+
+# Runs many more invariant seeds than each push does, on develop and version-16.
+# Each night takes the next window of seeds, so rare bugs surface over time.
+on:
+  schedule:
+    - cron: '30 20 * * *'
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: 'Seeds to run, e.g. "1-300" or "7,42" (empty: the next nightly window)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  invariants:
+    name: ${{ matrix.branch }} invariants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [develop, version-16]
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: books-test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+      redis-cache:
+        image: redis:7
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:7
+        ports:
+          - 11000:6379
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.branch }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcups2-dev libmariadb-dev mariadb-client \
+            redis-server libpango-1.0-0 libharfbuzz-subset0
+          npm install --global yarn@1.22.22
+          uv tool install frappe-bench
+
+      - name: Create bench
+        env:
+          BOOKS_BRANCH: ${{ matrix.branch }}
+        run: |
+          bench init "$RUNNER_TEMP/books-bench" --frappe-branch "$BOOKS_BRANCH" \
+            --python "$(command -v python)" --skip-assets --no-backups
+
+      - name: Install Books and create the test site
+        working-directory: ${{ runner.temp }}/books-bench
+        run: |
+          bench set-config -g developer_mode 1
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:13000
+          bench get-app --soft-link --skip-assets "$GITHUB_WORKSPACE"
+          bench setup requirements --dev
+          bench new-site books-test.localhost --db-type mariadb --admin-password admin \
+            --db-host 127.0.0.1 --db-port 3306 --db-root-username root --db-root-password books-test
+          bench --site books-test.localhost install-app frappe_books
+          bench --site books-test.localhost set-config allow_tests 1 --parse
+
+      - name: Run invariants
+        working-directory: ${{ runner.temp }}/books-bench
+        env:
+          SEEDS: ${{ inputs.seeds }}
+        run: |
+          if [ -z "$SEEDS" ]; then
+            start=$(( (GITHUB_RUN_NUMBER % 50) * 200 + 1 ))
+            SEEDS="$start-$(( start + 199 ))"
+          fi
+          echo "Seeds: $SEEDS"
+          BOOKS_INVARIANT_SEEDS="$SEEDS" bench --site books-test.localhost run-tests \
+            --module frappe_books.tests.test_invariants

@@ -216,8 +216,45 @@ test('leaving a column out moves the later picked columns up', async () => {
     second,
     third,
   ]);
-  assert.equal(importer.assignedTemplateFields.at(-1), null);
+  // The grid is as wide as the picked fields.
+  assert.equal(
+    importer.assignedTemplateFields.length,
+    importer.numColumnsPicked
+  );
   assert.equal(importer.templateFieldsPicked.get(first), false);
+});
+
+test('picking a field adds an empty column to a grid without a file; leaving one out frees its column', () => {
+  const importer = new Importer('Item', fyo);
+  importer.pickColumn('Item.description', false);
+  const width = importer.assignedTemplateFields.length;
+  importer.addRow();
+
+  importer.pickColumn('Item.description', true);
+
+  assert.equal(importer.assignedTemplateFields.at(-1), 'Item.description');
+  assert.equal(importer.valueMatrix[0].length, width + 1);
+
+  importer.pickColumn('Item.item_name', false);
+
+  assert.equal(importer.assignedTemplateFields.length, width + 1);
+  assert.ok(!importer.assignedTemplateFields.includes('Item.item_name'));
+});
+
+test('fix failed keeps a file’s columns, which picking a field leaves as they are', () => {
+  const importer = new Importer('Customer', fyo);
+  const [first, second, third] = importer.assignedTemplateFields;
+  importer.selectFile([`${first},${second}`, 'a,b', 'c,d'].join('\n'));
+
+  importer.keepRows([1]);
+  importer.pickColumn(third, false);
+  importer.pickColumn(third, true);
+
+  assert.deepEqual(importer.assignedTemplateFields, [first, second]);
+  assert.deepEqual(
+    importer.valueMatrix.map((row) => row.length),
+    [2]
+  );
 });
 
 function importRows(importer) {

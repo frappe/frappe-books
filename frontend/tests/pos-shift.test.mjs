@@ -233,12 +233,15 @@ test('a new shift counts each cash denomination, with no edit to ask about on un
   assert.equal(draft._edits, 0);
 });
 
-test('a new closing starts from the open shift', async (t) => {
+test('a new closing starts from the open shift it found, and keeps to it', async (t) => {
   openShift = 'SHIFT-1';
   t.after(() => (openShift = null));
+  requests.length = 0;
   const draft = await posShift.usePOSShift().newClosing();
   await draft.whenFilled();
 
+  const preview = requests.find(({ path }) => path.endsWith('run_doc_method'));
+  assert.equal(preview.body.document.pos_opening_entry, 'SHIFT-1');
   assert.equal(draft.pos_opening_entry, 'SHIFT-1');
   assert.equal(draft.payment_reconciliation[0].expected_amount.float, 350);
 });

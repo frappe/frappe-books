@@ -105,10 +105,11 @@ export class PreviewTracker {
     }
   }
 
-  /** The saved values are the server's own; no edit waits for a preview. */
+  /** The saved values are the server's own; no edit waits for a preview, and none failed. */
   forgetSaved() {
     this.unschedule();
     this.isDue = false;
+    this.error = undefined;
     this.serverFilled.clear();
     this.changed.clear();
   }

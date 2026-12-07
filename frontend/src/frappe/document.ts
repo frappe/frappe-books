@@ -82,6 +82,7 @@ const AFTER_ACTION = {
   save: { event: 'sync', after: 'afterSync', runsHook: true },
   submit: { event: 'submit', after: 'afterSubmit', runsHook: false },
   cancel: { event: 'cancel', after: 'afterCancel', runsHook: false },
+  delete: { event: 'delete', after: 'afterDelete', runsHook: true },
 } as const;
 
 /** Sets when a scheduled preview runs; node tests run one only when they ask. */
@@ -930,8 +931,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     await this.trigger('beforeDelete');
     await api.deleteDocument(this.doctype, this.name!);
     forgetFrappeDoc(this);
-    await this.trigger('afterDelete');
-    this.fyo.observer.trigger(`delete:${this.schemaName}`, this.name);
+    await this._notifyAfterAction('delete');
   }
 
   async trigger(event: string, params?: unknown) {

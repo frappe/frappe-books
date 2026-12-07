@@ -5,21 +5,11 @@ import frappe
 from frappe import _
 from frappe.utils import nowdate, nowtime
 
-from frappe_books.accounting import settlement
 from frappe_books.accounting.invoice import PostingInvoiceController
-from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
-from frappe_books.accounting.payment import (
-	map_invoice_payment,
-	submit_invoice_payment,
-	validate_payment_details,
-)
-from frappe_books.commerce import loyalty, pricing
-from frappe_books.commerce.pos import (
-	counter_payment_amounts,
-	open_shift_name,
-	pos_profile,
-	validate_partial_payment,
-)
+from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.payment import map_invoice_payment
+from frappe_books.commerce import loyalty, pos_checkout, pricing
+from frappe_books.commerce.pos import pos_profile
 from frappe_books.inventory.availability import validate_pos_stock
 from frappe_books.inventory.invoice_transfer import default_location, map_invoice_transfer
 from frappe_books.inventory.serial_numbers import fill_serial_numbers, serial_number_count
@@ -178,7 +168,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 			self.set_pos_profile()
 		if self.is_held_to_pos_limits():
 			self.validate_pos_permissions()
-		self.validate_payments()
+		pos_checkout.validate_tenders(self)
 
 	def set_pos_profile(self):
 		"""Record the profile a POS sale is held to, so it prints the same for everyone; a return keeps its original's."""
@@ -194,25 +184,18 @@ class BooksSalesInvoice(PostingInvoiceController):
 		pos_enabled = frappe.db.get_single_value("Books Inventory Settings", "enable_point_of_sale")
 		return bool(pos_enabled) and not frappe.has_permission("Books POS Settings", "write")
 
-	def validate_payments(self):
-		if self.payments and not self.is_pos:
-			frappe.throw(_("Only POS invoices take counter payments."))
-		for row in self.payments:
-			validate_payment_details(row.mode_of_payment, row.reference_no, row.clearance_date)
-		counter_payment_amounts(self.payments, settlement.due(self), bool(self.return_against))
-
 	def before_submit(self):
 		super().before_submit()
-		if self.is_pos and not self.return_against:
-			if not open_shift_name():
-				frappe.throw(_("Open a POS shift before submitting a POS invoice."))
-			validate_pos_stock(self)
+		if self.is_pos:
+			pos_checkout.require_open_shift(self)
+			if not self.return_against:
+				validate_pos_stock(self)
 
 	def on_submit(self):
 		super().on_submit()
 		self.update_coupon_usage(1)
 		loyalty.process_invoice(self)
-		self.pay_at_counter(self.payments)
+		pos_checkout.pay_tenders(self, self.payments)
 
 	def on_cancel(self):
 		super().on_cancel()
@@ -223,17 +206,6 @@ class BooksSalesInvoice(PostingInvoiceController):
 		"""Count the coupons as used, or unused on cancel; a return uses none."""
 		if not self.return_against:
 			pricing.update_coupon_usage(self, delta)
-
-	def pay_at_counter(self, rows):
-		"""Submit a payment for each tendered row and return their names.
-
-		The tenders together may pay less than is due only with partial payments on.
-		"""
-		tenders = counter_payment_amounts(rows, settlement.due(self), bool(self.return_against))
-		if tenders:
-			validate_partial_payment(self, sum_decimal(tender.amount for tender in tenders))
-		# The sale takes its money, so it needs no right to make payments.
-		return [submit_invoice_payment(self, tender) for tender in tenders]
 
 	def validate_pos_permissions(self):
 		"""Hold the rows to the rates and discounts the POS profile allows."""
@@ -272,9 +244,8 @@ def pay_pos_invoice(invoice: str, payments: list[dict]) -> list[str]:
 	doc.check_permission("submit")
 	if not (doc.is_pos and doc.docstatus == 1):
 		frappe.throw(_("Only submitted POS invoices can be paid at the counter."))
-	if not doc.return_against and not open_shift_name():
-		frappe.throw(_("Open a POS shift before taking payment for a POS invoice."))
-	return doc.pay_at_counter([frappe._dict(row) for row in payments])
+	pos_checkout.require_open_shift(doc)
+	return pos_checkout.pay_tenders(doc, [frappe._dict(row) for row in payments])
 
 
 @frappe.whitelist()

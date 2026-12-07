@@ -556,8 +556,12 @@ export default defineComponent({
 
     /** The shift, a new sale and the items. */
     async loadPOS() {
+      const wasClosed = this.shiftPhase === 'closed';
       await this.shift.refresh();
-      await this.loadCounter();
+      // A shift opened meanwhile loads the counter through `shiftPhase`.
+      if (!(wasClosed && this.shiftPhase === 'open')) {
+        await this.loadCounter();
+      }
     },
     /** A new sale and the items, for the shift's profile. */
     async loadCounter() {
@@ -627,11 +631,7 @@ export default defineComponent({
       });
 
       this.shortcuts?.pmodShift.set(COMPONENT_NAME, ['KeyS'], async () => {
-        if (
-          !this.hasAnyOpenModal() &&
-          !this.sinvDoc.isSubmitted &&
-          this.posSale.isReady
-        ) {
+        if (!this.hasAnyOpenModal() && !this.sinvDoc.isSubmitted) {
           await this.holdSale();
         }
       });
@@ -654,16 +654,12 @@ export default defineComponent({
         this.toggleModal(modal, true);
       }
     },
-    /** Holds a ready sale to resume later; whether it held. */
+    /** Holds the sale to resume later, once its cart changes are done; whether it held. */
     async holdSale(): Promise<boolean> {
-      if (!this.posSale.isReady) {
-        this.showValidationToast('saving');
-        return false;
-      }
-
       const sale = this.sinvDoc;
       try {
         if (!(await this.posSale.hold())) {
+          this.showValidationToast('saving');
           return false;
         }
       } catch (error) {

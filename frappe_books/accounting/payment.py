@@ -511,7 +511,11 @@ def payment_type_for(invoice_doctype, is_return):
 
 
 def map_invoice_payment(invoice_doctype, invoice_name, ignore_permissions=False):
-	"""Return an unsaved payment that settles the invoice's outstanding amount."""
+	"""Return an unsaved payment that settles the invoice's outstanding amount from the default account."""
+	return _map_payment(invoice_doctype, invoice_name, ignore_permissions, _settle_from_default)
+
+
+def _map_payment(invoice_doctype, invoice_name, ignore_permissions, postprocess):
 	return get_mapped_doc(
 		invoice_doctype,
 		invoice_name,
@@ -523,7 +527,7 @@ def map_invoice_payment(invoice_doctype, invoice_name, ignore_permissions=False)
 				"field_no_map": ["posting_date", "naming_series"],
 			},
 		},
-		postprocess=_settle_invoice,
+		postprocess=postprocess,
 		ignore_permissions=ignore_permissions,
 	)
 
@@ -533,7 +537,9 @@ def submit_invoice_payment(invoice, tender=None):
 
 	It skips the payment's permission checks, so the caller must have the right to settle the invoice.
 	"""
-	payment = map_invoice_payment(invoice.doctype, invoice.name, ignore_permissions=True)
+	# A tender names its own method and account, so it needs no default.
+	postprocess = _settle_invoice if tender else _settle_from_default
+	payment = _map_payment(invoice.doctype, invoice.name, True, postprocess)
 	payment.flags.ignore_permissions = True
 	if tender:
 		_pay_by_tender(payment, invoice, tender)
@@ -563,19 +569,27 @@ def _pay_by_tender(payment, invoice, tender):
 	payment.references[0].allocated_amount = tender.amount
 
 
+def _settle_from_default(invoice, payment):
+	"""Settle the invoice from the default account, by the oldest method of its type."""
+	_settle_invoice(invoice, payment)
+	account = _settling_account(invoice)
+	payment.update(
+		{
+			"mode_of_payment": _settling_method(account),
+			payment_account_field(payment.payment_type): account,
+		}
+	)
+
+
 def _settle_invoice(invoice, payment):
 	outstanding = settlement.due(invoice)
 	if not outstanding:
 		frappe.throw(_("Invoice {0} has no outstanding amount.").format(invoice.name))
-	account = _settling_account(invoice)
-	payment_type = payment_type_for(invoice.doctype, bool(invoice.return_against))
 	payment.update(
 		{
-			"payment_type": payment_type,
+			"payment_type": payment_type_for(invoice.doctype, bool(invoice.return_against)),
 			"party_type": invoice.party_type,
 			"party": invoice.party,
-			"mode_of_payment": _settling_method(account),
-			payment_account_field(payment_type): account,
 			"paid_amount": outstanding,
 		}
 	)

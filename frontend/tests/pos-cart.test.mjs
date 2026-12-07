@@ -26,10 +26,17 @@ const items = {
 let stock = {};
 /** A message the server's next preview refuses with. */
 let refusal;
+/** The network goes down as the server refuses that preview. */
+let isGoingOffline = false;
+let isOffline = false;
 const sales = [];
 const requests = await loadFrappeModels(
   frappeModels,
   ({ path, params, body }) => {
+    if (isOffline) {
+      return { status: 502, body: {} };
+    }
+
     const name = decodeURIComponent(path.split('/Books Item/')[1] ?? '');
     if (name) {
       return { data: { name, ...items[name] } };
@@ -433,6 +440,20 @@ test('an undone edit is not sent as an edit, so a refused rate does not become a
   }
 });
 
+test('a refused edit is undone without the server, which may be gone', async (t) => {
+  stock = { [flour]: 10 };
+  setUOMConversions(false);
+  const [row] = makeSale([
+    { item_code: flour, stock_uom: 'Kg', uom: 'Gram', stock_qty: 2 },
+  ]).items;
+  t.after(() => (isGoingOffline = isOffline = false));
+  isGoingOffline = true;
+  refusal = 'Not now';
+
+  await assert.rejects(posCart.setCartUnit(row, 'Kg'), /Not now/);
+  assert.equal(row.uom, 'Gram');
+});
+
 test('a new row the server refuses is taken off the cart again', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);
@@ -579,6 +600,7 @@ function previewSale(document) {
   if (refusal) {
     const message = refusal;
     refusal = undefined;
+    isOffline = isGoingOffline;
     return {
       status: 417,
       body: { errors: [{ type: 'ValidationError', message }] },

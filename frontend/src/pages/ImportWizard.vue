@@ -124,7 +124,7 @@
                   class="min-w-0"
                 >
                   <Data
-                    v-if="!importer.assignedTemplateFields[cidx]"
+                    v-if="!importer.getField(cidx)"
                     class="min-w-0 flex-1"
                     :title="getFieldTitle(val)"
                     :df="{
@@ -150,7 +150,7 @@
                     class="min-w-0 flex-1"
                     :invalid="!!val.error"
                     :title="getFieldTitle(val)"
-                    :df="importer.templateFieldsMap.get(importer.assignedTemplateFields[cidx]!)"
+                    :df="importer.getField(cidx)"
                     size="small"
                     :rows="1"
                     :border="true"
@@ -538,18 +538,12 @@ export default defineComponent({
       return !!getSchema(this.importer.schemaName)?.isSubmittable;
     },
     gridColumnTitleDf(): OptionField {
-      const options: SelectOption[] = [];
-      for (const field of this.importer.templateFieldsMap.values()) {
-        const value = field.fieldKey;
-        if (!this.importer.templateFieldsPicked.get(value)) {
-          continue;
-        }
-
-        const label = getColumnLabel(field);
-
-        options.push({ value, label });
-      }
-
+      const options: SelectOption[] = this.importer
+        .getPickedFieldKeys()
+        .map((value) => ({
+          value,
+          label: getColumnLabel(this.importer.templateFieldsMap.get(value)!),
+        }));
       options.push({ value: '', label: this.t`None` });
       return {
         fieldname: 'col',

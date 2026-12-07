@@ -1,4 +1,3 @@
-import type { Feature } from 'fyo/utils/features';
 import { Fyo, t } from 'fyo';
 import { RawValueMap } from 'fyo/core/types';
 import { ModelNameEnum } from 'models/types';
@@ -15,7 +14,8 @@ import {
 } from 'src/frappe/search';
 import { createFilters, routeFilters } from 'src/utils/filters';
 import { fuzzyMatch } from '.';
-import { canOpen } from './pageAccess';
+import { isSwitchedOn } from './featureSwitches';
+import { isOffered } from './pageAccess';
 import { getFormRoute, openNewDoc, routeTo } from './ui';
 import { searchGroups } from '../../utils/types';
 import type { SearchGroup, SearchItem } from '../../utils/types';
@@ -63,18 +63,13 @@ export function getGroupLabelMap() {
 }
 
 function getCreateList(fyo: Fyo): SearchItem[] {
-  const hasInventory = fyo.isFeatureOn('enable_inventory');
   const formEditCreateList = [
     ModelNameEnum.SalesInvoice,
     ModelNameEnum.PurchaseInvoice,
     ModelNameEnum.JournalEntry,
-    ...(hasInventory
-      ? [
-          ModelNameEnum.DeliveryNote,
-          ModelNameEnum.PurchaseReceipt,
-          ModelNameEnum.StockEntry,
-        ]
-      : []),
+    ModelNameEnum.DeliveryNote,
+    ModelNameEnum.PurchaseReceipt,
+    ModelNameEnum.StockEntry,
   ].map(
     (schemaName) =>
       ({
@@ -108,20 +103,14 @@ function getCreateList(fyo: Fyo): SearchItem[] {
 
   return [formEditCreateList, filteredCreateList]
     .flat()
-    .filter((item) => fyo.can(item.schemaName!, 'create'));
+    .filter(
+      ({ schemaName }) =>
+        isSwitchedOn(schemaName!) && fyo.can(schemaName!, 'create')
+    );
 }
 
-function getReportList(fyo: Fyo): SearchItem[] {
-  const hasGstin = !!fyo.singles?.AccountingSettings?.gstin;
-  const hasInventory = fyo.isFeatureOn('enable_inventory');
+function getReportList(): SearchItem[] {
   return Object.entries(getReports())
-    .filter(([, report]) => {
-      if (!report || (report.isInventory && !hasInventory)) {
-        return false;
-      }
-
-      return !report.title.startsWith('GST') || hasGstin;
-    })
     .map(
       ([name, report]) =>
         ({
@@ -130,57 +119,11 @@ function getReportList(fyo: Fyo): SearchItem[] {
           group: 'Report',
         }) as SearchItem
     )
-    .filter((item) => canOpen(item.route!));
+    .filter((item) => isOffered(item.route!));
 }
 
-/** Schemas of the features that are turned off, whose lists are not offered. */
-function getSwitchedOffSchemaNames(fyo: Fyo): string[] {
-  const features: [Feature, ModelNameEnum[]][] = [
-    [
-      'enable_inventory',
-      [
-        ModelNameEnum.StockEntry,
-        ModelNameEnum.DeliveryNote,
-        ModelNameEnum.PurchaseReceipt,
-        ModelNameEnum.Warehouse,
-        ModelNameEnum.StockLedgerEntry,
-        // Batches and serial numbers sit with inventory, as in the sidebar.
-        ModelNameEnum.Batch,
-        ModelNameEnum.SerialNo,
-      ],
-    ],
-    ['enable_price_list', [ModelNameEnum.PriceList, ModelNameEnum.ItemPrice]],
-    ['enable_pricing_rule', [ModelNameEnum.PricingRule]],
-    ['enable_coupon_code', [ModelNameEnum.CouponCode]],
-    ['enable_lead', [ModelNameEnum.Lead]],
-    [
-      'enable_loyalty_point_program',
-      [ModelNameEnum.LoyaltyProgram, ModelNameEnum.LoyaltyPointEntry],
-    ],
-    ['enable_item_group', [ModelNameEnum.ItemGroup]],
-    ['enable_form_customization', [ModelNameEnum.CustomForm]],
-    ['enable_batches', [ModelNameEnum.Batch]],
-    ['enable_serial_number', [ModelNameEnum.SerialNo]],
-    [
-      'enable_point_of_sale',
-      [
-        ModelNameEnum.POSProfile,
-        ModelNameEnum.POSOpeningEntry,
-        ModelNameEnum.POSClosingEntry,
-        ModelNameEnum.ItemEnquiry,
-      ],
-    ],
-  ];
-
-  return features
-    .filter(([feature]) => !fyo.isFeatureOn(feature))
-    .flatMap(([, names]) => names);
-}
-
-function getListViewList(fyo: Fyo): SearchItem[] {
-  const switchedOff = getSwitchedOffSchemaNames(fyo);
+function getListViewList(): SearchItem[] {
   const standardLists = getAllSchemaNames()
-    .filter((s) => !switchedOff.includes(s))
     .map((s) => getSchema(s))
     // Settings edit the one company; it has no list.
     .filter(
@@ -215,7 +158,7 @@ function getListViewList(fyo: Fyo): SearchItem[] {
 
   return [standardLists, filteredLists]
     .flat()
-    .filter((item) => canOpen(item.route!));
+    .filter((item) => isOffered(item.route!));
 }
 
 function getSetupList(): SearchItem[] {
@@ -241,14 +184,14 @@ function getSetupList(): SearchItem[] {
       group: 'Page',
     },
   ];
-  return pages.filter((page) => canOpen(page.route!));
+  return pages.filter((page) => isOffered(page.route!));
 }
 
 function getNonDocSearchList(fyo: Fyo) {
   return [
-    getListViewList(fyo),
+    getListViewList(),
     getCreateList(fyo),
-    getReportList(fyo),
+    getReportList(),
     getSetupList(),
   ]
     .flat()

@@ -2,6 +2,7 @@ import { getReports, type ReportName } from 'reports';
 import { canOpenReport } from 'reports/serverReport';
 import { getImportableSchemaNames } from 'src/importer';
 import { fyo } from 'src/initFyo';
+import { isSwitchedOn } from './featureSwitches';
 
 /** Pages that need a right, by their route's first part. */
 const pageRights: Record<string, () => boolean> = {
@@ -9,6 +10,11 @@ const pageRights: Record<string, () => boolean> = {
   'import-wizard': () => getImportableSchemaNames(fyo).length > 0,
   settings: canEditSettings,
 };
+
+/** Whether navigation offers the route: its features are on and the user can open it. */
+export function isOffered(route: string): boolean {
+  return isSwitchedOn(route) && canOpen(route);
+}
 
 /** Whether the user can read the list, open the report or use the page the route shows. */
 export function canOpen(route: string): boolean {

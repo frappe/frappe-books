@@ -141,9 +141,14 @@ export class PreviewTracker {
     }
   }
 
-  /** Waits for a running preview, and runs a scheduled one now. */
+  /** Waits for running previews, those started meanwhile too, and runs a scheduled one now. */
   async whenFilled(doc: FrappeDoc) {
-    await this.previewing;
+    let previewing;
+    while (previewing !== this.previewing) {
+      previewing = this.previewing;
+      await previewing;
+    }
+
     if (this.cancelScheduled) {
       await doc.preview();
     }

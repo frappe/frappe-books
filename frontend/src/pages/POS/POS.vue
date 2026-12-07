@@ -141,11 +141,7 @@
       </aside>
     </div>
 
-    <OpenPOSShiftModal
-      v-if="shift.isLoaded && !shift.isOpen"
-      :shift="shift"
-      @opened="loadCounter()"
-    />
+    <OpenPOSShiftModal v-if="shift.isLoaded && !shift.isOpen" :shift="shift" />
     <ClosePOSShiftModal
       :open-modal="openShiftCloseModal"
       :shift="shift"
@@ -366,6 +362,14 @@ export default defineComponent({
     };
   },
   computed: {
+    /** Whether the shift is not loaded yet, closed or open. */
+    shiftPhase(): 'loading' | 'closed' | 'open' {
+      if (!this.shift.isLoaded) {
+        return 'loading';
+      }
+
+      return this.shift.isOpen ? 'open' : 'closed';
+    },
     sinvDoc(): SalesInvoice {
       return this.posSale.sale;
     },
@@ -425,6 +429,12 @@ export default defineComponent({
     },
   },
   watch: {
+    /** A shift opened here loads the counter for its profile. */
+    async shiftPhase(current: string, previous: string) {
+      if (previous === 'closed' && current === 'open') {
+        await this.loadCounter();
+      }
+    },
     /** A sale left unsaved is dropped, so leaving the page does not warn of it. */
     sinvDoc(_current: SalesInvoice, previous?: SalesInvoice) {
       if (previous?.notInserted) {

@@ -160,7 +160,6 @@ export default defineComponent({
   props: {
     shift: { type: Object as PropType<POSShift>, required: true },
   },
-  emits: ['opened'],
   setup() {
     return { isMobile, paymentMethodIcons };
   },
@@ -243,14 +242,12 @@ export default defineComponent({
     async handleSubmit() {
       try {
         await this.shift.submit(this.posShiftDoc as POSOpeningEntry);
-        this.$emit('opened');
       } catch (error) {
         showToast({
           type: 'error',
           message: getErrorMessage(error as Error),
           duration: 'short',
         });
-        return;
       }
     },
   },

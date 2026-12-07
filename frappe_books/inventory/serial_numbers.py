@@ -88,13 +88,18 @@ def fill_serial_numbers(rows, warehouse=None):
 	"""Give serialised rows without serial numbers the earliest received ones in stock at their warehouse, else at `warehouse`."""
 	serialised = _serialised_items({row.item_code for row in rows if not row.serial_no})
 	taken = serial_numbers_in(rows)
+	groups = defaultdict(list)
 	for row in rows:
 		row_warehouse = row.get("warehouse") or warehouse
 		if row.item_code in serialised and row_warehouse and not row.serial_no:
-			count = int(abs(as_decimal(row.stock_qty)))
-			picked = available_serial_numbers(row.item_code, row_warehouse, count, exclude=taken)
-			taken.update(picked)
-			row.serial_no = format_serial_numbers(picked)
+			groups[row.item_code, row_warehouse].append(row)
+	for (item, location), group in groups.items():
+		counts = [int(abs(as_decimal(row.stock_qty))) for row in group]
+		picked = available_serial_numbers(item, location, sum(counts), exclude=taken)
+		taken.update(picked)
+		for row, count in zip(group, counts, strict=True):
+			row.serial_no = format_serial_numbers(picked[:count])
+			picked = picked[count:]
 
 
 def available_serial_numbers(item, warehouse, count, exclude=()):
@@ -198,7 +203,7 @@ def _all_serial_numbers(rows):
 
 def _serialised_items(names):
 	"""Return the named items that use serial numbers."""
-	names = sorted(filter(None, names))
+	names = sorted(name for name in names if name)
 	if not names:
 		return set()
 	return set(

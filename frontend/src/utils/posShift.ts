@@ -27,19 +27,28 @@ export function usePOSShift() {
     )
   );
 
+  // A refresh answered after a newer refresh or a submit is dropped.
+  let updates = 0;
+
   async function refresh() {
+    const update = ++updates;
     const [name, methods] = await Promise.all([
       call<string | null>(GET_OPEN_SHIFT),
       getAllDocuments('Books Mode of Payment', {
         fields: ['name', 'type'],
       }),
     ]);
-    openShift.value = name
+    const shift = name
       ? ((await getFrappeDoc(
           ModelNameEnum.POSOpeningEntry,
           name
         )) as POSOpeningEntry)
       : undefined;
+    if (update !== updates) {
+      return;
+    }
+
+    openShift.value = shift;
     methodTypes.value = Object.fromEntries(
       methods.map(({ name, type }) => [name, type as ModeOfPaymentType])
     );
@@ -64,9 +73,10 @@ export function usePOSShift() {
       }
 
       // Without its preview, a closing has no expected amounts to count against.
-      const draft = newFrappeDoc(
-        ModelNameEnum.POSClosingEntry
-      ) as POSClosingEntry;
+      // It names the shift found, so a shift opened elsewhere since is not closed.
+      const draft = newFrappeDoc(ModelNameEnum.POSClosingEntry, {
+        pos_opening_entry: openShift.value.name,
+      }) as POSClosingEntry;
       await draft.preview();
       return draft;
     },
@@ -74,6 +84,7 @@ export function usePOSShift() {
     async submit(draft: POSOpeningEntry | POSClosingEntry) {
       await draft.sync();
       await draft.submit();
+      updates += 1;
       openShift.value = draft instanceof POSOpeningEntry ? draft : undefined;
     },
     /** Whether the drawer count covers a method's amount: there are denominations, and it is a cash method. */

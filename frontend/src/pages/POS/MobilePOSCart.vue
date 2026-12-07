@@ -59,7 +59,7 @@
                 label: t`Quantity of ${row.item_name || row.item_code || ''}`,
               }"
               @change="(quantity: number) => setQuantity(row, quantity)"
-              @remove="row.parentdoc?.remove('items', row.idx as number)"
+              @remove="remove(row)"
             />
             <span v-else class="text-lg tabular-nums text-ink-gray-7">
               {{ getCartRowQuantity(row) }}
@@ -113,7 +113,6 @@
 
 <script setup lang="ts">
 import { t } from 'fyo';
-import { getErrorMessage } from 'src/utils';
 import { BottomSheet as FrappeBottomSheet } from 'frappe-ui';
 import {
   List as FrappeList,
@@ -126,10 +125,8 @@ import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
 import NumberStepper from 'src/components/POS/NumberStepper.vue';
 import POSActionButton from 'src/components/POS/POSActionButton.vue';
-import { POS_ITEM_TOAST_ID } from 'src/components/POS/types';
 import { fyo } from 'src/initFyo';
 import MobileSheetFooter from 'src/mobile/MobileSheetFooter.vue';
-import { showToast } from 'src/utils/interactive';
 import {
   CostLine,
   getCostLines,
@@ -137,7 +134,12 @@ import {
   getPayableTotal,
   getRowPricingRule,
 } from 'src/utils/pos';
-import { getCartRowQuantity, setCartQuantity } from 'src/utils/posCart';
+import {
+  getCartRowQuantity,
+  removeFromCart,
+  setCartQuantity,
+} from 'src/utils/posCart';
+import { reportCartError } from 'src/utils/posErrors';
 import { computed, inject, type Ref } from 'vue';
 
 /** The cart sheet: customer, lines with quantity steppers, totals, Hold and Pay; a submitted sale only pays. */
@@ -179,14 +181,10 @@ function getRowMeta(row: SalesInvoiceItem): string {
 }
 
 async function setQuantity(row: SalesInvoiceItem, quantity: number) {
-  try {
-    await setCartQuantity(row, quantity);
-  } catch (error) {
-    showToast({
-      id: POS_ITEM_TOAST_ID,
-      type: 'error',
-      message: getErrorMessage(error as Error),
-    });
-  }
+  await setCartQuantity(row, quantity).catch(reportCartError);
+}
+
+async function remove(row: SalesInvoiceItem) {
+  await removeFromCart(row).catch(reportCartError);
 }
 </script>

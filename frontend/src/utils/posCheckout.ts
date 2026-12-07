@@ -23,6 +23,7 @@ import {
   getPaymentShortcuts,
   validatePOSCheckout,
 } from './pos';
+import { whenCartSettled } from './posCart';
 
 const PAY_POS_INVOICE =
   'frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice.pay_pos_invoice';
@@ -184,11 +185,12 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
   return posCheckout as POSCheckout;
 }
 
-/** Submits a draft sale, paid with `tenders`; a submitted sale is only paid. */
+/** Submits a draft sale, paid with `tenders`, once its cart changes are done; a submitted sale is only paid. */
 async function checkOutSale(
   sale: SalesInvoice,
   tenders: Tender[]
 ): Promise<POSCheckoutResult> {
+  await whenCartSettled(sale);
   if (sale.isSubmitted) {
     const names = await payInvoice(sale.name!, tenders);
     return { invoice: sale.name!, payments: Promise.resolve(names) };

@@ -242,7 +242,6 @@
 
 <script lang="ts">
 import { Button as FrappeButton } from 'frappe-ui';
-import { getErrorMessage } from 'src/utils';
 import { ListCell as FrappeListCell } from 'frappe-ui/list';
 import { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import { Money } from 'pesa';
@@ -253,7 +252,6 @@ import Link from 'src/components/Controls/Link.vue';
 import Text from 'src/components/Controls/Text.vue';
 import { t } from 'fyo';
 import { fyo } from 'src/initFyo';
-import { showToast } from 'src/utils/interactive';
 import {
   getPOSRowItem,
   getRowGrossAmount,
@@ -265,15 +263,16 @@ import {
   getPOSRowFieldLabel,
   isPOSRowFieldReadOnly,
   POSRowField,
+  removeFromCart,
+  setCartSerialNumbers,
   setCartUnit,
   setPOSRowValue,
   stepCartQuantity,
-  validateSerialNumberCount,
 } from 'src/utils/posCart';
+import { reportCartError } from 'src/utils/posErrors';
 import { posPermissionsKey } from 'src/utils/posSetup';
 import { usePOSBatchQuantity } from 'src/utils/usePOSBatchQuantity';
 import { defineComponent, inject, PropType } from 'vue';
-import { POS_ITEM_TOAST_ID } from './types';
 
 /** A cart row: a tap on a number opens the keypad; typing into it works too. */
 export default defineComponent({
@@ -407,16 +406,11 @@ export default defineComponent({
       await this.changeRow(() => setCartUnit(this.row, unit));
     },
     /** Makes a change to the row; a refused one shows in the cart's toast. */
-    async changeRow(change: () => Promise<void>) {
+    async changeRow(change: () => Promise<unknown>) {
       try {
         await change();
       } catch (error) {
-        showToast({
-          id: POS_ITEM_TOAST_ID,
-          type: 'error',
-          message: getErrorMessage(error as Error),
-          duration: 'short',
-        });
+        reportCartError(error);
       }
     },
     async setSerialNumber(serialNumber: string) {
@@ -424,13 +418,10 @@ export default defineComponent({
         return;
       }
 
-      await this.changeRow(async () => {
-        await this.row.set('serial_no', serialNumber);
-        validateSerialNumberCount(this.row);
-      });
+      await this.changeRow(() => setCartSerialNumbers(this.row, serialNumber));
     },
     async removeRow() {
-      await this.row.parentdoc?.remove('items', this.row.idx as number);
+      await this.changeRow(() => removeFromCart(this.row));
     },
   },
 });

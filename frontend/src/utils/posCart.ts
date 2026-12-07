@@ -1,4 +1,5 @@
 import { t } from 'fyo';
+import type { DocValue } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Item } from 'models/baseModels/Item/Item';
 import type { ItemQuantity } from 'models/inventory/insufficientStock';
@@ -8,6 +9,7 @@ import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import type { POSItem } from 'src/components/POS/types';
+import { setChildDocIdx } from 'src/frappe/docValues';
 import { getFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
 import { safeParseFloat } from 'utils/index';
@@ -32,28 +34,85 @@ export function addToCart(
   quantity: number,
   addition: CartAddition = {}
 ): Promise<SalesInvoiceItem> {
-  return queueCartChange(sale, () =>
-    addItemQuantity(sale, item, quantity, addition)
-  );
+  return queueCartChange(sale, () => {
+    validateAddition(sale);
+    return addItemQuantity(sale, item, quantity, addition);
+  });
+}
+
+/** Removes a cart row; does nothing if it is gone by then. */
+export function removeFromCart(row: SalesInvoiceItem) {
+  return editCart(getSale(row), () => removeRow(row));
 }
 
 /**
- * Sets a cart row's quantity as the cart shows it. Restores it when the POS
- * location cannot supply it or the server refuses it. The server picks
- * serial numbers again when they no longer match.
+ * Sets a cart row's quantity as the cart shows it, if the POS location can
+ * supply it. The server picks serial numbers again when they no longer match.
  */
 export function setCartQuantity(row: SalesInvoiceItem, quantity: number) {
-  return queueCartChange(getSale(row), () => writeCartQuantity(row, quantity));
+  return editCart(getSale(row), () => writeCartQuantity(row, quantity));
 }
 
 /** Adds `step`, which may be negative, to a cart row's quantity; stepping below one unit does nothing. */
 export function stepCartQuantity(row: SalesInvoiceItem, step: number) {
-  return queueCartChange(getSale(row), () => stepQuantity(row, step));
+  return editCart(getSale(row), () => stepQuantity(row, step));
 }
 
+/** Sells a cart row in another unit; its stock quantity, and so its serial numbers, follow on the server. */
+export function setCartUnit(row: SalesInvoiceItem, unit: string) {
+  return editCart(getSale(row), () =>
+    changeRow(row, ['uom'], () => row.set('uom', unit))
+  );
+}
+
+/** Sets a cart row's serial numbers, one per line; they must cover its quantity. */
+export function setCartSerialNumbers(
+  row: SalesInvoiceItem,
+  serialNumbers: string
+) {
+  return editCart(getSale(row), () =>
+    changeRow(row, ['serial_no'], async () => {
+      await row.set('serial_no', serialNumbers);
+      validateSerialNumberCount(row);
+    })
+  );
+}
+
+/** Sets a cart row value as the cashier edits it; only the quantity field the cart shows is editable. */
+export function setPOSRowValue(
+  row: SalesInvoiceItem,
+  field: POSRowField,
+  value: number | Money
+) {
+  if (field === 'stock_qty' || field === 'qty') {
+    return setCartQuantity(row, value as number);
+  }
+
+  // The server keeps a percentage or an amount per unit, as ERPNext does.
+  return editCart(getSale(row), () =>
+    changeRow(row, [field], async () => {
+      validateRowValue(row, field, value);
+      await row.set(field, value);
+    })
+  );
+}
+
+/** Resolves once the sale's cart changes are done, those queued meanwhile too. */
+export async function whenCartSettled(sale: SalesInvoice) {
+  let changes = cartChanges.get(sale);
+  while (changes) {
+    await changes;
+    const next = cartChanges.get(sale);
+    changes = next === changes ? undefined : next;
+  }
+}
+
+/**
+ * The sale's last cart change. Each runs after the ones before it, so fast
+ * taps each read the cart the last one left.
+ */
 const cartChanges = new WeakMap<SalesInvoice, Promise<unknown>>();
 
-/** Runs `change` after the sale's earlier cart changes, so fast taps each read the cart the last one left. */
 function queueCartChange<T>(
   sale: SalesInvoice,
   change: () => Promise<T>
@@ -64,6 +123,66 @@ function queueCartChange<T>(
     result.catch(() => undefined)
   );
   return result;
+}
+
+/** Queues a change of the sale's rows, which a submitted sale refuses. */
+function editCart<T>(sale: SalesInvoice, change: () => Promise<T>) {
+  return queueCartChange(sale, () => {
+    if (sale.isSubmitted) {
+      throw new ValidationError(
+        t`Cannot change the items of a submitted invoice.`
+      );
+    }
+
+    return change();
+  });
+}
+
+/** A submitted sale and a return take no new items. */
+function validateAddition(sale: SalesInvoice) {
+  if (sale.isSubmitted) {
+    throw new ValidationError(t`Cannot add an item to a submitted invoice.`);
+  }
+
+  if (sale.isReturn) {
+    throw new ValidationError(t`Unable to add an item to the return invoice.`);
+  }
+}
+
+/**
+ * Makes `edit`, then waits for the server to fill it. Any failure, of the
+ * cart's checks, the server or the network, runs `undo`.
+ */
+async function applyEdit(
+  sale: SalesInvoice,
+  edit: () => Promise<unknown>,
+  undo: () => Promise<unknown>
+) {
+  try {
+    await edit();
+    await sale.whenFilled();
+  } catch (error) {
+    await undo();
+    throw error;
+  }
+}
+
+/**
+ * Edits a row; a failed edit gives it back its `fields`. The first goes to
+ * the server as edited again; the others only show as they were.
+ */
+async function changeRow(
+  row: SalesInvoiceItem,
+  fields: string[],
+  edit: () => Promise<unknown>
+) {
+  const previous = Object.fromEntries(
+    fields.map((field) => [field, row[field] as DocValue])
+  );
+  await applyEdit(getSale(row), edit, async () => {
+    await row.set(fields[0], previous[fields[0]] ?? null);
+    Object.assign(row, previous);
+  });
 }
 
 function getSale(row: SalesInvoiceItem): SalesInvoice {
@@ -89,7 +208,7 @@ async function addItemQuantity(
   await validateStock(sale, item.name, batch, [
     { item_code: item.name, batch_no: batch, stock_qty: quantity },
   ]);
-  return await appendRow(sale, item.name, quantity, batch);
+  return await addRow(sale, item.name, quantity, batch);
 }
 
 async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
@@ -98,23 +217,17 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
   }
 
   const field = getQuantityField();
-  const previous = { stock_qty: row.stock_qty, qty: row.qty };
-  try {
+  const other = field === 'qty' ? 'stock_qty' : 'qty';
+  // The server refuses some quantities too, such as part of a whole-number unit.
+  await changeRow(row, [field, other], async () => {
     await writeQuantity(row, field, quantity);
-    const sale = getSale(row);
     // A return brings stock back.
     if (!row.isReturn) {
+      const sale = getSale(row);
       const rows = getItemRows(sale, row.item_code, row.batch_no);
       await validateStock(sale, row.item_code as string, row.batch_no, rows);
     }
-
-    // The server refuses some quantities too, such as part of a whole-number unit.
-    await sale.whenFilled();
-  } catch (error) {
-    await row.set(field, previous[field]);
-    Object.assign(row, previous);
-    throw error;
-  }
+  });
 }
 
 async function stepQuantity(row: SalesInvoiceItem, step: number) {
@@ -124,32 +237,32 @@ async function stepQuantity(row: SalesInvoiceItem, step: number) {
   }
 }
 
+/** Removes the row from where it is now, and puts it back there on a failure. */
+async function removeRow(row: SalesInvoiceItem) {
+  const sale = getSale(row);
+  const index = sale.items?.indexOf(row) ?? -1;
+  if (index < 0) {
+    return;
+  }
+
+  await applyEdit(
+    sale,
+    () => sale.remove('items', index),
+    async () => {
+      const rows = [...(sale.items ?? [])];
+      rows.splice(index, 0, row);
+      setChildDocIdx(rows);
+      sale.items = rows;
+    }
+  );
+}
+
 /**
  * A cart row's quantity as the cart shows it: in the row's unit with UOM
  * conversions, and unsigned on a return.
  */
 export function getCartRowQuantity(row: SalesInvoiceItem): number {
   return Math.abs(row[getQuantityField()] ?? 0);
-}
-
-/** Sells a cart row in another unit; its stock quantity, and so its serial numbers, follow on the server. */
-export async function setCartUnit(row: SalesInvoiceItem, unit: string) {
-  await row.set('uom', unit);
-}
-
-/** Sets a cart row value as the cashier edits it; only the quantity field the cart shows is editable. */
-export async function setPOSRowValue(
-  row: SalesInvoiceItem,
-  field: POSRowField,
-  value: number | Money
-) {
-  if (field === 'stock_qty' || field === 'qty') {
-    return await setCartQuantity(row, value as number);
-  }
-
-  validateRowValue(row, field, value);
-  // The server keeps a percentage or an amount per unit, as ERPNext does.
-  await row.set(field, value);
 }
 
 /** The server's limits on a row's rate and discounts, which it checks only at save. */
@@ -262,7 +375,7 @@ export function getTotalQuantity(rows: SalesInvoiceItem[]): number {
 }
 
 /** Checks a cart row has a serial number for each unit it sells or takes back. */
-export function validateSerialNumberCount(row: SalesInvoiceItem) {
+function validateSerialNumberCount(row: SalesInvoiceItem) {
   const quantity = Math.abs(row.stock_qty ?? 0);
   const count = getSerialNumberCount(row);
   if (count !== quantity) {
@@ -342,8 +455,11 @@ function getItemRows(
   );
 }
 
-/** A new row of the item, set as a cashier picks it, so the server prices it and fills its details. */
-async function appendRow(
+/**
+ * A new row of the item, set as a cashier picks it, so the server prices it
+ * and fills its details. A failure takes the row off again.
+ */
+async function addRow(
   sale: SalesInvoice,
   item: string,
   quantity: number,
@@ -351,8 +467,13 @@ async function appendRow(
 ): Promise<SalesInvoiceItem> {
   await sale.append('items', { batch_no: batch });
   const row = sale.items!.at(-1)!;
-  await row.set('item_code', item);
-
-  await writeQuantity(row, getQuantityField(), quantity);
+  await applyEdit(
+    sale,
+    async () => {
+      await row.set('item_code', item);
+      await writeQuantity(row, getQuantityField(), quantity);
+    },
+    () => sale.remove('items', sale.items!.indexOf(row))
+  );
   return row;
 }

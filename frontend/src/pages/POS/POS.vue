@@ -244,11 +244,8 @@ import { getPrintRoute, routeTo, toggleSidebar } from 'src/utils/ui';
 import { shortcutsKey } from 'src/utils/injectionKeys';
 import PageHeader from 'src/components/PageHeader.vue';
 import { computed, defineComponent, inject, nextTick, shallowRef } from 'vue';
-import {
-  ModalName,
-  modalNames,
-  POS_ITEM_TOAST_ID,
-} from 'src/components/POS/types';
+import { ModalName, modalNames } from 'src/components/POS/types';
+import { reportCartError } from 'src/utils/posErrors';
 import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
@@ -273,6 +270,7 @@ import {
   addToCart,
   getTotalQuantity,
   setCartQuantity,
+  whenCartSettled,
   type CartAddition,
 } from 'src/utils/posCart';
 import {
@@ -292,7 +290,6 @@ import {
 } from 'src/frappe/documents';
 import { getItemQtyMap } from 'models/inventory/posStock';
 import { POSItem, ItemQtyMap } from 'src/components/POS/types';
-import { ValidationError } from 'fyo/utils/errors';
 import { filterPOSItems, getScannedItem } from 'src/utils/posItemSearch';
 
 const COMPONENT_NAME = 'POS';
@@ -551,16 +548,7 @@ export default defineComponent({
         return;
       }
 
-      try {
-        await setCartQuantity(row, Number(buffer));
-      } catch (error) {
-        showToast({
-          id: POS_ITEM_TOAST_ID,
-          type: 'error',
-          message: getErrorMessage(error as Error),
-          duration: 'short',
-        });
-      }
+      await setCartQuantity(row, Number(buffer)).catch(reportCartError);
     },
     /** The selected row, else the last row that is not a free item. */
     getQuickQtyRow(): SalesInvoiceItem | undefined {
@@ -681,6 +669,7 @@ export default defineComponent({
     },
     async saveOrder() {
       try {
+        await whenCartSettled(this.sinvDoc as SalesInvoice);
         await this.validate();
         await this.sinvDoc.sync();
       } catch (error) {
@@ -787,44 +776,26 @@ export default defineComponent({
         this.toggleModal('Payment');
       }
     },
-    validateInvoice() {
-      if (this.sinvDoc.isSubmitted) {
-        throw new ValidationError(
-          t`Cannot add an item to a submitted invoice.`
-        );
-      }
-
-      if (this.sinvDoc.return_against) {
-        throw new ValidationError(
-          t`Unable to add an item to the return invoice.`
-        );
-      }
-    },
     async addItem(
       item: POSItem | undefined,
       quantity = 1,
       addition: CartAddition = {}
     ) {
-      try {
-        this.validateInvoice();
-        if (!item) {
-          return;
-        }
-
-        if (item.hasBatch) {
-          this.selectBatch(item, quantity, addition);
-          return;
-        }
-
-        await addToCart(this.sinvDoc as SalesInvoice, item, quantity, addition);
-        await this.previewInvoice();
-      } catch (error) {
-        showToast({
-          id: POS_ITEM_TOAST_ID,
-          type: 'error',
-          message: getErrorMessage(error as Error),
-        });
+      if (!item) {
+        return;
       }
+
+      if (item.hasBatch) {
+        this.selectBatch(item, quantity, addition);
+        return;
+      }
+
+      await addToCart(
+        this.sinvDoc as SalesInvoice,
+        item,
+        quantity,
+        addition
+      ).catch(reportCartError);
     },
     selectBatch(item: POSItem, quantity: number, addition: CartAddition) {
       this.selectedItemForBatch = item.name;
@@ -843,21 +814,10 @@ export default defineComponent({
       };
       this.pendingBatchItem = null;
 
-      try {
-        await addToCart(
-          this.sinvDoc as SalesInvoice,
-          item as POSItem,
-          quantity ?? 1,
-          { ...addition, batch: batchName }
-        );
-        await this.previewInvoice();
-      } catch (error) {
-        showToast({
-          id: POS_ITEM_TOAST_ID,
-          type: 'error',
-          message: getErrorMessage(error as Error),
-        });
-      }
+      await addToCart(this.sinvDoc as SalesInvoice, item, quantity, {
+        ...addition,
+        batch: batchName,
+      }).catch(reportCartError);
     },
 
     async createTransaction(shouldPrint = false, pay = false) {

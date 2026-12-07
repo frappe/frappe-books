@@ -58,6 +58,8 @@ export class PreviewTracker {
   previewing?: Promise<void>;
   /** The message of the last preview, when it failed; the next edit clears it. */
   error?: string;
+  /** Counts the times the saved values replaced the edited ones; see `stamp`. */
+  generation = 0;
   cancelScheduled?: () => void;
 
   /** The server has not yet worked out the values of the last edit, and no preview failed since. */
@@ -107,6 +109,7 @@ export class PreviewTracker {
 
   /** The saved values are the server's own; no edit waits for a preview, and none failed. */
   forgetSaved() {
+    this.generation += 1;
     this.unschedule();
     this.isDue = false;
     this.error = undefined;
@@ -131,12 +134,13 @@ export class PreviewTracker {
     this.cancelScheduled = undefined;
   }
 
-  /** Previews now; a failure shows as a toast, unless the document's form shows it. Never rejects. */
+  /** Previews now; a failure shows as a toast, unless the document's form shows it or it is stale. Never rejects. */
   async start(doc: FrappeDoc): Promise<void> {
+    const stamp = this.stamp(doc);
     try {
       await doc.preview();
     } catch (error) {
-      if (!formDocs.has(toRaw(doc))) {
+      if (stamp === this.stamp(doc) && !formDocs.has(toRaw(doc))) {
         void showPreviewError(error);
       }
     }
@@ -170,17 +174,17 @@ export class PreviewTracker {
       return;
     }
 
-    const edits = doc._edits;
+    const stamp = this.stamp(doc);
     const previewing = this.previewAndApply(doc, kwargs);
     this.previewing = previewing.catch(() => undefined);
     try {
       await previewing;
-      if (edits === doc._edits) {
+      if (stamp === this.stamp(doc)) {
         this.error = undefined;
       }
     } catch (error) {
       // An edit since the preview started previews again, so only the last failure shows.
-      if (edits === doc._edits) {
+      if (stamp === this.stamp(doc)) {
         this.error = error instanceof Error ? error.message : String(error);
       }
 
@@ -188,15 +192,20 @@ export class PreviewTracker {
     }
   }
 
+  /** What a preview started now previews; an edit or a load or save after it makes its answer stale. */
+  stamp(doc: FrappeDoc): string {
+    return `${doc._edits}.${this.generation}`;
+  }
+
   async previewAndApply(doc: FrappeDoc, kwargs?: Record<string, unknown>) {
-    const edits = doc._edits;
+    const stamp = this.stamp(doc);
     const document = doc.getMethodDocument({
       keepRowNames: true,
       clearServerFilled: true,
     });
     const changed = this.getChanged(doc);
     const previewed = await fetchPreview(doc, document, { changed, ...kwargs });
-    if (edits !== doc._edits || !doc.dirty) {
+    if (stamp !== this.stamp(doc) || !doc.dirty) {
       return;
     }
 

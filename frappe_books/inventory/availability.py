@@ -29,8 +29,13 @@ def get_sale_shortfalls(items: list[dict], date: str | None = None, is_pos: bool
 	`items` are invoice rows' item_code, batch_no and stock_qty.
 	"""
 	required, available = _sale_stock(items, date, is_pos)
+	precision = frappe.get_precision("Books Sales Invoice Item", "stock_qty")
 	return [
-		{"item_code": item, "batch_no": batch or None, "stock_qty": quantity - available[item, batch]}
+		{
+			"item_code": item,
+			"batch_no": batch or None,
+			"stock_qty": flt(quantity - available[item, batch], precision),
+		}
 		for (item, batch), quantity in required.items()
 		if quantity > available[item, batch]
 	]
@@ -88,7 +93,7 @@ def _sale_stock(rows, date, is_pos):
 	"""Return what the rows need of each tracked item and batch, and the stock where the sale ships from."""
 	required = _tracked_quantities(rows, as_user=True)
 	if not required:
-		return required, defaultdict(float)
+		return required, defaultdict(as_decimal)
 	location = get_stock_location("Books Sales Invoice", is_pos)
 	levels = stock_levels({item for item, _batch in required}, location, date, as_user=True)
 	return required, _available(levels)
@@ -102,18 +107,18 @@ def _tracked_quantities(rows, as_user=False):
 		return {}
 	read = frappe.get_list if as_user else frappe.get_all
 	tracked = set(read("Books Item", filters={"name": ["in", names], "is_stock_item": 1}, pluck="name"))
-	quantities = defaultdict(float)
+	quantities = defaultdict(as_decimal)
 	for row in rows:
 		if row.get("item_code") in tracked:
-			quantities[row.get("item_code"), row.get("batch_no") or ""] += flt(row.get("stock_qty"))
+			quantities[row.get("item_code"), row.get("batch_no") or ""] += as_decimal(row.get("stock_qty"))
 	return quantities
 
 
 def _available(levels):
 	"""Stock by item and batch; a row without a batch takes from all of the item's stock."""
-	available = defaultdict(float)
+	available = defaultdict(as_decimal)
 	for (item, batch), quantity in levels.items():
-		available[item, ""] += flt(quantity)
+		available[item, ""] += quantity
 		if batch:
-			available[item, batch] = flt(quantity)
+			available[item, batch] = quantity
 	return available

@@ -54,8 +54,11 @@ export function usePOSShift() {
     refresh,
     /** A draft that opens a shift; its preview lists the cash denominations and payment methods. */
     newOpening: () => newDraft<POSOpeningEntry>(ModelNameEnum.POSOpeningEntry),
-    /** A draft that closes the open shift; its preview starts the count from the opening one. */
-    newClosing: () => newDraft<POSClosingEntry>(ModelNameEnum.POSClosingEntry),
+    /** A draft that closes the open shift; its preview starts the count from the opening one. The count takes the methods as they are now. */
+    async newClosing() {
+      await refresh();
+      return newDraft<POSClosingEntry>(ModelNameEnum.POSClosingEntry);
+    },
     /** Saves and submits a draft, which opens or closes the shift. */
     async submit(draft: POSOpeningEntry | POSClosingEntry) {
       await draft.sync();

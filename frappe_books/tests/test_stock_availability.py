@@ -1,4 +1,5 @@
 import frappe
+from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
@@ -9,7 +10,11 @@ from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_n
 from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import (
 	movement_values,
 )
-from frappe_books.inventory.availability import get_sale_shortfalls, get_stock_location
+from frappe_books.inventory.availability import (
+	get_sale_shortfalls,
+	get_stock_location,
+	validate_pos_stock,
+)
 from frappe_books.inventory.stock_levels import stock_levels
 from frappe_books.tests.accounting import (
 	ensure_user,
@@ -20,6 +25,7 @@ from frappe_books.tests.accounting import (
 )
 
 NO_ROLE_USER = "books-availability-no-role@example.com"
+CASHIER = "books-availability-cashier@example.com"
 
 
 class IntegrationTestStockAvailability(IntegrationTestCase):
@@ -115,6 +121,19 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 		sale.save()
 		sale.items[0].qty = 2
 		self.assertRaisesRegex(frappe.ValidationError, "only has 1 quantity available but 2 is", sale.save)
+
+	def test_the_pos_stock_check_counts_stock_the_cashier_cannot_read(self):
+		pen = self.make_item(is_stock_item=1)
+		seed_stock(pen, quantity=1, rate=10)
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+		cashier = ensure_user(CASHIER, "Books Cashier")
+		add_user_permission("Books Warehouse", make_warehouse("Back Room").name, cashier)
+		sale = frappe.get_doc(
+			{"doctype": "Books Sales Invoice", "is_pos": 1, "items": [{"item_code": pen, "stock_qty": 1}]}
+		)
+
+		with self.set_user(cashier):
+			validate_pos_stock(sale)
 
 	def _sale(self, item, batch, quantity):
 		receivable = make_account("Receivable", account_type="Receivable").name

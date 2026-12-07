@@ -5,9 +5,8 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt
 
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal, in_invoice_currency, rounded
 from frappe_books.commerce.pos import pos_profile
-from frappe_books.commerce.pricing import in_invoice_currency
 from frappe_books.inventory.serial_numbers import (
 	format_serial_numbers,
 	parse_serial_numbers,

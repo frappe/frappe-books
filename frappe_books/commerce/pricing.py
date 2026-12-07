@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 
 from frappe_books.accounting import returns
-from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
+from frappe_books.accounting.money import as_decimal, company_currency, in_invoice_currency, sum_decimal
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.settings import require_feature
 
@@ -107,7 +107,7 @@ def standard_rates(invoice):
 	unit None is the item rate."""
 	items = list({row.item_code for row in invoice.items})
 	rates = {
-		(item.name, None): _from_company_currency(invoice, item.standard_rate)
+		(item.name, None): in_invoice_currency(invoice, item.standard_rate)
 		for item in frappe.get_all(
 			"Books Item", filters={"name": ["in", items]}, fields=["name", "standard_rate"]
 		)
@@ -124,7 +124,7 @@ def _price_list_rates(invoice, items):
 	return {
 		(price.item_code, price.uom): as_decimal(price.price_list_rate)
 		if is_literal
-		else _from_company_currency(invoice, price.price_list_rate)
+		else in_invoice_currency(invoice, price.price_list_rate)
 		for price in _item_prices(name, items, invoice.document_date)
 	}
 
@@ -179,15 +179,6 @@ def standard_rate(row, rates):
 	A rate per unit is not rounded: a gram of an item priced per kilogram costs less than a cent.
 	"""
 	return _unit_rate(row, rates) or None
-
-
-def in_invoice_currency(invoice, amount):
-	"""Convert a company-currency rate or rule value to the invoice currency, unrounded as a rate per unit."""
-	return _from_company_currency(invoice, amount)
-
-
-def _from_company_currency(invoice, amount):
-	return as_decimal(amount) / as_decimal(invoice.conversion_rate or 1)
 
 
 def _unit_rate(row, rates):

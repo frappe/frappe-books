@@ -5,9 +5,9 @@ import frappe
 
 from frappe_books.accounting.invoice import ROW_FOLLOWS, PostingInvoiceController
 from frappe_books.accounting.payment import map_invoice_payment
-from frappe_books.accounting.returns import map_return
 from frappe_books.inventory.invoice_transfer import map_invoice_transfer
 from frappe_books.inventory.stock import create_series_batches
+from frappe_books.returns import map_return
 
 
 class BooksPurchaseInvoice(PostingInvoiceController):

@@ -9,7 +9,6 @@ from frappe.model.mapper import make_mapped_doc
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_to_date, now_datetime
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.books_delivery_note import (
 	make_return,
 	make_sales_invoice,
@@ -18,6 +17,7 @@ from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchas
 	make_receipt,
 	stock_value_change,
 )
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	foreign_currency,

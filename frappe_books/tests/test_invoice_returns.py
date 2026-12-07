@@ -1,12 +1,12 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import (
 	make_batch,
 	seed_stock,
 )
 from frappe_books.patches import link_return_rows_to_original_rows
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	make_account,
 	make_customer,

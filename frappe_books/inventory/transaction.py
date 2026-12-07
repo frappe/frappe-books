@@ -6,7 +6,6 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.party import PartyDocumentMixin
-from frappe_books.accounting.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.company import company_value
 from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_item.books_item import company_item_defaults
@@ -26,6 +25,7 @@ from frappe_books.inventory.stock import (
 from frappe_books.permissions import check_preview_permission
 from frappe_books.preview import Edits, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
+from frappe_books.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.settings import require_feature, require_features, set_default_terms
 from frappe_books.status import StatusMixin

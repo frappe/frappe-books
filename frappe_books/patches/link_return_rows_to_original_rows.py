@@ -2,7 +2,7 @@ from collections import defaultdict
 
 import frappe
 
-from frappe_books.accounting.returns import RETURN_LINK_FIELDS
+from frappe_books.returns import RETURN_LINK_FIELDS
 
 
 def execute():

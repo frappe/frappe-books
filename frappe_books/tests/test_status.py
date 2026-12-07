@@ -2,7 +2,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import nowdate
 
-from frappe_books.accounting.returns import map_return
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	make_account,
 	make_customer,

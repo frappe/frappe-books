@@ -9,13 +9,12 @@ from frappe.utils import add_days, flt, get_datetime, now_datetime, nowdate
 
 from frappe_books.accounting.invoice import get_payments_to_cancel
 from frappe_books.accounting.payment import map_invoice_payment, payment_account_field
-from frappe_books.accounting.returns import map_return
 from frappe_books.inventory.invoice_transfer import (
 	map_invoice_transfer,
 	map_transfer_invoice,
 	source_invoice_name,
 )
-from frappe_books.inventory.returns import map_transfer_return
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	enable_features,
 	make_account,
@@ -410,7 +409,7 @@ class DocumentGenerator:
 		)
 		if not transfer:
 			return
-		return_transfer = map_transfer_return(transfer.doctype, transfer.name)
+		return_transfer = map_return(transfer.doctype, transfer.name)
 		self.take_part(return_transfer.items)
 		return_transfer.update(self.posting())
 		if transfer.doctype == SHIPMENT or self.has_stock_for(return_transfer):

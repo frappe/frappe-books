@@ -4,12 +4,12 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.commerce.loyalty import (
 	expire_programs_and_points,
 	get_available_points,
 	get_loyalty_program_details_with_points,
 )
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	foreign_currency,
 	ledger_entries,

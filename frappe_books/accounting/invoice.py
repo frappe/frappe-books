@@ -44,6 +44,7 @@ from frappe_books.inventory.units import populate_units
 from frappe_books.permissions import check_preview_permission, reset_new_rows_above_permlevel
 from frappe_books.preview import Edits, clear_followers, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
+from frappe_books.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.settings import require_feature, require_features, set_default_terms
 from frappe_books.status import StatusMixin
@@ -130,7 +131,7 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 
 	def calculate(self, drop_invalid_coupons=False):
 		"""Fill defaults, apply pricing and set the taxes and totals, without writing anything."""
-		returns.set_quantity_signs(self.items, bool(self.get("return_against")))
+		set_quantity_signs(self.items, bool(self.get("return_against")))
 		self.set_prices(drop_invalid_coupons)
 		set_taxes(self)
 		calculate_invoice(self)
@@ -475,7 +476,7 @@ def item_discount(invoice):
 def validate_invoice(invoice):
 	if not invoice.items:
 		frappe.throw(_("At least one invoice item is required."))
-	returns.validate_quantity_signs(invoice)
+	validate_quantity_signs(invoice)
 	_validate_features(invoice)
 	if invoice.party_account_type:
 		validate_account(invoice, invoice.party_account_field, (invoice.party_account_type,))

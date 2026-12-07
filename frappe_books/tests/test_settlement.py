@@ -2,7 +2,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting import settlement
-from frappe_books.accounting.returns import map_return
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	make_account,
 	make_customer,

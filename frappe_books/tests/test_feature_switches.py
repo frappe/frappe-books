@@ -2,8 +2,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 
-from frappe_books.accounting.returns import map_return
-from frappe_books.inventory.returns import map_transfer_return
+from frappe_books.returns import map_return
 from frappe_books.settings import FEATURES
 from frappe_books.tests.accounting import (
 	enable_features,
@@ -59,7 +58,7 @@ class IntegrationTestFeatureSwitches(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, f"Invoice Returns {OFF}"):
 			credit_note.insert()
 		with self.assertRaisesRegex(frappe.ValidationError, f"Invoice Returns {OFF}"):
-			map_transfer_return("Books Delivery Note", "any shipment")
+			map_return("Books Delivery Note", "any shipment")
 
 	def test_coupons_need_coupon_codes(self):
 		coupon = self.coupon()

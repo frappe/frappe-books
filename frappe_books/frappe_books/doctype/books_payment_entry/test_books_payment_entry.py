@@ -8,12 +8,12 @@ from frappe.permissions import add_permission, add_user_permission, update_permi
 from frappe.tests import IntegrationTestCase
 from frappe.utils import nowdate
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_opening_entry import (
 	open_shift,
 	set_pos_accounts,
 )
 from frappe_books.patches import link_realised_taxes_to_invoices
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	ledger_entries,

@@ -12,7 +12,7 @@ from frappe.model.base_document import get_controller
 from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting.money import as_decimal, currency_unit, field_rounded, rounded
-from frappe_books.accounting.returns import RETURN_LINK_FIELDS
+from frappe_books.returns import RETURN_LINK_FIELDS
 from frappe_books.tests.document_generator import PURCHASE, RECEIPT, SALE, SHIPMENT, DocumentGenerator
 
 PAYMENT, JOURNAL, STOCK_ENTRY = "Books Payment Entry", "Books Journal Entry", "Books Stock Entry"

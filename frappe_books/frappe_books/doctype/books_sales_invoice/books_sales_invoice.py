@@ -14,7 +14,6 @@ from frappe_books.accounting.payment import (
 	payment_account_field,
 	validate_payment_details,
 )
-from frappe_books.accounting.returns import map_return
 from frappe_books.commerce import loyalty, pricing
 from frappe_books.commerce.pos import (
 	counter_payment_amounts,
@@ -27,6 +26,7 @@ from frappe_books.inventory.invoice_transfer import default_location, map_invoic
 from frappe_books.inventory.stock import fill_serial_numbers, parse_serial_numbers
 from frappe_books.permissions import sells_only_at_pos
 from frappe_books.preview import Edits
+from frappe_books.returns import map_return
 
 # The row fields whose edit changes how many serial numbers a row needs.
 QUANTITY_FIELDS = {"qty", "stock_qty", "uom"}

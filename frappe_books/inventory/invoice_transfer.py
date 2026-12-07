@@ -6,17 +6,15 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal, rounded
-from frappe_books.accounting.returns import RETURN_LINK_FIELDS
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.commerce.pricing import in_invoice_currency
-from frappe_books.inventory.returns import returned_rows, unreturned_quantities
 from frappe_books.inventory.stock import (
-	batch_quantities,
 	format_quantity,
 	parse_serial_numbers,
 	remaining_quantities,
 	validate_moved_quantities,
 )
+from frappe_books.returns import RETURN_LINK_FIELDS, kept_quantities, returned_rows, unreturned_quantities
 from frappe_books.status import store_status
 
 # Fields an invoice and its transfer do not share when one is mapped from the other.
@@ -55,7 +53,7 @@ def validate_invoice(invoice):
 		transfer,
 		_billing_rows(transfer, [*_billed_rows(transfer), *invoice.items]),
 		_("Invoices of {0} exceed the quantity of {1} in {2}."),
-		moved=_kept_quantities(transfer),
+		moved=kept_quantities(transfer),
 	)
 
 
@@ -323,7 +321,7 @@ def _update_billed_status(invoice):
 
 def _store_billed_status(transfer):
 	"""Store the share of the stock the transfer kept, net of its returns, that its invoices bill, and its status."""
-	kept = _kept_quantities(transfer)
+	kept = kept_quantities(transfer)
 	left = _unbilled_quantities(transfer, kept, _billed_rows(transfer))
 	moved = sum(kept.values())
 	unbilled = sum(max(quantity, 0) for quantity in left.values())
@@ -347,7 +345,7 @@ def _bill_transfer(transfer, invoice):
 	transfer's rates and discounts per the row's unit."""
 	_validate_billable(transfer)
 	billed_rows = _billed_rows(transfer)
-	left = _unbilled_quantities(transfer, _kept_quantities(transfer), billed_rows)
+	left = _unbilled_quantities(transfer, kept_quantities(transfer), billed_rows)
 	billed_serials = {serial for row in billed_rows for serial in parse_serial_numbers(row.serial_no)}
 	sources = {row.name: row for row in transfer.items}
 	detail_field = ROW_LINK_FIELDS[invoice.doctype][1]
@@ -383,11 +381,6 @@ def _unbilled_serials(value, billed_serials, stock_qty):
 	"""Return the row's first serial numbers no invoice has billed, one per unit billed, as ERPNext did."""
 	serials = [serial for serial in parse_serial_numbers(value) if serial not in billed_serials]
 	return "\n".join(serials[: int(stock_qty)]) or None
-
-
-def _kept_quantities(transfer):
-	"""Return what the transfer moved less what its returns took back, per item and batch, as ERPNext bills."""
-	return remaining_quantities(batch_quantities(transfer.items), returned_rows(transfer))
 
 
 def _unbilled_quantities(transfer, kept, billed_rows):

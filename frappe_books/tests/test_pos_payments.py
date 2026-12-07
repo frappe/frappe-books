@@ -4,7 +4,6 @@ from frappe.client import get_list
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, now_datetime, set_request
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.commerce.pos import open_shift_name, transacted_amounts
 from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_pos_closing_entry.test_books_pos_closing_entry import (
@@ -20,6 +19,7 @@ from frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice i
 	make_payment,
 	pay_pos_invoice,
 )
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,

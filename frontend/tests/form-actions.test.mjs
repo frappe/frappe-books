@@ -5,6 +5,7 @@ import { stubFrappe } from './helpers/frappe.mjs';
 import {
   frappeModels,
   getActionsForDoc,
+  getGroupedActionsForDoc,
   loadFrappeDocTypes,
   newFrappeDoc,
   registerFrappeModels,
@@ -30,5 +31,27 @@ test('a customer links to its General Ledger only once saved', async () => {
         defaultFilters: '{"partyType":"Books Customer","party":"Acme"}',
       },
     },
+  ]);
+});
+
+test('a form groups its actions by name, then the rest, destructive ones last', (t) => {
+  const party = newFrappeDoc('Customer', { name: 'Acme' });
+  party._notInserted = false;
+  t.mock.method(party.constructor, 'getActions', () => [
+    { label: 'Block', theme: 'red', group: 'View', action() {} },
+    { label: 'Send', action() {} },
+    { label: 'Ledger', group: 'View', action() {} },
+  ]);
+
+  const groups = getGroupedActionsForDoc(party).map(({ group, actions }) => [
+    group,
+    actions.map(({ label }) => label),
+  ]);
+
+  assert.deepEqual(groups, [
+    ['Create', ['Duplicate', 'New entry']],
+    ['View', ['Ledger']],
+    ['', ['Send']],
+    ['', ['Block', 'Delete']],
   ]);
 });

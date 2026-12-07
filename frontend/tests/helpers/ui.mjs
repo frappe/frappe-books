@@ -14,7 +14,7 @@ await build({
   absWorkingDir: frontend,
   stdin: {
     contents: `
-      export { commonDocCancel, commonDocDelete, commonDocSubmit, deleteDocWithPrompt, getActionsForDoc } from './src/utils/docActions';
+      export { commonDocCancel, commonDocDelete, commonDocSubmit, deleteDocWithPrompt, getActionsForDoc, getGroupedActionsForDoc } from './src/utils/docActions';
       export { getFieldsGroupedByTabAndSection } from './src/utils/ui';
       export { dialog, toast } from 'frappe-ui';
       export { default as router } from 'src/router';
@@ -90,6 +90,7 @@ export const {
   commonDocSubmit,
   deleteDocWithPrompt,
   getActionsForDoc,
+  getGroupedActionsForDoc,
   dialog,
   toast,
   router,

@@ -6,6 +6,7 @@ import {
   effectScope,
   frappeModels,
   fyo,
+  getSidebarConfig,
   Search,
   searcherKey,
   shallowRef,
@@ -149,6 +150,39 @@ test('the palette lists batches and serial numbers only with inventory on, as th
   } finally {
     fyo.singles.AccountingSettings = AccountingSettings;
     fyo.singles.InventorySettings = InventorySettings;
+  }
+});
+
+test('a switched-off feature’s lists and reports leave both the sidebar and the palette', () => {
+  const { AccountingSettings } = fyo.singles;
+  const featureLabels = [
+    'Delivery Note',
+    'Stock Entry',
+    'Stock Ledger',
+    'Stock Balance',
+    'GSTR1',
+  ];
+  const offered = (accounting) => {
+    fyo.singles.AccountingSettings = accounting;
+    const sidebar = getSidebarConfig().flatMap(({ label, items }) =>
+      items ? items.map((item) => item.label) : [label]
+    );
+    const palette = makeSearch()
+      .search.search('')
+      .filter(({ group }) => ['List', 'Report', 'Create'].includes(group))
+      .map(({ label }) => label);
+    const shown = (labels) =>
+      featureLabels.filter((label) => labels.includes(label));
+    return { sidebar: shown(sidebar), palette: shown(palette) };
+  };
+  try {
+    assert.deepEqual(offered({}), { sidebar: [], palette: [] });
+    assert.deepEqual(offered({ enable_inventory: true, gstin: '27AAAAA' }), {
+      sidebar: featureLabels,
+      palette: featureLabels,
+    });
+  } finally {
+    fyo.singles.AccountingSettings = AccountingSettings;
   }
 });
 

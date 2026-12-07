@@ -4,7 +4,6 @@ import {
   areDocValuesEqual,
   getFieldDefault,
   getPreDefaultValues,
-  isDocValueTruthy,
   setChildDocIdx,
 } from './docValues';
 import type {
@@ -24,12 +23,7 @@ import type {
   ValidationMap,
 } from 'fyo/model/types';
 import { validateOptions } from './validation';
-import {
-  ConflictError,
-  MandatoryError,
-  ValidationError,
-  ValueError,
-} from 'fyo/utils/errors';
+import { MandatoryError, ValidationError, ValueError } from 'fyo/utils/errors';
 import { isPesa } from 'fyo/utils';
 import Observable from 'fyo/utils/observable';
 import type { DocPermission, DocPermissionMap } from 'fyo/utils/permissions';
@@ -41,7 +35,7 @@ import {
 } from 'schemas/types';
 import { getIsNullOrUndef, getMapFromList, getRandomString } from 'utils';
 import type { LinkedDoc } from 'utils/db/types';
-import { markRaw, reactive, toRaw } from 'vue';
+import { markRaw, reactive } from 'vue';
 import * as api from './api';
 import type { DocValues } from './api';
 import type { EvalDoc } from './dependsOn';
@@ -53,11 +47,9 @@ import {
   getMissingMessage,
   type FieldState,
 } from './fieldState';
+import { PreviewTracker } from './preview';
 import { getNamingField, type Presentation } from './schema';
-import { toDocValue, toDocValues, toFrappeValue } from './values';
-
-/** Runs a document's preview later; the returned function cancels it. */
-export type PreviewScheduler = (preview: () => void) => () => void;
+import { toDocValues, toFrappeValue } from './values';
 
 /** What a card of a linked record shows: its title and lines, each with an icon. */
 export interface LinkCardContent {
@@ -78,14 +70,6 @@ export type SubmitWarning = {
   accept: () => Promise<unknown>;
 };
 
-/** Previews once edits pause, so filled values follow the user without a request per keystroke. */
-export const afterPause: PreviewScheduler = (preview) => {
-  const timer = setTimeout(preview, 300);
-  return () => clearTimeout(timer);
-};
-
-let previewScheduler = afterPause;
-
 /**
  * What hears of an action the server committed: the observer's `event`, the
  * document's listeners of `after`, and its model hook of that name where
@@ -97,23 +81,6 @@ const AFTER_ACTION = {
   cancel: { event: 'cancel', after: 'afterCancel', runsHook: false },
   delete: { event: 'delete', after: 'afterDelete', runsHook: true },
 } as const;
-
-/** Documents whose open form shows a failed preview itself. */
-const formDocs = new WeakSet<FrappeDoc>();
-
-/** Marks a document's form as showing its failed previews, or no longer. */
-export function setFormShowsPreviewErrors(doc: FrappeDoc, shows: boolean) {
-  if (shows) {
-    formDocs.add(toRaw(doc));
-  } else {
-    formDocs.delete(toRaw(doc));
-  }
-}
-
-/** Sets when a scheduled preview runs; node tests run one only when they ask. */
-export function setPreviewScheduler(scheduler: PreviewScheduler) {
-  previewScheduler = scheduler;
-}
 
 /**
  * A document a form edits, as Frappe serves it: its values, unsaved edits,
@@ -184,20 +151,10 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   _savedRows = new Set<string>();
   /** The values as last loaded or saved. */
   _savedValues: DocValueMap = {};
-  /** Fields the last preview filled; the next preview fills them again until the user edits one. */
-  _serverFilled = new Set<string>();
-  _cancelScheduledPreview?: () => void;
-  /** The last preview started; it settles without throwing, as its caller reports a failure. */
-  _previewing?: Promise<void>;
-  /** An edit's fills are not back from the server yet. */
-  _isPreviewDue = false;
+  /** Edits started, so a preview sent before one is dropped and a page asks before it closes. */
   _edits = 0;
-  /** The message of the last preview, when it failed; the next edit clears it. */
-  previewError?: string;
-  /** Rows edited since the server last answered a preview. */
-  _rowsSincePreview = new Set<FrappeDoc>();
-  /** Fields edited since the server last answered a preview; it fills again what follows from them. */
-  _changedSincePreview = new Set<string>();
+  /** What the server fills of the unsaved values, and when; see `PreviewTracker`. */
+  _preview = new PreviewTracker();
 
   validations: ValidationMap = {};
   required: RequiredMap = {};
@@ -466,7 +423,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
         field.meta ||
         field.clientOnly ||
         (field.insertOnly && this.inserted) ||
-        (options.clearServerFilled && this._serverFilled.has(field.fieldname))
+        (options.clearServerFilled &&
+          this._preview.serverFilled.has(field.fieldname))
       ) {
         continue;
       }
@@ -575,7 +533,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
     // always run applyChange from the parentdoc
     if (this.schema.isChild && this.parentdoc) {
-      this.parentdoc._rowsSincePreview.add(toRaw(this));
+      this.parentdoc._preview.noteRowEdit(this);
       await this._applyChange(fieldname);
       await this.parentdoc._applyChange(this.parentFieldname as string);
     } else {
@@ -816,7 +774,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     await this._syncValues(data);
     this._setDirty(false);
     this._notInserted = false;
-    this._changedSincePreview.clear();
+    this._preview.changed.clear();
     this._rememberSavedRows();
   }
 
@@ -919,10 +877,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     values: DocValues,
     action: DocumentActionWarning['action'] = 'save'
   ) {
-    this._unschedulePreview();
-    this._isPreviewDue = false;
-    this._serverFilled.clear();
-    this._changedSincePreview.clear();
+    this._preview.forgetSaved();
     await this._syncValues(this.toDocValues(values), action);
     this._rememberSavedRows();
   }
@@ -1090,8 +1045,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
   async change({ changed }: ChangeArg) {
     if (changed) {
-      this._changedSincePreview.add(changed);
-      this._serverFilled.delete(changed);
+      this._preview.noteEdit(changed);
     }
 
     // An unsaved document shows the name Frappe will give it.
@@ -1104,10 +1058,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
   /** A save waits for a running preview, then takes the fills of the last edit and of missing values. */
   async beforeSync() {
-    await this._previewing;
-    if (this.previewMethod && (this._isPreviewDue || this.hasMissingValues)) {
-      await this.preview();
-    }
+    await this._preview.beforeSave(this);
   }
 
   async afterSync() {}
@@ -1119,48 +1070,39 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     return this._getDocAndRows().some((doc) => doc.missingFields.length > 0);
   }
 
-  /** Previews once edits pause, as the scheduler times it; see `setPreviewScheduler`. */
-  schedulePreview() {
-    this._unschedulePreview();
-    if (!this.previewMethod || !this.canEdit || !this.dirty) {
-      return;
-    }
+  /** Whether the server previews the document, or the document its row is in. */
+  get isPreviewed(): boolean {
+    return !!(this.previewMethod ?? this.parentdoc?.previewMethod);
+  }
 
-    this._isPreviewDue = true;
-    this.previewError = undefined;
-    this._cancelScheduledPreview = previewScheduler(() => this.startPreview());
+  /** The message of the last preview, when it failed; the next edit clears it. */
+  get previewError(): string | undefined {
+    return this._preview.error;
   }
 
   /** The server has not yet worked out the values of the last edit, and no preview failed since. */
   get isCalculating(): boolean {
-    return this._isPreviewDue && !this.previewError;
+    return this._preview.isCalculating;
   }
 
   /** Whether the last preview failed after an edit of `row`, so its calculated values are unknown. */
   isRowFailed(row: FrappeDoc): boolean {
-    return !!this.previewError && this._rowsSincePreview.has(toRaw(row));
+    return this._preview.isRowFailed(row);
   }
 
-  _unschedulePreview() {
-    this._cancelScheduledPreview?.();
-    this._cancelScheduledPreview = undefined;
+  /** Previews once edits pause, as the scheduler times it; see `setPreviewScheduler`. */
+  schedulePreview() {
+    this._preview.schedule(this);
   }
 
   /** Previews now, for no caller to wait on, e.g. as a form opens; shows a failure as a toast, unless its form shows it. */
   startPreview() {
-    this.preview().catch((error) => {
-      if (!formDocs.has(toRaw(this))) {
-        void showPreviewError(error);
-      }
-    });
+    void this._preview.start(this);
   }
 
   /** Resolves once the server filled the last edit: waits for a running preview and runs a scheduled one now. */
-  async whenFilled() {
-    await this._previewing;
-    if (this._cancelScheduledPreview) {
-      await this.preview();
-    }
+  whenFilled(): Promise<void> {
+    return this._preview.whenFilled(this);
   }
 
   /**
@@ -1169,97 +1111,22 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
    * them, so its save sends them empty.
    */
   leaveToServer(fieldnames: string[]) {
-    for (const fieldname of fieldnames) {
-      this._serverFilled.add(fieldname);
-      if (!this.isPreviewed) {
-        this[fieldname] = null;
-      }
-    }
+    this._preview.leaveToServer(this, fieldnames);
   }
 
   /** Keeps a value the code set for the user: previews send it, and the server keeps it. */
   keepUserValue(fieldname: string) {
-    this._serverFilled.delete(fieldname);
-  }
-
-  /** Whether the server previews the document, or the document its row is in. */
-  get isPreviewed(): boolean {
-    return !!(this.previewMethod ?? this.parentdoc?.previewMethod);
+    this._preview.keepUserValue(fieldname);
   }
 
   /** Shows what the server would fill for the unsaved values; dropped if they changed meanwhile. */
-  async preview(kwargs?: Record<string, unknown>) {
-    this._unschedulePreview();
-    if (!this.previewMethod || !this.canEdit) {
-      return;
-    }
-
-    const edits = this._edits;
-    const previewing = this._previewAndApply(kwargs);
-    this._previewing = previewing.catch(() => undefined);
-    try {
-      await previewing;
-    } catch (error) {
-      // An edit since the preview started previews again, so only the last failure shows.
-      if (edits === this._edits) {
-        this.previewError =
-          error instanceof Error ? error.message : String(error);
-      }
-
-      throw error;
-    }
-  }
-
-  async _previewAndApply(kwargs?: Record<string, unknown>) {
-    const edits = this._edits;
-    const document = this.getMethodDocument({
-      keepRowNames: true,
-      clearServerFilled: true,
-    });
-    const changed = this.getChanged();
-    const previewed = await this._fetchPreview(document, {
-      changed,
-      ...kwargs,
-    });
-    if (edits !== this._edits || !this.dirty) {
-      return;
-    }
-
-    this._isPreviewDue = false;
-    this._rowsSincePreview.clear();
-    this._getDocAndRows().forEach((doc) => doc._changedSincePreview.clear());
-
-    if (previewed) {
-      this.applyPreview(this.toDocValues(previewed));
-    }
+  preview(kwargs?: Record<string, unknown>): Promise<void> {
+    return this._preview.preview(this, kwargs);
   }
 
   /** The fields edited since the last preview: the document's own, and a row's as `table.row.field`. */
   getChanged(): string[] {
-    const rowFields = this._getDocAndRows()
-      .slice(1)
-      .flatMap((row) =>
-        [...row._changedSincePreview].map(
-          (fieldname) => `${row.parentFieldname!}.${row.name!}.${fieldname}`
-        )
-      );
-    return [...this._changedSincePreview, ...rowFields];
-  }
-
-  /** The server's preview, or none for a document changed elsewhere, which only its save reports. */
-  async _fetchPreview(
-    document: DocValues,
-    kwargs?: Record<string, unknown>
-  ): Promise<DocValues | undefined> {
-    try {
-      return await api.runDocMethod(this.previewMethod!, document, kwargs);
-    } catch (error) {
-      if (error instanceof ConflictError) {
-        return;
-      }
-
-      throw error;
-    }
+    return this._preview.getChanged(this);
   }
 
   /**
@@ -1268,69 +1135,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
    * like a return's sign, stays the user's.
    */
   applyPreview(previewed: DocValueMap) {
-    for (const field of this.schema.fields) {
-      const { fieldname } = field;
-      if (field.meta || field.clientOnly || fieldname === 'name') {
-        continue;
-      }
-
-      if (field.fieldtype === 'Table') {
-        const rows = previewed[fieldname] as DocValueMap[] | undefined;
-        if (rows) {
-          this._applyPreviewRows(fieldname, rows);
-        }
-
-        continue;
-      }
-
-      // Frappe leaves empty values out of the documents it sends.
-      const value = previewed[fieldname] ?? toDocValue(null, field, this.fyo);
-      if (!areDocValuesEqual(value as DocValue, this[fieldname] as DocValue)) {
-        this._rememberFilled(fieldname);
-        this[fieldname] = value;
-      }
-    }
-  }
-
-  /** A value the server filled: one it was sent empty. */
-  _rememberFilled(fieldname: string) {
-    const sent = this[fieldname] as DocValue;
-    if (this._serverFilled.has(fieldname) || !isDocValueTruthy(sent)) {
-      this._serverFilled.add(fieldname);
-    }
-  }
-
-  /** Rows as the server returned them: sent rows by name, and any rows it added. */
-  _applyPreviewRows(fieldname: string, previewedRows: DocValueMap[]) {
-    const rows = (this[fieldname] ?? []) as FrappeDoc[];
-    const nextRows = previewedRows.map((values) => {
-      const row = rows.find(({ name }) => name === values.name);
-      if (!row) {
-        return this._getPreviewRow(fieldname, values);
-      }
-
-      row.applyPreview(values);
-      return row;
-    });
-    setChildDocIdx(nextRows);
-    this[fieldname] = nextRows;
-  }
-
-  /**
-   * A row the server added. A company row's values stay the server's to
-   * refill, as a document field's do, until the user edits them.
-   */
-  _getPreviewRow(fieldname: string, values: DocValueMap): FrappeDoc {
-    const isCompanyRow = this.schema.fields.some(
-      ({ companyTable }) => companyTable === fieldname
-    );
-    if (!isCompanyRow) {
-      return this._getChildDoc({ ...values, name: undefined }, fieldname);
-    }
-
-    const row = this._getChildDoc({}, fieldname);
-    row.applyPreview(values);
-    return row;
+    this._preview.applyValues(this, previewed);
   }
 }
 
@@ -1339,10 +1144,4 @@ export interface FrappeValueOptions {
   keepRowNames?: boolean;
   /** Leaves out the values a preview filled, so the server fills them again. */
   clearServerFilled?: boolean;
-}
-
-async function showPreviewError(error: unknown) {
-  const { showToast } = await import('src/utils/interactive');
-  const message = error instanceof Error ? error.message : String(error);
-  showToast({ type: 'error', message });
 }

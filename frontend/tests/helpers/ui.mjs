@@ -19,7 +19,8 @@ await build({
       export { dialog, toast } from 'frappe-ui';
       export { default as router } from 'src/router';
       export { historyState } from './src/utils/refs';
-      export { FrappeDoc, setPreviewScheduler } from './src/frappe/document';
+      export { FrappeDoc } from './src/frappe/document';
+      export { setPreviewScheduler } from './src/frappe/preview';
       export { registerFrappeModels } from './src/frappe/doctypes';
       export { newFrappeDoc } from './src/frappe/documents';
       export { frappeModels } from './models';

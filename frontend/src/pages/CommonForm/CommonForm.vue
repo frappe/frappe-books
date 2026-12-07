@@ -172,7 +172,8 @@
 <script lang="ts">
 import { DocValue } from 'fyo/core/types';
 import { Action, LinkedRecords } from 'fyo/model/types';
-import { FrappeDoc, setFormShowsPreviewErrors } from 'src/frappe/document';
+import { FrappeDoc } from 'src/frappe/document';
+import { setFormShowsPreviewErrors } from 'src/frappe/preview';
 import { DEFAULT_CURRENCY } from 'fyo/utils/consts';
 import { ValidationError } from 'fyo/utils/errors';
 import {

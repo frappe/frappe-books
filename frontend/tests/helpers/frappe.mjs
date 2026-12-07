@@ -14,7 +14,8 @@ await build({
   absWorkingDir: frontend,
   stdin: {
     contents: `
-      export { FrappeDoc, afterPause, setPreviewScheduler } from './src/frappe/document';
+      export { FrappeDoc } from './src/frappe/document';
+      export { afterPause, setPreviewScheduler } from './src/frappe/preview';
       export { registerFrappeModels, isFrappeBacked, getDocType, setDocType } from './src/frappe/doctypes';
       export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, hasUnsavedEdits, newFrappeDoc } from './src/frappe/documents';
       export { useBooksDoc } from './src/frappe/useBooksDoc';

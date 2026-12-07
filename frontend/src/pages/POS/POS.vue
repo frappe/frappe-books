@@ -914,13 +914,11 @@ export default defineComponent({
       await this.clearCart();
       await routeTo('/list/SalesInvoice');
     },
+    /** Leaves only once the sale is held, so a refused hold keeps it here. */
     async saveAndContinue() {
-      if (!this.sinvDoc.customer) {
-        throw new Error(t`Please add a customer before saving`);
+      if (await this.holdSale()) {
+        await routeTo('/list/SalesInvoice');
       }
-
-      await this.holdSale();
-      await routeTo('/list/SalesInvoice');
     },
     showValidationToast(method: string) {
       let message = t`Customer has no loyalty points to redeem`;

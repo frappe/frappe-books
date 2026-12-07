@@ -1,4 +1,5 @@
 import { t } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
 import { DateTime } from 'luxon';
 import {
   getPaymentMethodRequirements,
@@ -179,10 +180,23 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
     },
     reset,
     async checkout({ pay }: { pay: boolean }) {
+      const sale = getSale();
       // Tenders still at what was due follow the last edit's fills.
-      await whenSaleSettled(getSale());
+      await whenSaleSettled(sale);
+      if (getSale() !== sale) {
+        throw new ValidationError(
+          t`Another sale was opened before this one was checked out. Check it out again.`
+        );
+      }
+
+      if (pay && !posCheckout.canPay) {
+        throw new ValidationError(
+          t`The amount due changed. Check the payment and try again.`
+        );
+      }
+
       return checkOutSale(
-        getSale(),
+        sale,
         pay ? tenders.map((tender) => ({ ...tender })) : []
       );
     },
@@ -194,6 +208,11 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
 async function whenSaleSettled(sale: SalesInvoice) {
   await whenCartSettled(sale);
   await sale.whenFilled();
+  // A preview that failed unseen runs again, so its error stops the checkout.
+  if (sale.previewError) {
+    await sale.preview();
+  }
+
   // Lets the tenders follow the due.
   await nextTick();
 }

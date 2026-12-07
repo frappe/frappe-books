@@ -20,6 +20,8 @@ let isNextLookupDenied = false;
 let previewFills = {};
 /** The server refuses the next preview. */
 let isPreviewRefused = false;
+/** Runs as the server answers its next preview, like an edit made meanwhile. */
+let onNextPreview;
 const requests = await loadFrappeModels(frappeModels, respond);
 fyo.singles.AccountingSettings = {};
 
@@ -55,6 +57,9 @@ function respond({ path, body }) {
     const docstatus = body.method === 'submit' ? 1 : 0;
     const fills = previewFills;
     previewFills = {};
+    const hook = onNextPreview;
+    onNextPreview = undefined;
+    hook?.();
     return {
       docs: [{ ...withServerDefaults(body.document), ...fills, docstatus }],
     };
@@ -202,6 +207,36 @@ test('a checkout pays what is due after a preview that failed unseen runs again'
   await checkout.checkout({ pay: true });
 
   assert.equal(Number(getInserted().payments[0].amount), 600);
+});
+
+test('a checkout waits for an edit made while a failed preview runs again', async () => {
+  const sale = makeSale();
+  const checkout = await startCheckout(sale, 'Card');
+  checkout.setReference(0, 'TXN-9');
+  isPreviewRefused = true;
+  await sale.set('customer', 'Ravi');
+  await sale.preview().catch(() => undefined);
+  onNextPreview = () => {
+    previewFills = { grand_total: 400, outstanding_amount: 400 };
+    void sale.set('terms', 'Coupon');
+  };
+  requests.length = 0;
+
+  await checkout.checkout({ pay: true });
+
+  assert.equal(Number(getInserted().payments[0].amount), 400);
+});
+
+test('a payment that fails to start offers no method', async () => {
+  const sale = makeSale();
+  const checkout = await startCheckout(sale);
+  isPreviewRefused = true;
+  await sale.set('customer', 'Ravi');
+  await sale.preview().catch(() => undefined);
+  isPreviewRefused = true;
+
+  await assert.rejects(checkout.start(), /Try again/);
+  assert.deepEqual(checkout.methods, []);
 });
 
 test('a checkout stops if another sale opens or the due outgrows a split', async () => {

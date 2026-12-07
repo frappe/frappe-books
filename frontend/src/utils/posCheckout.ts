@@ -12,6 +12,7 @@ import { fyo } from 'src/initFyo';
 import { call } from 'src/web/api';
 import {
   computed,
+  nextTick,
   reactive,
   shallowReactive,
   shallowRef,
@@ -172,25 +173,36 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
       }
     },
     async start() {
+      await whenSaleSettled(getSale());
       startTenders(due.value);
       methods.value = await getPaymentMethods();
     },
     reset,
-    checkout: ({ pay }: { pay: boolean }) =>
-      checkOutSale(
+    async checkout({ pay }: { pay: boolean }) {
+      // Tenders still at what was due follow the last edit's fills.
+      await whenSaleSettled(getSale());
+      return checkOutSale(
         getSale(),
         pay ? tenders.map((tender) => ({ ...tender })) : []
-      ),
+      );
+    },
   });
   return posCheckout as POSCheckout;
 }
 
-/** Submits a draft sale, paid with `tenders`, once its cart changes are done; a submitted sale is only paid. */
+/** Resolves once the sale's cart changes are done and the server filled its last edit, so its due is final. */
+async function whenSaleSettled(sale: SalesInvoice) {
+  await whenCartSettled(sale);
+  await sale.whenFilled();
+  // Lets the tenders follow the due.
+  await nextTick();
+}
+
+/** Submits a draft sale paid with `tenders`; a submitted sale is only paid. */
 async function checkOutSale(
   sale: SalesInvoice,
   tenders: Tender[]
 ): Promise<POSCheckoutResult> {
-  await whenCartSettled(sale);
   if (sale.isSubmitted) {
     const names = await payInvoice(sale.name!, tenders);
     return { invoice: sale.name!, payments: Promise.resolve(names) };

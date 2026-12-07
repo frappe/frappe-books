@@ -625,6 +625,7 @@ def default_payment_account(invoice_doctype) -> str | None:
 
 
 def _settling_account(invoice):
+	"""The account a mapped payment starts with: a draft default, not a rule the payment must follow."""
 	if invoice.get("is_pos") and open_shift_name():
 		return counter_cash_account()
 	account = default_payment_account(invoice.doctype) or mode_of_payment_account("Cash")

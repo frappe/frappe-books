@@ -1,6 +1,7 @@
 """Currency precision from CLDR, which Frappe's Currency number formats do not match for every currency, and exchange rates."""
 
 import datetime
+import re
 from decimal import Decimal
 
 import frappe
@@ -12,6 +13,11 @@ from requests.exceptions import RequestException
 RATES_URL = "https://api.vatcomply.com/rates"
 RATE_CACHE_SECONDS = 24 * 60 * 60
 RATE_RETRY_SECONDS = 10 * 60
+
+
+def is_currency_code(currency: str) -> bool:
+	"""Books counts money in ISO 4217 codes; Frappe's data may hold a symbol, like Angola's KZ on v16."""
+	return bool(re.fullmatch("[A-Z]{3}", currency))
 
 
 def currency_precision(currency: str) -> int:

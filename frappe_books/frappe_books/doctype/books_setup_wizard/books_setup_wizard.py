@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import add_days, add_years, getdate, momentjs
 
 from frappe_books.coa import chart_options, load_chart, validate_bank_name
+from frappe_books.currency import is_currency_code
 from frappe_books.dates import validate_fiscal_year
 from frappe_books.permissions import check_preview_permission
 from frappe_books.setup_service import get_books_country_info, run_setup
@@ -69,6 +70,12 @@ class BooksSetupWizard(Document):
 
 	def validate(self):
 		validate_fiscal_year(self.fiscal_year_start, self.fiscal_year_end)
+		if self.currency and not is_currency_code(self.currency):
+			frappe.throw(
+				_(
+					"Currency {0} is not a three-letter ISO 4217 code, such as AOA. Select another currency."
+				).format(self.currency)
+			)
 		if self.time_zone and self.time_zone not in momentjs.get_all_timezones():
 			frappe.throw(_("{0} is not a valid time zone.").format(self.time_zone))
 		if self.bank_name and self.chart_of_accounts:
@@ -76,8 +83,10 @@ class BooksSetupWizard(Document):
 
 
 def get_country_currency(info: dict) -> str | None:
-	currency = info.get("currency")
-	return currency if currency and frappe.db.exists("Currency", currency) else None
+	currency = info.get("currency") or ""
+	if is_currency_code(currency) and frappe.db.exists("Currency", currency):
+		return currency
+	return None
 
 
 def get_country_chart(code: str | None) -> str | None:

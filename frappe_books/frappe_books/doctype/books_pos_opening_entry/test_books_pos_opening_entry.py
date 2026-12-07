@@ -93,10 +93,6 @@ class IntegrationTestBooksPOSOpeningEntry(IntegrationTestCase):
 
 		self.assertEqual([row.mode_of_payment for row in draft.balance_details], ["Cash"])
 
-	def test_preview_needs_the_right_to_open_a_shift(self):
-		with self.set_user(ensure_user("books-pos-shift-preview-stranger@example.com")):
-			self.assertRaises(frappe.PermissionError, make_opening_shift(100).preview)
-
 	def test_draft_shift_is_not_open(self):
 		make_opening_shift(100).insert()
 

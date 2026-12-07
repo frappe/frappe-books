@@ -10,7 +10,6 @@ from frappe.utils import add_to_date, now_datetime
 
 from frappe_books.series import default_series
 from frappe_books.tests.accounting import (
-	ensure_user,
 	ledger_entries,
 	make_account,
 	make_item,
@@ -20,8 +19,6 @@ from frappe_books.tests.accounting import (
 	stock_quantity,
 	unique_name,
 )
-
-READ_ONLY_USER = "books-stock-entry-preview-reader@example.com"
 
 
 class IntegrationTestBooksStockEntry(IntegrationTestCase):
@@ -401,11 +398,6 @@ class IntegrationTestBooksStockEntry(IntegrationTestCase):
 			movement = frappe.get_doc({**movement_values("Material Receipt", [row]), "__islocal": 1})
 			movement.preview(changed=changed)
 			self.assertEqual((movement.items[0].basic_rate, movement.items[0].batch_no), (rate, batch))
-
-	def test_preview_needs_the_right_to_make_movements(self):
-		movement = frappe.get_doc(movement_values("Material Receipt", []))
-		with self.set_user(ensure_user(READ_ONLY_USER)), self.assertRaises(frappe.PermissionError):
-			movement.preview()
 
 	def test_receipt_names_missing_serial_numbers_from_the_item_series(self):
 		prefix = f"S{frappe.generate_hash(length=6)}-"

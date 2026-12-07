@@ -39,7 +39,6 @@ COMPARED_ROW_FIELDS = (
 	"is_free_item",
 )
 TAX_FIELDS = ("charge_type", "account_head", "rate", "tax_amount", "total")
-NO_ROLE_USER = "books-preview-no-role@example.com"
 CREATOR = "books-preview-creator@example.com"
 
 
@@ -102,12 +101,6 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		self.assertEqual(
 			frappe.db.get_value("Books Sales Invoice", saved["name"], "net_total"), saved["net_total"]
 		)
-
-	def test_preview_requires_create_or_write_permission(self):
-		saved = _insert(self.values)
-		with self.set_user(ensure_user(NO_ROLE_USER)):
-			self.assertRaises(frappe.PermissionError, _preview, self.values)
-			self.assertRaises(frappe.PermissionError, _preview, saved)
 
 	def test_preview_needs_create_for_a_new_invoice_and_write_for_a_saved_one(self):
 		saved = _insert(self.values)

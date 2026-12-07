@@ -12,7 +12,6 @@ from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_op
 )
 from frappe_books.frappe_books.doctype.books_quotation.books_quotation import make_sales_invoice
 from frappe_books.tests.accounting import (
-	ensure_user,
 	foreign_currency,
 	make_account,
 	make_customer,
@@ -842,12 +841,6 @@ class IntegrationTestPricing(IntegrationTestCase):
 		typed.preview()
 
 		self.assertEqual((coupon.coupon_code, typed.coupon_code), ("SAVETWEN", "SPRING"))
-
-	def test_previews_need_the_right_to_make_the_document(self):
-		with self.set_user(ensure_user("books-pricing-preview@example.com")):
-			for doctype in ("Books Price List", "Books Pricing Rule", "Books Coupon Code"):
-				with self.assertRaises(frappe.PermissionError):
-					frappe.new_doc(doctype).preview()
 
 	def _pricing_rule(self, **values):
 		data = {

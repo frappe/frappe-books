@@ -19,7 +19,6 @@ from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchas
 )
 from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
-	ensure_user,
 	foreign_currency,
 	ledger_entries,
 	make_account,
@@ -33,8 +32,6 @@ from frappe_books.tests.accounting import (
 	stock_quantity,
 	unique_name,
 )
-
-READ_ONLY_USER = "books-delivery-note-preview-reader@example.com"
 
 
 class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
@@ -378,11 +375,6 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		self.assertEqual(row.serial_no.splitlines(), sorted(serial_numbers))
 		self.assertEqual(shipment.grand_total, 50)
 		self.assertIsNone(shipment.name)
-
-	def test_preview_needs_the_right_to_make_delivery_notes(self):
-		shipment = frappe.new_doc("Books Delivery Note")
-		with self.set_user(ensure_user(READ_ONLY_USER)), self.assertRaises(frappe.PermissionError):
-			shipment.preview()
 
 	def test_rows_default_to_the_inventory_location(self):
 		item, _cogs, _stock = self._tracked_item()

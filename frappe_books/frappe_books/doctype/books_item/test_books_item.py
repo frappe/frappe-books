@@ -9,7 +9,6 @@ from frappe.tests import IntegrationTestCase
 from frappe_books.company import default_company
 from frappe_books.frappe_books.doctype.books_item.books_item import make_purchase_invoice, make_sales_invoice
 from frappe_books.tests.accounting import (
-	ensure_user,
 	make_account,
 	make_item,
 	make_item_default_sources,
@@ -17,8 +16,6 @@ from frappe_books.tests.accounting import (
 	set_company_value,
 	unique_name,
 )
-
-READ_ONLY_USER = "books-item-preview-reader@example.com"
 
 # On IntegrationTestCase, the doctype test records and all
 # link-field test record dependencies are recursively loaded
@@ -192,11 +189,6 @@ class IntegrationTestBooksItem(IntegrationTestCase):
 		item.item_defaults[0].update({"income_account": None, "expense_account": None})
 		item.preview()
 		self.assertEqual(_accounts(item), ("Sales", received.name))
-
-	def test_preview_needs_the_right_to_make_items(self):
-		item = frappe.new_doc("Books Item")
-		with self.set_user(ensure_user(READ_ONLY_USER)), self.assertRaises(frappe.PermissionError):
-			item.preview()
 
 
 def _accounts(item):

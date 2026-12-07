@@ -5,7 +5,7 @@ import { FrappeDoc } from 'src/frappe/document';
 import { registerFrappeModels } from 'src/frappe/doctypes';
 import { newFrappeDoc } from 'src/frappe/documents';
 import { loadFrappeDocTypes } from 'src/frappe/registry';
-import { commonDocSubmit, commonDocSync } from 'src/utils/ui';
+import { commonDocSubmit, commonDocSync } from 'src/utils/docActions';
 import 'src/styles/index.css';
 
 const recordMeta = {

@@ -108,11 +108,8 @@ import { handleErrorWithDialog } from 'src/errorHandling';
 import { getField, getFields, getSchema } from 'src/frappe/registry';
 import { useBooksDoc } from 'src/frappe/useBooksDoc';
 import { shortcutsKey } from 'src/utils/injectionKeys';
-import {
-  commonDocSubmit,
-  commonDocSync,
-  focusOrSelectFormControl,
-} from 'src/utils/ui';
+import { commonDocSubmit, commonDocSync } from 'src/utils/docActions';
+import { focusOrSelectFormControl } from 'src/utils/ui';
 import { isMobile } from 'src/utils/viewport';
 import { getQuickEditFieldnames } from 'src/utils/sheetFields';
 import { useDocShortcuts } from 'src/utils/vueUtils';

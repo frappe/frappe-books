@@ -17,7 +17,7 @@ import {
   commonDocDelete,
   showCannotCancelOrDeleteToast,
   showCannotSaveOrSubmitToast,
-} from './ui';
+} from './docActions';
 
 export function useKeys() {
   const isMac = getIsMac();

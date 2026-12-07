@@ -196,9 +196,11 @@ import { ActionGroup, UIGroupedFields } from 'src/utils/types';
 import {
   commonDocSubmit,
   commonDocSync,
+  getGroupedActionsForDoc,
+} from 'src/utils/docActions';
+import {
   getFieldsGroupedByTabAndSection,
   getFormRoute,
-  getGroupedActionsForDoc,
   getPrintRoute,
   getTabOptions,
   isPrintable,

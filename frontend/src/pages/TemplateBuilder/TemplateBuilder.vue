@@ -234,10 +234,10 @@ import {
 } from 'src/utils/printFormats';
 import { docsPathRef, showSidebar } from 'src/utils/refs';
 import { DocRef } from 'src/utils/types';
+import { getActionsForDoc } from 'src/utils/docActions';
 import {
   ShortcutKey,
   focusOrSelectFormControl,
-  getActionsForDoc,
   openSettings,
   selectTextFile,
 } from 'src/utils/ui';

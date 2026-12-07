@@ -78,6 +78,25 @@ test('the POS reads what its profile allows and lists, else POS Settings', async
   assert.equal(posSetup.getItemVisibility(profile), 'Non-Inventory Items');
 });
 
+test('a POS setting is all from the profile, as on the server; the warehouse and button colours fall back one by one', () => {
+  fyo.singles.POSSettings = {
+    hide_unavailable_items: true,
+    warehouse: 'Stores',
+  };
+  fyo.singles.Defaults = { pay_button_colour: '#86efac' };
+  const empty = { hide_unavailable_items: 0 };
+  assert.equal(posSetup.getPOSSetting(null, 'hide_unavailable_items'), true);
+  assert.equal(posSetup.getPOSSetting(empty, 'hide_unavailable_items'), 0);
+
+  assert.equal(posSetup.getPOSWarehouse(empty), 'Stores');
+  assert.equal(posSetup.getPOSWarehouse({ warehouse: 'Shop' }), 'Shop');
+  assert.equal(posSetup.getPOSButtonColour(empty, 'pay'), '#86efac');
+  assert.equal(
+    posSetup.getPOSButtonColour({ pay_button_colour: '#f98080' }, 'pay'),
+    '#f98080'
+  );
+});
+
 test('All Items lists stock and service items, hiding only stock that is out', () => {
   assert.deepEqual(pos.getPOSItemFilters('All Items', 'Drinks'), [
     ['item_group', '=', 'Drinks'],

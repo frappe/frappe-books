@@ -578,6 +578,29 @@ test('delete removes the document and tells the lists', async () => {
   assert.equal(requests.at(-1).method, 'GET');
 });
 
+test('a failing hook after a delete only warns, as the server deleted the document', async (t) => {
+  stubDocument(savedPen, ({ method }) =>
+    method === 'DELETE' ? { data: 'ok' } : undefined
+  );
+  const warnings = [];
+  fyo.onDocumentActionWarning = (warning) => warnings.push(warning);
+  t.after(() => (fyo.onDocumentActionWarning = undefined));
+  const pen = await getFrappeDoc('Item', 'Pen', { refresh: true });
+  pen.afterDelete = async () => {
+    throw new Error('Lead reload failed');
+  };
+  const deleted = [];
+  fyo.observer.once('delete:Item', (name) => deleted.push(name));
+
+  await pen.delete();
+
+  assert.deepEqual(deleted, ['Pen']);
+  assert.deepEqual(
+    warnings.map(({ action }) => action),
+    ['delete']
+  );
+});
+
 test('a duplicate copies unsaved edits but not the no_copy fields', async () => {
   stubDocument();
   const pen = await getFrappeDoc('Item', 'Pen', { refresh: true });

@@ -117,6 +117,24 @@ test('a preview names the fields edited since the server last answered one', asy
   assert.deepEqual(changed(), []);
 });
 
+test('going back to a saved preview state drops the answer of a preview under way', async () => {
+  stubServer();
+  const move = newFrappeDoc('Move');
+  await move.append('rows', { item: 'Pen', quantity: 1 });
+  await move.preview();
+  const [row] = move.rows;
+  const restore = row.savePreviewState();
+  await row.set('quantity', 5);
+
+  const previewing = move.preview();
+  row.quantity = -1;
+  restore();
+  await previewing;
+  move._preview.unschedule();
+
+  assert.equal(row.quantity, -1);
+});
+
 test('a value the user entered stays theirs when the server only corrects it', async () => {
   const { previews } = stubServer();
   const move = newFrappeDoc('Move');

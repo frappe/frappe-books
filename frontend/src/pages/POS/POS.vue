@@ -456,9 +456,7 @@ export default defineComponent({
     },
   },
 
-  async mounted() {
-    await this.loadPOS();
-  },
+  // The page is kept alive, so it activates as it first opens too.
   async activated() {
     toggleSidebar(false);
     this.setShortcuts();

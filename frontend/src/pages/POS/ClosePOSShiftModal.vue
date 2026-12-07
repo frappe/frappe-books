@@ -171,6 +171,7 @@ import { computed, PropType } from 'vue';
 import { defineComponent } from 'vue';
 import { fyo } from 'src/initFyo';
 import { showToast } from 'src/utils/interactive';
+import { reportPOSError } from 'src/utils/posErrors';
 import type { POSShift } from 'src/utils/posShift';
 
 export default defineComponent({
@@ -244,8 +245,14 @@ export default defineComponent({
      */
     async prepareShift() {
       this.isValuesSeeded = false;
-      this.posClosingShiftDoc = await this.shift.newClosing();
-      this.isValuesSeeded = true;
+      try {
+        this.posClosingShiftDoc = await this.shift.newClosing();
+        this.isValuesSeeded = true;
+      } catch (error) {
+        // Closed, so the cashier can try again.
+        reportPOSError(error);
+        this.$emit('toggleModal', 'ShiftClose', false);
+      }
     },
     /** Colours a difference by its sign; an exact count stays gray. */
     getDifferenceClass(amount?: Money): string {

@@ -254,6 +254,18 @@ test('a closing whose preview fails is refused, as it has nothing to count again
   await assert.rejects(posShift.usePOSShift().newClosing());
 });
 
+test('a failed refresh does not drop an earlier one that succeeds', async (t) => {
+  const shift = posShift.usePOSShift();
+  const first = shift.refresh();
+  isLookupDown = true;
+  t.after(() => (isLookupDown = false));
+  const second = shift.refresh();
+
+  await first;
+  await assert.rejects(second);
+  assert.equal(shift.isLoaded, true);
+});
+
 test('a shift closed elsewhere cannot be closed again', async () => {
   await assert.rejects(posShift.usePOSShift().newClosing(), /already closed/);
 });

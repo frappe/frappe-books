@@ -528,21 +528,39 @@ def map_invoice_payment(invoice_doctype, invoice_name, ignore_permissions=False)
 	)
 
 
-def submit_invoice_payment(invoice):
-	"""Submit a payment of what the invoice owes and return its name.
+def submit_invoice_payment(invoice, tender=None):
+	"""Submit a payment of the invoice by the tender, else of all it owes, and return its name.
 
 	It skips the payment's permission checks, so the caller must have the right to settle the invoice.
 	"""
 	payment = map_invoice_payment(invoice.doctype, invoice.name, ignore_permissions=True)
 	payment.flags.ignore_permissions = True
-	# No one enters a bank reference or clearance for an automatic payment: it refers to
-	# the invoice and clears as it is made.
-	payment.reference_no = invoice.name
-	payment.clearance_date = payment.posting_date
+	if tender:
+		_pay_by_tender(payment, invoice, tender)
+	else:
+		# No one enters a bank reference or clearance for an automatic payment: it refers to
+		# the invoice and clears as it is made.
+		payment.reference_no = invoice.name
+		payment.clearance_date = payment.posting_date
 	payment.insert()
 	payment.submit()
 	settlement.reload_balance(invoice)
 	return payment.name
+
+
+def _pay_by_tender(payment, invoice, tender):
+	"""Pay the tender's amount by its method, to the method's account, with its reference and clearance."""
+	account = mode_payment_account(tender.mode_of_payment, invoice)
+	payment.update(
+		{
+			"mode_of_payment": tender.mode_of_payment,
+			payment_account_field(payment.payment_type): account,
+			"paid_amount": tender.amount,
+			"reference_no": tender.reference_no,
+			"clearance_date": tender.clearance_date,
+		}
+	)
+	payment.references[0].allocated_amount = tender.amount
 
 
 def _settle_invoice(invoice, payment):

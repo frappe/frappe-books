@@ -10,8 +10,7 @@ from frappe_books.accounting.invoice import PostingInvoiceController
 from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
 from frappe_books.accounting.payment import (
 	map_invoice_payment,
-	mode_payment_account,
-	payment_account_field,
+	submit_invoice_payment,
 	validate_payment_details,
 )
 from frappe_books.commerce import loyalty, pricing
@@ -230,30 +229,11 @@ class BooksSalesInvoice(PostingInvoiceController):
 
 		The tenders together may pay less than is due only with partial payments on.
 		"""
-		amounts = counter_payment_amounts(rows, settlement.due(self), bool(self.return_against))
-		if amounts:
-			validate_partial_payment(self, sum_decimal(amount for _row, amount in amounts))
-		names = [self.make_counter_payment(row, amount) for row, amount in amounts]
-		settlement.reload_balance(self)
-		return names
-
-	def make_counter_payment(self, row, amount):
+		tenders = counter_payment_amounts(rows, settlement.due(self), bool(self.return_against))
+		if tenders:
+			validate_partial_payment(self, sum_decimal(tender.amount for tender in tenders))
 		# The sale takes its money, so it needs no right to make payments.
-		payment = map_invoice_payment(self.doctype, self.name, ignore_permissions=True)
-		payment.flags.ignore_permissions = True
-		payment.update(
-			{
-				"mode_of_payment": row.mode_of_payment,
-				payment_account_field(payment.payment_type): mode_payment_account(row.mode_of_payment, self),
-				"paid_amount": amount,
-				"reference_no": row.reference_no,
-				"clearance_date": row.clearance_date,
-			}
-		)
-		payment.references[0].allocated_amount = amount
-		payment.insert()
-		payment.submit()
-		return payment.name
+		return [submit_invoice_payment(self, tender) for tender in tenders]
 
 	def validate_pos_permissions(self):
 		"""Hold the rows to the rates and discounts the POS profile allows."""

@@ -77,8 +77,8 @@ def takes_counter_cash(invoices, payment_method, user=None):
 
 
 def counter_payment_amounts(rows, due, is_return=False):
-	"""Return each tendered row with the amount it pays, non-cash rows first. Cash beyond what a sale owes is change."""
-	amounts = []
+	"""Return the tenders as they pay, non-cash rows first. Cash beyond what a sale owes is change."""
+	tenders = []
 	for row in sorted(rows, key=lambda row: is_cash_method(row.mode_of_payment)):
 		tendered = as_decimal(row.amount)
 		if tendered <= 0:
@@ -89,8 +89,18 @@ def counter_payment_amounts(rows, due, is_return=False):
 			frappe.throw(_("Non-cash payment amount cannot exceed the outstanding amount."))
 		paid = min(tendered, due)
 		due -= paid
-		amounts.append((row, paid))
-	return [(row, paid) for row, paid in amounts if paid]
+		if paid:
+			tenders.append(_tender(row, paid))
+	return tenders
+
+
+def _tender(row, amount):
+	return frappe._dict(
+		mode_of_payment=row.mode_of_payment,
+		amount=amount,
+		reference_no=row.reference_no,
+		clearance_date=row.clearance_date,
+	)
 
 
 def validate_partial_payment(invoice, amount):

@@ -35,7 +35,7 @@ export function addToCart(
   addition: CartAddition = {}
 ): Promise<SalesInvoiceItem> {
   return queueCartChange(sale, () => {
-    validateAddition(sale);
+    validateCartAddition(sale);
     return addItemQuantity(sale, item, quantity, addition);
   });
 }
@@ -139,7 +139,7 @@ function editCart<T>(sale: SalesInvoice, change: () => Promise<T>) {
 }
 
 /** A submitted sale and a return take no new items. */
-function validateAddition(sale: SalesInvoice) {
+export function validateCartAddition(sale: SalesInvoice) {
   if (sale.isSubmitted) {
     throw new ValidationError(t`Cannot add an item to a submitted invoice.`);
   }

@@ -258,6 +258,7 @@ import {
   addToCart,
   getTotalQuantity,
   setCartQuantity,
+  validateCartAddition,
   type CartAddition,
 } from 'src/utils/posCart';
 import { posSaleKey, usePOSSale } from 'src/utils/posSale';
@@ -740,6 +741,14 @@ export default defineComponent({
       }
 
       if (item.hasBatch) {
+        // Refused before the cashier picks a batch for it.
+        try {
+          validateCartAddition(this.sinvDoc as SalesInvoice);
+        } catch (error) {
+          reportCartError(error);
+          return;
+        }
+
         this.selectBatch(item, quantity, addition);
         return;
       }

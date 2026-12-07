@@ -106,8 +106,7 @@ export function usePOSSale(getPermissions: () => POSPermissions): POSSale {
       }
 
       // A customer is required, so the server fills the POS customer.
-      sale.value.leaveToServer(['customer']);
-      await sale.value.preview();
+      await sale.value.clearForServer(['customer']);
     },
     async resume(name: string) {
       const doc = (await getFrappeDoc(

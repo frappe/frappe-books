@@ -1122,6 +1122,17 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     this._preview.leaveToServer(this, fieldnames);
   }
 
+  /** The user cleared fields the server fills, a required one too: an edit, whose preview fills them afresh. */
+  async clearForServer(fieldnames: string[]) {
+    this._setDirty(true);
+    for (const fieldname of fieldnames) {
+      await this._applyChange(fieldname);
+    }
+
+    this.leaveToServer(fieldnames);
+    await this.whenFilled();
+  }
+
   /** Keeps a value the code set for the user: previews send it, and the server keeps it. */
   keepUserValue(fieldname: string) {
     this._preview.keepUserValue(fieldname);

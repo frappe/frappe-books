@@ -70,11 +70,16 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 			[{"item_code": pen, "batch_no": None, "stock_qty": 1}],
 		)
 
-	def test_a_sale_lacks_no_stock_below_the_quantity_precision(self):
+	def test_a_sale_lacks_stock_by_the_quantities_its_precision_shows(self):
 		pen = self.make_item(is_stock_item=1)
 		seed_stock(pen, quantity=5, rate=10)
+		unit = 10 ** -frappe.get_precision("Books Sales Invoice Item", "stock_qty")
 
-		self.assertEqual(get_sale_shortfalls([{"item_code": pen, "stock_qty": 5 + 1e-12}]), [])
+		self.assertEqual(get_sale_shortfalls([{"item_code": pen, "stock_qty": 5 + unit * 0.4}]), [])
+		self.assertEqual(
+			get_sale_shortfalls([{"item_code": pen, "stock_qty": 5 + unit * 0.6}]),
+			[{"item_code": pen, "batch_no": None, "stock_qty": unit}],
+		)
 
 	def test_pos_sales_ship_from_the_pos_inventory(self):
 		location = make_warehouse("Counter")

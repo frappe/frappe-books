@@ -6,7 +6,7 @@ from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_n
 	seed_stock,
 )
 from frappe_books.patches import link_return_rows_to_original_rows
-from frappe_books.returns import map_return
+from frappe_books.returns import map_return, unreturned_quantities
 from frappe_books.tests.accounting import (
 	make_account,
 	make_customer,
@@ -151,6 +151,17 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 				credit_note.set("items", credit_note.items[1:])
 				credit_note.items[0].update(changes)
 				self.assertRaisesRegex(frappe.ValidationError, message, credit_note.insert)
+
+	def test_unlinked_returned_rows_take_from_their_items_rows_in_order(self):
+		invoice = self._invoice_of_one_item_at_two_rates()
+		first, second = invoice.items
+		unlinked = frappe._dict(item_code=first.item_code, batch_no=None, stock_qty=-1)
+		linked = frappe._dict(unlinked, sales_invoice_item=first.name)
+
+		for returned, expected in (([unlinked], [0, 1]), ([linked, unlinked], [0, 0])):
+			with self.subTest(returned=returned):
+				left = unreturned_quantities(invoice, returned)
+				self.assertEqual([left[first.name], left[second.name]], expected)
 
 	def test_the_patch_links_old_return_rows_only_to_the_one_row_of_their_item(self):
 		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name

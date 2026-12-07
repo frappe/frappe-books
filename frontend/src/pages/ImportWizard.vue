@@ -153,11 +153,7 @@
                     size="small"
                     :border="true"
                     :value="
-                      val.value != null
-                        ? String(val.value)
-                        : val.rawValue != null
-                          ? String(val.rawValue)
-                          : ''
+                      String(val.value ?? val.editedText ?? val.rawValue ?? '')
                     "
                     :read-only="true"
                   />

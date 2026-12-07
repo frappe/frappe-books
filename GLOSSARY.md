@@ -12,10 +12,6 @@ _Avoid_: contact, role
 Whether an invoice is a sale, a purchase or a quotation, which decides its party type (customer or supplier), ledger account type, item account and posting side.
 _Avoid_: transaction type
 
-**Return**:
-A credit note or debit note that takes back at most what its original invoice sold or bought of each item and batch, and only serial numbers no earlier return took back.
-_Avoid_: refund invoice, reversal
-
 **Settlement**:
 Applying payments to an invoice's outstanding amount, where a return counts as negative.
 _Avoid_: reconciliation, allocation
@@ -43,6 +39,12 @@ An invoice and the stock transfer that moves its stock, either the one it bills 
 **Stock posting**:
 A transfer's stock ledger entries, their FIFO costs and the general ledger entries for them, including the later entries they restate.
 _Avoid_: stock entry
+
+## Returns
+
+**Return**:
+A credit note, debit note, return delivery note or return purchase receipt that takes back at most what each row of its original has left, and only serial numbers its original or that original's transfers moved and no earlier return took back.
+_Avoid_: refund invoice, reversal
 
 ## Point of sale
 

@@ -219,8 +219,10 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
 
   const field = getQuantityField();
   const other = field === 'qty' ? 'stock_qty' : 'qty';
-  // The server refuses some quantities too, such as part of a whole-number unit.
-  await changeRow(row, [field, other], async () => {
+  // The server refuses some quantities too, such as part of a whole-number
+  // unit. A preview during the stock check may pick serial numbers for the
+  // refused quantity, so they go back too.
+  await changeRow(row, [field, other, 'serial_no'], async () => {
     await writeQuantity(row, field, quantity);
     // A return brings stock back.
     if (!row.isReturn) {

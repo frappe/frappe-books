@@ -88,9 +88,10 @@ export function usePOSShift() {
       await draft.submit();
       applied = ++started;
       openShift.value = draft instanceof POSOpeningEntry ? draft : undefined;
-      // Another session may have opened a shift meanwhile; the close stands if this fails.
+      // Another session may have opened a shift meanwhile. Not awaited, so the
+      // close dialog goes at once; the close stands if this fails.
       if (!openShift.value) {
-        await refresh().catch(() => undefined);
+        void refresh().catch(() => undefined);
       }
     },
     /** Whether the drawer count covers a method's amount: there are denominations, and it is a cash method. */

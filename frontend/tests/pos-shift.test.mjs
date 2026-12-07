@@ -234,31 +234,16 @@ test('a new closing starts from the open shift', async () => {
   assert.equal(draft.payment_reconciliation[0].expected_amount.float, 350);
 });
 
-test('a submitted shift draft opens the shift', async (t) => {
-  const shift = posShift.usePOSShift();
-  const draft = await shift.newOpening();
-  await draft.whenFilled();
-  openShift = 'SHIFT-1';
-  t.after(() => (openShift = null));
-
-  await shift.submit(draft);
-  assert.deepEqual([draft.name, draft.submitted], ['SHIFT-2', true]);
-  assert.equal(shift.isOpen, true);
-});
-
-test('a submitted shift draft that cannot refresh the shift only warns', async (t) => {
-  const warnings = [];
-  const previous = fyo.onDocumentActionWarning;
-  fyo.onDocumentActionWarning = (warning) => warnings.push(warning);
-  t.after(() => (fyo.onDocumentActionWarning = previous));
+test('a submitted shift draft opens the shift, without asking the server again', async (t) => {
   const shift = posShift.usePOSShift();
   const draft = await shift.newOpening();
   await draft.whenFilled();
   isLookupDown = true;
+  t.after(() => (isLookupDown = false));
 
   await shift.submit(draft);
-  assert.equal(draft.submitted, true);
-  assert.equal(warnings.length, 1);
+  assert.deepEqual([draft.name, draft.submitted], ['SHIFT-2', true]);
+  assert.equal(shift.isOpen, true);
 });
 
 test('the drawer count covers cash methods only, and only with denominations', async () => {

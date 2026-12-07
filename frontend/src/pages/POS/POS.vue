@@ -474,7 +474,6 @@ export default defineComponent({
     this.setShortcuts();
     this.addQuickQtyListeners();
     await this.loadPOS();
-    validateIsPosSettingsSet(this.posProfile as POSProfile | null);
   },
   async beforeRouteLeave() {
     this.closeAllModals();
@@ -567,6 +566,7 @@ export default defineComponent({
     async loadCounter() {
       await this.posSale.startSale().catch(reportPOSError);
       await this.loadPOSProfile();
+      validateIsPosSettingsSet(this.posProfile as POSProfile | null);
       await this.setItemQtyMap();
       await this.setItems();
     },

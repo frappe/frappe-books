@@ -49,8 +49,6 @@ from frappe_books.series import SeriesNamingMixin
 from frappe_books.settings import require_feature, require_features, set_default_terms
 from frappe_books.status import StatusMixin
 
-# Besides the party and the date, the fields that standard rates follow.
-RATE_FIELDS = ("selling_price_list", "buying_price_list", "currency", "conversion_rate")
 # The details a row takes from its item.
 ITEM_DETAILS = (
 	"item_name",
@@ -204,8 +202,7 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		"""
 		edited = edits.fields
 		clear_followers(self, edited, self.follows)
-		if edited & {self.party_field, self.date_field, *RATE_FIELDS} and not self.get("return_against"):
-			_clear_standard_rates(self.items)
+		pricing.follow_edits(self, edits)
 		if "taxes_and_charges" in edited and self.get("taxes_and_charges"):
 			self.set("taxes", [])
 		for row in self.items:
@@ -222,16 +219,12 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		}
 
 	def follow_row_edits(self, row, edited):
-		"""A typed rate is the row's own; a new item or unit takes the standard rate again, as in ERPNext."""
+		"""Clear the row fields that follow its edits."""
 		follows = {
 			field: tuple(f for f in fields if row.meta.has_field(f))
 			for field, fields in self.row_follows.items()
 		}
 		clear_followers(row, edited, follows)
-		if "price_list_rate" in edited:
-			row.is_manual_rate = 1
-		elif edited & {"item_code", "uom"}:
-			row.is_manual_rate = 0
 
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
@@ -636,21 +629,13 @@ def _populate_currency(invoice, party_currency):
 	saved = invoice.get_doc_before_save()
 	if saved and saved.currency != invoice.currency:
 		invoice.conversion_rate = None
-		if not invoice.get("return_against"):
-			_clear_standard_rates(invoice.get("items", []))
+		pricing.clear_standard_rates(invoice)
 	if invoice.currency == company:
 		invoice.conversion_rate = 1
 	elif not invoice.get("conversion_rate"):
 		invoice.conversion_rate = exchange_rate(invoice.currency, company, invoice.document_date)
 	if invoice.conversion_rate:
 		invoice.conversion_rate = field_rounded(invoice, "conversion_rate", invoice.conversion_rate)
-
-
-def _clear_standard_rates(rows):
-	"""Let rows take the standard rate again, except free rows and rates the user set."""
-	for row in rows:
-		if not (row.is_manual_rate or row.get("is_free_item")):
-			row.price_list_rate = None
 
 
 def _populate_row(invoice, row, item):

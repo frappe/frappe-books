@@ -1,4 +1,4 @@
-"""Pricing-rule and coupon validation and application."""
+"""An invoice row's rate: standard rates, pricing rules and coupons."""
 
 import json
 from collections import defaultdict
@@ -11,6 +11,33 @@ from frappe_books.accounting import returns
 from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.settings import require_feature
+
+# Besides the party and the date, the fields that standard rates follow.
+RATE_FIELDS = ("selling_price_list", "buying_price_list", "currency", "conversion_rate")
+
+
+def follow_edits(invoice, edits):
+	"""Rows take the standard rates of a new party, date, price list or exchange rate.
+
+	A typed rate is the row's own; a new item or unit takes the standard rate again, as in ERPNext.
+	"""
+	if edits.fields & {invoice.party_field, invoice.date_field, *RATE_FIELDS}:
+		clear_standard_rates(invoice)
+	for row in invoice.items:
+		edited = edits.of(row)
+		if "price_list_rate" in edited:
+			row.is_manual_rate = 1
+		elif edited & {"item_code", "uom"}:
+			row.is_manual_rate = 0
+
+
+def clear_standard_rates(invoice):
+	"""Let rows take the standard rate again, except free rows, rates the user set and a return's rates."""
+	if invoice.get("return_against"):
+		return
+	for row in invoice.items:
+		if not (row.is_manual_rate or row.get("is_free_item")):
+			row.price_list_rate = None
 
 
 def reset_rules(invoice):

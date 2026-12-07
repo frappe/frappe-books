@@ -1090,6 +1090,11 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     return this._preview.isRowFailed(row);
   }
 
+  /** See `PreviewTracker.saveState`; an undo uses it, so the server does not take the undo for an edit. */
+  savePreviewState() {
+    return this._preview.saveState();
+  }
+
   /** Previews once edits pause, as the scheduler times it; see `setPreviewScheduler`. */
   schedulePreview() {
     this._preview.schedule(this);

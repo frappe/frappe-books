@@ -168,8 +168,8 @@ async function applyEdit(
 }
 
 /**
- * Edits a row; a failed edit gives it back its `fields`. The first goes to
- * the server as edited again; the others only show as they were.
+ * Edits a row; a failed edit gives it back its `fields`, and the server
+ * previews it again as it was before the edit, not as edited.
  */
 async function changeRow(
   row: SalesInvoiceItem,
@@ -179,9 +179,11 @@ async function changeRow(
   const previous = Object.fromEntries(
     fields.map((field) => [field, row[field] as DocValue])
   );
+  const restorePreview = row.savePreviewState();
   await applyEdit(getSale(row), edit, async () => {
     await row.set(fields[0], previous[fields[0]] ?? null);
     Object.assign(row, previous);
+    restorePreview();
   });
 }
 

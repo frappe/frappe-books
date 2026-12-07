@@ -85,6 +85,16 @@ export class PreviewTracker {
     this.serverFilled.delete(fieldname);
   }
 
+  /** Gives back, when called, the edits noted and the fields left to the server as they are now. */
+  saveState(): () => void {
+    const changed = new Set(this.changed);
+    const serverFilled = new Set(this.serverFilled);
+    return () => {
+      this.changed = changed;
+      this.serverFilled = serverFilled;
+    };
+  }
+
   /** See `FrappeDoc.leaveToServer`. */
   leaveToServer(doc: FrappeDoc, fieldnames: string[]) {
     for (const fieldname of fieldnames) {

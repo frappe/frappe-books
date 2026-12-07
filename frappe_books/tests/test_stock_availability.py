@@ -70,6 +70,12 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 			[{"item_code": pen, "batch_no": None, "stock_qty": 1}],
 		)
 
+	def test_a_sale_lacks_no_stock_below_the_quantity_precision(self):
+		pen = self.make_item(is_stock_item=1)
+		seed_stock(pen, quantity=5, rate=10)
+
+		self.assertEqual(get_sale_shortfalls([{"item_code": pen, "stock_qty": 5 + 1e-12}]), [])
+
 	def test_pos_sales_ship_from_the_pos_inventory(self):
 		location = make_warehouse("Counter")
 		frappe.db.set_single_value("Books POS Settings", {"warehouse": location.name, "pos_profile": None})

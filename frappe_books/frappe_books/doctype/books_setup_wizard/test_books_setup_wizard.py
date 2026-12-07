@@ -23,7 +23,10 @@ from frappe_books.frappe_books.doctype.books_inventory_settings.books_inventory_
 from frappe_books.frappe_books.doctype.books_pos_settings.books_pos_settings import (
 	ACCOUNT_TYPES as POS_RULES,
 )
-from frappe_books.frappe_books.doctype.books_setup_wizard.books_setup_wizard import complete_setup
+from frappe_books.frappe_books.doctype.books_setup_wizard.books_setup_wizard import (
+	complete_setup,
+	get_country_currency,
+)
 from frappe_books.setup_service import complete_frappe_setup, default_accounts, run_setup
 from frappe_books.tests.accounting import ensure_user, make_account, unique_name
 
@@ -268,6 +271,16 @@ class IntegrationTestBooksSetupWizard(IntegrationTestCase):
 		for values in ({"country": "Atlantis"}, {"currency": "XXX"}):
 			with self.subTest(values=values):
 				self.assertRaises(frappe.LinkValidationError, self._wizard(**values).save)
+
+	def test_wizard_takes_only_an_iso_currency_code(self):
+		# Frappe version-16 gives Angola its symbol KZ as the currency code.
+		if not frappe.db.exists("Currency", "KZ"):
+			frappe.get_doc({"doctype": "Currency", "currency_name": "KZ"}).insert()
+
+		self.assertIsNone(get_country_currency({"currency": "KZ"}))
+		self.assertRaisesRegex(
+			frappe.ValidationError, "not a three-letter ISO 4217 code", self._wizard(currency="KZ").save
+		)
 
 	def test_preview_suggests_the_country_currency_chart_and_fiscal_year(self):
 		wizard = frappe.get_doc({"doctype": "Books Setup Wizard", "country": "India"})

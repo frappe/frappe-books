@@ -174,6 +174,8 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
       }
     },
     async start() {
+      // A start that fails leaves no method to pay with.
+      methods.value = [];
       await whenSaleSettled(getSale());
       startTenders(due.value);
       methods.value = await getPaymentMethods();
@@ -211,6 +213,7 @@ async function whenSaleSettled(sale: SalesInvoice) {
   // A preview that failed unseen runs again, so its error stops the checkout.
   if (sale.previewError) {
     await sale.preview();
+    await sale.whenFilled();
   }
 
   // Lets the tenders follow the due.

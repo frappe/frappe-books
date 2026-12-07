@@ -227,6 +227,22 @@ test('a checkout waits for an edit made while a failed preview runs again', asyn
   assert.equal(Number(getInserted().payments[0].amount), 400);
 });
 
+test('a checkout waits for an edit made while the last scheduled preview runs', async () => {
+  const sale = makeSale();
+  const checkout = await startCheckout(sale, 'Card');
+  checkout.setReference(0, 'TXN-9');
+  await sale.set('customer', 'Ravi');
+  onNextPreview = () => {
+    previewFills = { grand_total: 400, outstanding_amount: 400 };
+    void sale.set('terms', 'Coupon');
+  };
+  requests.length = 0;
+
+  await checkout.checkout({ pay: true });
+
+  assert.equal(Number(getInserted().payments[0].amount), 400);
+});
+
 test('a payment that fails to start offers no method', async () => {
   const sale = makeSale();
   const checkout = await startCheckout(sale);

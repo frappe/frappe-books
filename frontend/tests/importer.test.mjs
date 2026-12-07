@@ -404,6 +404,31 @@ test('a grid edit stays, as text, when its column gets another field', () => {
   });
 });
 
+test('a short file row gets empty cells, which a column’s new field reads', () => {
+  const importer = new Importer('Item', fyo);
+  importer.selectFile(
+    [
+      'Item.name,Item.item_code,Item.track_item',
+      'Pen,Blue pen,1',
+      'Ink',
+    ].join('\n')
+  );
+  assert.deepEqual(
+    importer.valueMatrix.map((row) => row.length),
+    [3, 3]
+  );
+
+  importer.setTemplateField(2, 'Item.has_batch');
+
+  assert.deepEqual(
+    importer.valueMatrix.map((row) => [row[2].value, !!row[2].error]),
+    [
+      [true, false],
+      [null, false],
+    ]
+  );
+});
+
 test('an added row’s Check cell stays valid when its column gets the field again', () => {
   const importer = new Importer('Item', fyo);
   importer.addRow();

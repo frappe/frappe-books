@@ -21,10 +21,17 @@ const openingShift = {
   ],
 };
 let openShift = null;
+/** The next open-shift lookup fails. */
+let isLookupDown = false;
 
 const requests = await loadFrappeModels(frappeModels, (request) => {
   const { path, body } = request;
   if (path === `/api/method/${OPEN_SHIFT}`) {
+    if (isLookupDown) {
+      isLookupDown = false;
+      return { status: 502, body: {} };
+    }
+
     return { message: openShift };
   }
 
@@ -237,6 +244,21 @@ test('a submitted shift draft opens the shift', async (t) => {
   await shift.submit(draft);
   assert.deepEqual([draft.name, draft.submitted], ['SHIFT-2', true]);
   assert.equal(shift.isOpen, true);
+});
+
+test('a submitted shift draft that cannot refresh the shift only warns', async (t) => {
+  const warnings = [];
+  const previous = fyo.onDocumentActionWarning;
+  fyo.onDocumentActionWarning = (warning) => warnings.push(warning);
+  t.after(() => (fyo.onDocumentActionWarning = previous));
+  const shift = posShift.usePOSShift();
+  const draft = await shift.newOpening();
+  await draft.whenFilled();
+  isLookupDown = true;
+
+  await shift.submit(draft);
+  assert.equal(draft.submitted, true);
+  assert.equal(warnings.length, 1);
 });
 
 test('the drawer count covers cash methods only, and only with denominations', async () => {

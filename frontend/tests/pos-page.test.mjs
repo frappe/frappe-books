@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { POS, router } from './helpers/frappe.mjs';
+import { POS, fyo, router } from './helpers/frappe.mjs';
 
 router.currentRoute = { value: { fullPath: '/pos' } };
 
@@ -13,4 +13,23 @@ test('save and continue leaves the POS only once the sale is held', async () => 
   }
 
   assert.deepEqual(routes, ['/list/SalesInvoice']);
+});
+
+test('the POS loads once as it first opens, and again each time it comes back', async () => {
+  const loads = [];
+  const pos = {
+    setShortcuts() {},
+    addQuickQtyListeners() {},
+    loadPOS: async () => loads.push('load'),
+    posProfile: { warehouse: 'Stores' },
+  };
+  fyo.singles.POSSettings = { cash_account: 'Cash', write_off_account: 'Off' };
+
+  // A kept-alive page mounts, then activates.
+  await POS.mounted?.call(pos);
+  await POS.activated.call(pos);
+  assert.deepEqual(loads, ['load']);
+
+  await POS.activated.call(pos);
+  assert.deepEqual(loads, ['load', 'load']);
 });

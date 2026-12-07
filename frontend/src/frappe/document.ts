@@ -774,6 +774,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     await this._syncValues(data);
     this._setDirty(false);
     this._notInserted = false;
+    // A preview under way previews the values replaced; its answer and error are dropped.
+    this._edits += 1;
     this._preview.forgetSaved();
     this._rememberSavedRows();
   }

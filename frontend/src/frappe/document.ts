@@ -1177,6 +1177,11 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     }
   }
 
+  /** Keeps a value the code set for the user: previews send it, and the server keeps it. */
+  keepUserValue(fieldname: string) {
+    this._serverFilled.delete(fieldname);
+  }
+
   /** Whether the server previews the document, or the document its row is in. */
   get isPreviewed(): boolean {
     return !!(this.previewMethod ?? this.parentdoc?.previewMethod);

@@ -64,10 +64,11 @@ class BooksPOSOpeningEntry(StatusMixin, Document):
 
 	@frappe.whitelist()
 	def preview(self):
-		"""Fill the start date, a row per mode of payment and the opening cash amount, without saving."""
+		"""Fill the start date, the cash count, a row per mode of payment and the opening cash amount, without saving."""
 		check_preview_permission(self)
 		self.period_start_date = self.period_start_date or now_datetime()
 		self.set_pos_profile()
+		self.set_opening_cash()
 		self.set_balance_details()
 		self.set_opening_cash_amount()
 
@@ -75,6 +76,18 @@ class BooksPOSOpeningEntry(StatusMixin, Document):
 		"""A shift sells with the profile POS Settings names, unless the cashier picks another."""
 		if not self.pos_profile:
 			self.pos_profile = frappe.db.get_single_value("Books POS Settings", "pos_profile")
+
+	def set_opening_cash(self):
+		"""Start a count at zero of each denomination the site counts cash in."""
+		if self.opening_cash:
+			return
+		denominations = frappe.get_all(
+			"Books Default Cash Denominations",
+			filters={"parent": "Books Defaults", "parenttype": "Books Defaults"},
+			pluck="denomination",
+			order_by="idx",
+		)
+		self.set("opening_cash", [{"denomination": value, "count": 0} for value in denominations])
 
 	def set_balance_details(self):
 		"""A new shift lists every mode of payment, as the POS takes them all."""

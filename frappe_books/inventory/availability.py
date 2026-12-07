@@ -6,7 +6,7 @@ from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal, plain_number
 from frappe_books.inventory.invoice_transfer import default_location
-from frappe_books.inventory.stock_levels import LEDGER, stock_levels
+from frappe_books.inventory.stock_levels import stock_levels
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 
@@ -48,9 +48,10 @@ def validate_sale_batch_stock(invoice):
 	rows = _edited_batch_rows(invoice)
 	if not rows:
 		return
-	stock = _batch_stock(rows, default_location(invoice))
+	# Read as the system: the rule binds every saver.
+	levels = stock_levels({row.item_code for row in rows}, default_location(invoice))
 	for row in rows:
-		available, required = stock.get((row.item_code, row.batch_no), 0), as_decimal(row.stock_qty)
+		available, required = levels[row.item_code, row.batch_no], as_decimal(row.stock_qty)
 		if required > available:
 			frappe.throw(
 				_("Batch {0} only has {1} quantity available but {2} is required").format(
@@ -68,23 +69,6 @@ def _edited_batch_rows(invoice):
 		for row in invoice.items
 		if row.item_code and row.batch_no and saved.get(row.name) != (row.batch_no, flt(row.stock_qty))
 	]
-
-
-def _batch_stock(rows, location):
-	"""Stock of the rows' batches, at the location when given, read as the system: the rule binds every saver."""
-	filters = {
-		"item_code": ["in", sorted({row.item_code for row in rows})],
-		"batch_no": ["in", sorted({row.batch_no for row in rows})],
-	}
-	if location:
-		filters["warehouse"] = location
-	stock = frappe.get_all(
-		LEDGER,
-		filters=filters,
-		fields=["item_code", "batch_no", {"SUM": "actual_qty", "as": "actual_qty"}],
-		group_by="item_code, batch_no",
-	)
-	return {(row.item_code, row.batch_no): as_decimal(row.actual_qty) for row in stock}
 
 
 def validate_pos_stock(invoice):

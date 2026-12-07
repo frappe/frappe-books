@@ -159,6 +159,7 @@ import PaymentMethodSelector from 'src/components/POS/PaymentMethodSelector.vue'
 import PaymentSummary from 'src/components/POS/PaymentSummary.vue';
 import { getField } from 'src/frappe/registry';
 import { posCheckoutKey } from 'src/utils/posCheckout';
+import { reportPOSError } from 'src/utils/posErrors';
 import { posSaleKey } from 'src/utils/posSale';
 import { isMobile } from 'src/utils/viewport';
 import MobilePayment from './MobilePayment.vue';
@@ -212,7 +213,7 @@ export default defineComponent({
   watch: {
     openModal(isOpen: boolean) {
       if (isOpen) {
-        void this.posCheckout.start();
+        this.posCheckout.start().catch(reportPOSError);
       }
     },
   },

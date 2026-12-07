@@ -528,6 +528,23 @@ def map_invoice_payment(invoice_doctype, invoice_name, ignore_permissions=False)
 	)
 
 
+def submit_invoice_payment(invoice):
+	"""Submit a payment of what the invoice owes and return its name.
+
+	It skips the payment's permission checks, so the caller must have the right to settle the invoice.
+	"""
+	payment = map_invoice_payment(invoice.doctype, invoice.name, ignore_permissions=True)
+	payment.flags.ignore_permissions = True
+	# No one enters a bank reference or clearance for an automatic payment: it refers to
+	# the invoice and clears as it is made.
+	payment.reference_no = invoice.name
+	payment.clearance_date = payment.posting_date
+	payment.insert()
+	payment.submit()
+	settlement.reload_balance(invoice)
+	return payment.name
+
+
 def _settle_invoice(invoice, payment):
 	outstanding = settlement.due(invoice)
 	if not outstanding:

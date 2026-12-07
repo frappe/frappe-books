@@ -22,7 +22,7 @@ from frappe_books.accounting.money import (
 	validate_number_sizes,
 )
 from frappe_books.accounting.party import PartyDocumentMixin, party_account
-from frappe_books.accounting.payment import default_payment_account, map_invoice_payment
+from frappe_books.accounting.payment import default_payment_account, submit_invoice_payment
 from frappe_books.accounting.taxes import TaxCalculation, calculate_taxes, set_taxes
 from frappe_books.commerce import pricing
 from frappe_books.commerce.pos import pos_customer
@@ -328,19 +328,8 @@ class PostingInvoiceController(InvoiceController):
 			returns.update_return_status(self)
 		# POS invoices are paid at the counter with the tendered payment method.
 		if self.make_auto_payment and self.outstanding_amount and not self.get("is_pos"):
-			self.pay_outstanding_amount()
-
-	def pay_outstanding_amount(self):
-		# The submit makes the payment, so it needs no right to make payments.
-		payment = map_invoice_payment(self.doctype, self.name, ignore_permissions=True)
-		payment.flags.ignore_permissions = True
-		# No one enters a bank reference or clearance for an automatic payment: it refers to
-		# the invoice and clears as it is made.
-		payment.reference_no = self.name
-		payment.clearance_date = payment.posting_date
-		payment.insert()
-		payment.submit()
-		settlement.reload_balance(self)
+			# The submit makes the payment, so it needs no right to make payments.
+			submit_invoice_payment(self)
 
 	@frappe.whitelist()
 	def cancel_with_linked_docs(self, linked_docs: list[dict]):

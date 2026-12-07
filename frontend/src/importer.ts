@@ -18,6 +18,7 @@ import { getFileFields, getSchema } from 'src/frappe/registry';
 import { getNamingField } from 'src/frappe/schema';
 import { toDocValue, toFrappeValue } from 'src/frappe/values';
 import { getCsvKey } from 'src/utils/export';
+import { isSwitchedOn } from 'src/utils/featureSwitches';
 import { generateCSV, parseCSV } from 'utils/csvParser';
 import { getValueMapFromList } from 'utils/index';
 
@@ -30,31 +31,28 @@ export function getImportableSchemaNames(fyo: Fyo): ModelNameEnum[] {
     return [];
   }
 
-  const importables = [
-    ModelNameEnum.SalesInvoice,
-    ModelNameEnum.PurchaseInvoice,
-    ModelNameEnum.PaymentEntry,
-    ModelNameEnum.Customer,
-    ModelNameEnum.Supplier,
-    ModelNameEnum.Item,
-    ModelNameEnum.JournalEntry,
-    ModelNameEnum.ItemTaxTemplate,
-    ModelNameEnum.Account,
-    ModelNameEnum.Address,
-    ModelNameEnum.NumberSeries,
-  ];
-
-  if (fyo.isFeatureOn('enable_inventory')) {
-    importables.push(
-      ModelNameEnum.StockEntry,
-      ModelNameEnum.DeliveryNote,
-      ModelNameEnum.PurchaseReceipt,
-      ModelNameEnum.Warehouse
-    );
-  }
-
-  return importables.filter((schemaName) => fyo.can(schemaName, 'import'));
+  return IMPORTABLES.filter(
+    (schemaName) => isSwitchedOn(schemaName) && fyo.can(schemaName, 'import')
+  );
 }
+
+const IMPORTABLES = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+  ModelNameEnum.PaymentEntry,
+  ModelNameEnum.Customer,
+  ModelNameEnum.Supplier,
+  ModelNameEnum.Item,
+  ModelNameEnum.JournalEntry,
+  ModelNameEnum.ItemTaxTemplate,
+  ModelNameEnum.Account,
+  ModelNameEnum.Address,
+  ModelNameEnum.NumberSeries,
+  ModelNameEnum.StockEntry,
+  ModelNameEnum.DeliveryNote,
+  ModelNameEnum.PurchaseReceipt,
+  ModelNameEnum.Warehouse,
+];
 
 /** A CSV that Frappe's Data Import reads, and the grid row of each of its data rows. */
 export interface ImportFile {

@@ -21,6 +21,9 @@ const openingShift = {
   ],
 };
 let openShift = null;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** The shift another session opens as a closing is submitted. */
+let afterClose;
 /** The next open-shift lookup fails. */
 let isLookupDown = false;
 /** The next preview fails. */
@@ -51,6 +54,10 @@ const requests = await loadFrappeModels(frappeModels, (request) => {
     return { data: openingShift };
   }
 
+  if (path.endsWith('/Books POS Opening Entry/SHIFT-3')) {
+    return { data: { ...openingShift, name: 'SHIFT-3' } };
+  }
+
   if (request.method === 'POST' && path.endsWith('/Books POS Opening Entry')) {
     return { data: { ...body, name: 'SHIFT-2', docstatus: 0 } };
   }
@@ -67,6 +74,7 @@ const requests = await loadFrappeModels(frappeModels, (request) => {
   if (path.endsWith('run_doc_method')) {
     const { document } = body;
     if (body.method === 'submit') {
+      openShift = afterClose ?? openShift;
       return { docs: [{ ...document, docstatus: 1 }] };
     }
 
@@ -272,13 +280,19 @@ test('a failed refresh does not drop an earlier one that succeeds', async (t) =>
 
 test('a closed shift shows a shift another session opened meanwhile', async (t) => {
   openShift = 'SHIFT-1';
-  t.after(() => (openShift = null));
+  afterClose = 'SHIFT-3';
+  t.after(() => {
+    openShift = null;
+    afterClose = undefined;
+  });
   const shift = posShift.usePOSShift();
   const draft = await shift.newClosing();
   await draft.set('period_end_date', new Date('2026-10-01T18:00:00Z'));
 
   await shift.submit(draft);
-  assert.equal(shift.openShift?.name, 'SHIFT-1');
+  assert.equal(shift.isOpen, false);
+  await settle();
+  assert.equal(shift.openShift?.name, 'SHIFT-3');
 });
 
 test('a shift closed elsewhere cannot be closed again', async () => {

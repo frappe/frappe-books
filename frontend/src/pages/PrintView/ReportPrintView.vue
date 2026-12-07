@@ -225,7 +225,7 @@ import { getReport } from 'src/utils/misc';
 import { constructPDFDocument, printDocument } from 'src/utils/printDocument';
 import { canSharePDF, getReportPDF } from 'src/utils/printFormatApi';
 import { showSidebar } from 'src/utils/refs';
-import { canOpen } from 'src/utils/sidebarConfig';
+import { canOpen } from 'src/utils/pageAccess';
 import { paperSizeMap, printSizes } from 'src/utils/ui';
 import { isMobile } from 'src/utils/viewport';
 import { PropType, StyleValue, defineComponent } from 'vue';

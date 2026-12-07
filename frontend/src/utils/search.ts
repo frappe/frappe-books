@@ -16,7 +16,7 @@ import {
 import { getImportableSchemaNames } from 'src/importer';
 import { createFilters, routeFilters } from 'src/utils/filters';
 import { fuzzyMatch } from '.';
-import { canOpen } from './sidebarConfig';
+import { canOpen } from './pageAccess';
 import { getFormRoute, openNewDoc, routeTo } from './ui';
 import { searchGroups } from '../../utils/types';
 import type { SearchGroup, SearchItem } from '../../utils/types';

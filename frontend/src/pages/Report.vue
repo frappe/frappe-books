@@ -95,7 +95,7 @@ import { shortcutsKey } from 'src/utils/injectionKeys';
 import { docsPathMap, showReport } from 'src/utils/misc';
 import { docsPathRef } from 'src/utils/refs';
 import { ActionGroup } from 'src/utils/types';
-import { canOpen } from 'src/utils/sidebarConfig';
+import { canOpen } from 'src/utils/pageAccess';
 import { getFormRoute, routeTo } from 'src/utils/ui';
 import { isMobile } from 'src/utils/viewport';
 import { PropType, computed, defineComponent, inject } from 'vue';

@@ -158,7 +158,6 @@ import CashCountTable from 'src/components/POS/CashCountTable.vue';
 import FormControl from 'src/components/Controls/FormControl.vue';
 import { isMobile } from 'src/utils/viewport';
 import MobileCashCount from './MobileCashCount.vue';
-import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import {
   CashCount,
@@ -168,14 +167,11 @@ import {
   ClosingAmount,
   POSClosingEntry,
 } from 'models/inventory/Point of Sale/POSClosingEntry';
-import { newFrappeDoc } from 'src/frappe/documents';
 import { computed, PropType } from 'vue';
 import { defineComponent } from 'vue';
 import { fyo } from 'src/initFyo';
 import { showToast } from 'src/utils/interactive';
-import { t } from 'fyo';
 import type { POSShift } from 'src/utils/posShift';
-import { ForbiddenError } from 'fyo/utils/errors';
 
 export default defineComponent({
   name: 'ClosePOSShiftModal',
@@ -221,21 +217,14 @@ export default defineComponent({
     },
     /** Cash methods share the drawer count; the others, and cash without denominations, are typed one by one. */
     countedClosingAmounts(): ClosingAmount[] {
-      if (!this.closingCash.length) {
-        return [];
-      }
-
       return this.closingAmounts.filter((row) =>
-        this.shift.cashMethods.includes(row.mode_of_payment as string)
+        this.shift.isCounted(this.closingCash, row.mode_of_payment)
       );
     },
     otherClosingAmounts(): ClosingAmount[] {
       return this.closingAmounts.filter(
         (row) => !this.countedClosingAmounts.includes(row)
       );
-    },
-    isOnline() {
-      return !!navigator.onLine;
     },
   },
   watch: {
@@ -248,29 +237,15 @@ export default defineComponent({
     },
   },
   methods: {
-    async prepareShift() {
-      this.isValuesSeeded = false;
-      await this.prepareBooksShift();
-
-      this.isValuesSeeded = true;
-    },
     /**
      * The server's preview, again after each edit, starts the count from the
      * opening cash, fills the expected amounts, shares the counted cash among
      * the cash methods and works out the differences.
      */
-    async prepareBooksShift() {
-      this.posClosingShiftDoc = newFrappeDoc(
-        ModelNameEnum.POSClosingEntry
-      ) as POSClosingEntry;
-      await this.preview();
-    },
-    async preview() {
-      try {
-        await this.posClosingShiftDoc?.preview();
-      } catch (error) {
-        showToast({ type: 'error', message: getErrorMessage(error as Error) });
-      }
+    async prepareShift() {
+      this.isValuesSeeded = false;
+      this.posClosingShiftDoc = await this.shift.newClosing();
+      this.isValuesSeeded = true;
     },
     /** Colours a difference by its sign; an exact count stays gray. */
     getDifferenceClass(amount?: Money): string {
@@ -286,14 +261,7 @@ export default defineComponent({
     },
     async handleSubmit() {
       try {
-        if (!this.isOnline) {
-          throw new ForbiddenError(
-            t`Device is offline. Please connect to a network to continue.`
-          );
-        }
-
-        await this.posClosingShiftDoc?.sync();
-        await this.posClosingShiftDoc?.submit();
+        await this.shift.submit(this.posClosingShiftDoc as POSClosingEntry);
         this.$emit('closed');
       } catch (error) {
         return showToast({

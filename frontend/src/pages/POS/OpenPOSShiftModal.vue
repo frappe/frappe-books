@@ -116,7 +116,6 @@
 
 <script lang="ts">
 import { Button as FrappeButton, Icon as FrappeIcon } from 'frappe-ui';
-import { getErrorMessage } from 'src/utils';
 import Modal from 'src/components/POS/POSDialog.vue';
 import CashCountTable from 'src/components/POS/CashCountTable.vue';
 import { paymentMethodIcons } from 'src/components/POS/types';
@@ -138,8 +137,9 @@ import type { HistoryState } from 'vue-router';
 import { computed, PropType } from 'vue';
 import { defineComponent } from 'vue';
 import { fyo } from 'src/initFyo';
+import { getErrorMessage } from 'src/utils';
 import { showToast } from 'src/utils/interactive';
-import { newOpeningShift, type POSShift } from 'src/utils/posShift';
+import type { POSShift } from 'src/utils/posShift';
 
 export default defineComponent({
   name: 'OpenPOSShift',
@@ -206,9 +206,10 @@ export default defineComponent({
   },
   async mounted() {
     this.isValuesSeeded = false;
-    this.posShiftDoc = newOpeningShift();
-
-    await this.seedDefaults();
+    this.profiles = (
+      await getAllDocuments('Books POS Profile', { fields: ['name'] })
+    ).map(({ name }) => name as string);
+    this.posShiftDoc = await this.shift.newOpening();
     this.isValuesSeeded = true;
   },
   activated() {
@@ -218,12 +219,9 @@ export default defineComponent({
     this.isDismissed = true;
   },
   methods: {
-    /** The counted drawer covers cash methods; without denominations, cash is typed like the others. */
+    /** Without denominations, cash is typed like the other methods. */
     isCounted(row: OpeningBalance): boolean {
-      return (
-        this.openingCash.length > 0 &&
-        this.shift.cashMethods.includes(row.mode_of_payment ?? '')
-      );
+      return this.shift.isCounted(this.openingCash, row.mode_of_payment);
     },
     async setProfile(profile: string) {
       await this.posShiftDoc?.set('pos_profile', profile);
@@ -242,24 +240,9 @@ export default defineComponent({
 
       await this.$router.push('/');
     },
-    /** The server's preview lists a row per mode of payment. */
-    async seedDefaults() {
-      this.profiles = (
-        await getAllDocuments('Books POS Profile', { fields: ['name'] })
-      ).map(({ name }) => name as string);
-      await this.preview();
-    },
-    async preview() {
-      try {
-        await this.posShiftDoc?.preview();
-      } catch (error) {
-        showToast({ type: 'error', message: getErrorMessage(error as Error) });
-      }
-    },
     async handleSubmit() {
       try {
-        await this.posShiftDoc?.sync();
-        await this.posShiftDoc?.submit();
+        await this.shift.submit(this.posShiftDoc as POSOpeningEntry);
         this.$emit('opened');
       } catch (error) {
         showToast({

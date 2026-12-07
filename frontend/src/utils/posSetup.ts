@@ -4,7 +4,6 @@ import type { DocValue } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import { ModelNameEnum } from 'models/types';
-import type { Money } from 'pesa';
 import type { InjectionKey, Ref } from 'vue';
 import { ItemVisibility } from 'src/components/POS/types';
 import { getFrappeDoc } from 'src/frappe/documents';
@@ -28,13 +27,6 @@ export const posPermissionsKey = Symbol('posPermissions') as InjectionKey<
 export function getPOSPreference(fieldname: string): DocValue {
   return (fyo.singles.POSSettings?.[fieldname] ??
     fyo.singles.Defaults?.[fieldname]) as DocValue;
-}
-
-/** The notes and coins the POS counts cash in. */
-export function getCashDenominations(): Money[] {
-  return (fyo.singles.Defaults?.pos_cash_denominations ?? [])
-    .map(({ denomination }) => denomination)
-    .filter((denomination): denomination is Money => !!denomination);
 }
 
 const GET_POS_PROFILE =

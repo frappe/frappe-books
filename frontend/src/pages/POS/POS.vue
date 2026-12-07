@@ -144,7 +144,7 @@
     <OpenPOSShiftModal
       v-if="shift.isLoaded && !shift.isOpen"
       :shift="shift"
-      @opened="loadPOS()"
+      @opened="loadCounter()"
     />
     <ClosePOSShiftModal
       :open-modal="openShiftCloseModal"
@@ -546,6 +546,10 @@ export default defineComponent({
     /** The shift, a new sale and the items. */
     async loadPOS() {
       await this.shift.refresh();
+      await this.loadCounter();
+    },
+    /** A new sale and the items, for the shift's profile. */
+    async loadCounter() {
       await this.posSale.startSale().catch(reportPOSError);
       await this.loadPOSProfile();
       await this.setItemQtyMap();
@@ -685,8 +689,7 @@ export default defineComponent({
     toggleView() {
       this.tableView = !this.tableView;
     },
-    async closeShift() {
-      await this.shift.refresh();
+    closeShift() {
       this.toggleModal('ShiftClose', false);
     },
     async setItemQtyMap() {

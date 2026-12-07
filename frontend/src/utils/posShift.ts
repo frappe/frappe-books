@@ -4,7 +4,6 @@ import { ModelNameEnum, ModeOfPaymentType } from 'models/types';
 import { getAllDocuments } from 'src/frappe/api';
 import type { FrappeDoc } from 'src/frappe/document';
 import { getFrappeDoc, newFrappeDoc } from 'src/frappe/documents';
-import { fyo } from 'src/initFyo';
 import { call } from 'src/web/api';
 import { computed, reactive, shallowRef } from 'vue';
 
@@ -57,13 +56,11 @@ export function usePOSShift() {
     newOpening: () => newDraft<POSOpeningEntry>(ModelNameEnum.POSOpeningEntry),
     /** A draft that closes the open shift; its preview starts the count from the opening one. */
     newClosing: () => newDraft<POSClosingEntry>(ModelNameEnum.POSClosingEntry),
-    /** Saves and submits a draft, which opens or closes the shift; a failed refresh after it only warns. */
+    /** Saves and submits a draft, which opens or closes the shift. */
     async submit(draft: POSOpeningEntry | POSClosingEntry) {
       await draft.sync();
       await draft.submit();
-      await refresh().catch((error: unknown) =>
-        fyo.reportDocumentActionWarning(draft, 'submit', [error])
-      );
+      openShift.value = draft instanceof POSOpeningEntry ? draft : undefined;
     },
     /** Whether the drawer count covers a method's amount: there are denominations, and it is a cash method. */
     isCounted(cash: unknown[], method?: string): boolean {

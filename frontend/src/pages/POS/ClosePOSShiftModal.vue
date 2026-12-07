@@ -206,6 +206,8 @@ export default defineComponent({
     return {
       isValuesSeeded: false,
       posClosingShiftDoc: undefined as POSClosingEntry | undefined,
+      /** The latest attempt to prepare the closing; only it updates the dialog. */
+      preparing: undefined as Promise<POSClosingEntry> | undefined,
     };
   },
   computed: {
@@ -245,13 +247,20 @@ export default defineComponent({
      */
     async prepareShift() {
       this.isValuesSeeded = false;
+      const preparing = this.shift.newClosing();
+      this.preparing = preparing;
       try {
-        this.posClosingShiftDoc = await this.shift.newClosing();
-        this.isValuesSeeded = true;
+        const draft = await preparing;
+        if (this.preparing === preparing) {
+          this.posClosingShiftDoc = draft;
+          this.isValuesSeeded = true;
+        }
       } catch (error) {
         // Closed, so the cashier can try again.
-        reportPOSError(error);
-        this.$emit('toggleModal', 'ShiftClose', false);
+        if (this.preparing === preparing) {
+          reportPOSError(error);
+          this.$emit('toggleModal', 'ShiftClose', false);
+        }
       }
     },
     /** Colours a difference by its sign; an exact count stays gray. */

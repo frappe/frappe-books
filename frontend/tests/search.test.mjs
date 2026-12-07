@@ -129,6 +129,29 @@ test('the palette lists only the lists of features that are on', () => {
   }
 });
 
+test('the palette lists batches and serial numbers only with inventory on, as the sidebar does', () => {
+  const { AccountingSettings, InventorySettings } = fyo.singles;
+  const lists = (accounting) => {
+    fyo.singles.AccountingSettings = accounting;
+    fyo.singles.InventorySettings = {
+      enable_batches: true,
+      enable_serial_number: true,
+    };
+    return makeSearch()
+      .search.search('')
+      .filter(({ group }) => group === 'List')
+      .map(({ label }) => label)
+      .filter((label) => ['Batch', 'Serial No'].includes(label));
+  };
+  try {
+    assert.deepEqual(lists({}), []);
+    assert.deepEqual(lists({ enable_inventory: true }), ['Batch', 'Serial No']);
+  } finally {
+    fyo.singles.AccountingSettings = AccountingSettings;
+    fyo.singles.InventorySettings = InventorySettings;
+  }
+});
+
 test('a superseded search is dropped and documents keep the server order', async () => {
   const pending = [];
   const { search } = makeSearch(

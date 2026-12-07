@@ -2,12 +2,12 @@ from collections import defaultdict
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_datetime
+from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal, plain_number
 from frappe_books.inventory.invoice_transfer import default_location
+from frappe_books.inventory.stock_levels import LEDGER, stock_levels
 
-LEDGER = "Books Stock Ledger Entry"
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 
 
@@ -20,26 +20,6 @@ def get_stock_location(doctype: str, is_pos: bool = False) -> str | None:
 		frappe.throw(_("Only invoices move stock from a default location."))
 	frappe.has_permission(doctype, "read", throw=True)
 	return default_location(frappe.new_doc(invoice_doctype, is_pos=is_pos))
-
-
-def get_stock_quantities(
-	location: str | None = None, items: list[str] | None = None, date: str | None = None
-) -> list[dict]:
-	"""Return the stock of each item and batch, at the location and up to the date when given."""
-	filters = {}
-	if location:
-		filters["warehouse"] = location
-	if items:
-		filters["item_code"] = ["in", items]
-	if date:
-		filters["posting_datetime"] = ["<=", get_datetime(date)]
-	return frappe.get_list(
-		LEDGER,
-		filters=filters,
-		fields=["item_code", "batch_no", {"SUM": "actual_qty", "as": "actual_qty"}],
-		group_by="item_code, batch_no",
-		order_by="item_code, batch_no",
-	)
 
 
 @frappe.whitelist()
@@ -121,8 +101,8 @@ def _sale_stock(rows, date, is_pos):
 	if not required:
 		return required, defaultdict(float)
 	location = get_stock_location("Books Sales Invoice", is_pos)
-	stock = get_stock_quantities(location, sorted({item for item, _batch in required}), date)
-	return required, _available(stock)
+	levels = stock_levels({item for item, _batch in required}, location, date, as_user=True)
+	return required, _available(levels)
 
 
 def _tracked_quantities(rows):
@@ -140,11 +120,11 @@ def _tracked_quantities(rows):
 	return quantities
 
 
-def _available(stock):
+def _available(levels):
 	"""Stock by item and batch; a row without a batch takes from all of the item's stock."""
 	available = defaultdict(float)
-	for row in stock:
-		available[row.item_code, ""] += flt(row.actual_qty)
-		if row.batch_no:
-			available[row.item_code, row.batch_no] = flt(row.actual_qty)
+	for (item, batch), quantity in levels.items():
+		available[item, ""] += flt(quantity)
+		if batch:
+			available[item, batch] = flt(quantity)
 	return available

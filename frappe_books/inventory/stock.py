@@ -4,7 +4,6 @@ from collections import defaultdict
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Coalesce, Min, Sum
 from frappe.utils import getdate
 
 from frappe_books.accounting.money import as_decimal, field_rounded, rounded
@@ -13,10 +12,9 @@ from frappe_books.inventory.serial_numbers import (
 	validate_serial_numbers_available,
 	validate_serial_numbers_not_in_stock,
 )
+from frappe_books.inventory.stock_levels import available_quantities
 from frappe_books.inventory.units import populate_units, stock_qty_field
 from frappe_books.series import new_item_names
-
-LEDGER = "Books Stock Ledger Entry"
 
 
 def validate_transfer_rows(transfers):
@@ -210,42 +208,12 @@ def _validate_quantities_available(outgoing, date):
 	for transfer in outgoing:
 		key = (transfer["item_code"], transfer["s_warehouse"], transfer.get("batch_no") or "")
 		required[key] += abs(as_decimal(transfer["stock_qty"]))
-	available = _available_quantities(required, date)
+	available = available_quantities(required, date)
 	for (item, location, batch), quantity in required.items():
 		if available[item, location, batch] < quantity:
 			frappe.throw(
 				insufficient_stock_message(item, location, batch, available[item, location, batch], quantity)
 			)
-
-
-def _available_quantities(keys, date):
-	"""Return each key's stock at the date, capped by the lowest balance of its later entries."""
-	if not keys:
-		return defaultdict(as_decimal)
-	sle = frappe.qb.DocType(LEDGER)
-	available = defaultdict(
-		as_decimal, _key_totals(sle, keys, Sum(sle.actual_qty), sle.posting_datetime <= date)
-	)
-	for key, lowest in _key_totals(
-		sle, keys, Min(sle.qty_after_transaction), sle.posting_datetime > date
-	).items():
-		available[key] = min(available[key], lowest)
-	return available
-
-
-def _key_totals(sle, keys, aggregate, condition):
-	batch = Coalesce(sle.batch_no, "")
-	rows = (
-		frappe.qb.from_(sle)
-		.select(sle.item_code, sle.warehouse, batch, aggregate)
-		.where(
-			sle.item_code.isin(sorted({key[0] for key in keys}))
-			& sle.warehouse.isin(sorted({key[1] for key in keys}))
-			& condition
-		)
-		.groupby(sle.item_code, sle.warehouse, batch)
-	).run()
-	return {(item, location, batch): as_decimal(value) for item, location, batch, value in rows}
 
 
 def _lock_items(transfers):

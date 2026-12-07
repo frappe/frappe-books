@@ -9,7 +9,8 @@ from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_n
 from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import (
 	movement_values,
 )
-from frappe_books.inventory.availability import get_sale_shortfalls, get_stock_location, get_stock_quantities
+from frappe_books.inventory.availability import get_sale_shortfalls, get_stock_location
+from frappe_books.inventory.stock_levels import stock_levels
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,
@@ -75,9 +76,9 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 		batch = make_batch(ink)
 		seed_stock(ink, quantity=4, rate=10, batch=batch)
 
-		stock = get_stock_quantities("Stores", [ink])
+		levels = stock_levels([ink], "Stores")
 
-		self.assertEqual([(row.item_code, row.batch_no, row.actual_qty) for row in stock], [(ink, batch, 4)])
+		self.assertEqual(dict(levels), {(ink, batch): 4})
 
 	def test_locations_are_given_for_invoices_to_their_readers(self):
 		self.assertRaises(frappe.ValidationError, get_stock_location, "Books Payment Entry")

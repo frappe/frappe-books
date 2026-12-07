@@ -7,10 +7,9 @@ from frappe import _
 from frappe.query_builder.functions import Min, Sum
 
 from frappe_books.accounting.money import as_decimal, plain_number
+from frappe_books.inventory.stock_levels import LEDGER
 from frappe_books.inventory.units import stock_qty_field
 from frappe_books.series import new_item_names
-
-LEDGER = "Books Stock Ledger Entry"
 
 
 def parse_serial_numbers(value):

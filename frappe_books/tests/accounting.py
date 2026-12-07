@@ -10,7 +10,7 @@ from frappe_books.company import company_value, default_company
 from frappe_books.frappe_books.doctype.books_accounting_settings.books_accounting_settings import (
 	DEPENDENT_SWITCHES,
 )
-from frappe_books.inventory.availability import get_stock_quantities
+from frappe_books.inventory.stock_levels import stock_levels
 from frappe_books.settings import FEATURES
 
 
@@ -218,7 +218,7 @@ def posting_values(when):
 
 
 def stock_quantity(item, location):
-	return sum(flt(row.actual_qty) for row in get_stock_quantities(location, [item]))
+	return sum(flt(quantity) for quantity in stock_levels([item], location).values())
 
 
 def make_number_series(reference_type):

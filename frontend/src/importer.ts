@@ -437,6 +437,17 @@ export class Importer {
     for (const row of parsed) {
       this.pushToValueMatrixFromParsedRow(row);
     }
+    this.padRows();
+  }
+
+  /** Gives each row an empty cell in each column it is short of, as a short file row leaves them. */
+  padRows() {
+    const width = this.assignedTemplateFields.length;
+    for (const row of this.valueMatrix) {
+      for (let index = row.length; index < width; index++) {
+        row.push(this.getValueMatrixItem(index, ''));
+      }
+    }
   }
 
   pushToValueMatrixFromParsedRow(row: string[]) {
@@ -462,18 +473,13 @@ export class Importer {
       this.assignedTemplateFields[index] = key;
     }
 
+    this.padRows();
     this.updateValueMatrixColumn(index);
   }
 
   updateValueMatrixColumn(index: number) {
     for (const row of this.valueMatrix) {
-      const vmi = this.convertCell(index, row[index]);
-
-      if (index >= row.length) {
-        row.push(vmi);
-      } else {
-        row[index] = vmi;
-      }
+      row[index] = this.convertCell(index, row[index]);
     }
   }
 

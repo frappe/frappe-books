@@ -93,13 +93,10 @@ def _returned_value(original, exclude):
 	return abs(as_decimal(total))
 
 
-def update_return_status(return_invoice, *, include_current):
-	"""Keep the original invoice's return indicators consistent after submit or cancel."""
+def update_return_status(return_invoice):
+	"""Store whether the submitted returns of the original invoice take back all of each item it billed."""
 	original = frappe.get_doc(return_invoice.doctype, return_invoice.return_against)
-	returned = returned_rows(original, exclude=return_invoice.name)
-	if include_current:
-		returned += return_invoice.items
-	returned_quantities = _item_quantities(returned)
+	returned_quantities = _item_quantities(returned_rows(original))
 	original_quantities = _item_quantities(original.items)
 	is_fully_returned = bool(original_quantities) and all(
 		returned_quantities[item] >= quantity for item, quantity in original_quantities.items()

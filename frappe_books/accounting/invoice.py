@@ -325,7 +325,7 @@ class PostingInvoiceController(InvoiceController):
 		settlement.refresh_party(self.party_type, self.party)
 		invoice_transfer.on_invoice_submit(self)
 		if self.return_against:
-			returns.update_return_status(self, include_current=True)
+			returns.update_return_status(self)
 		# POS invoices are paid at the counter with the tendered payment method.
 		if self.make_auto_payment and self.outstanding_amount and not self.get("is_pos"):
 			self.pay_outstanding_amount()
@@ -361,7 +361,7 @@ class PostingInvoiceController(InvoiceController):
 		settlement.refresh_party(self.party_type, self.party)
 		invoice_transfer.on_invoice_cancel(self)
 		if self.return_against:
-			returns.update_return_status(self, include_current=False)
+			returns.update_return_status(self)
 
 	def on_trash(self):
 		delete_entries(self)

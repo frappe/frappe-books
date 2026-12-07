@@ -566,7 +566,10 @@ export default defineComponent({
     async loadCounter() {
       await this.posSale.startSale().catch(reportPOSError);
       await this.loadPOSProfile();
-      validateIsPosSettingsSet(this.posProfile as POSProfile | null);
+      // A closed shift's cashier may still pick a profile with the settings.
+      if (this.shift.isOpen) {
+        validateIsPosSettingsSet(this.posProfile as POSProfile | null);
+      }
       await this.setItemQtyMap();
       await this.setItems();
     },

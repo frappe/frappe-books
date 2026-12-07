@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -507,6 +508,23 @@ class IntegrationTestPricing(IntegrationTestCase):
 		invoice.items[0].price_list_rate = None
 		invoice.save()
 		self.assertEqual(invoice.items[0].price_list_rate, 40)
+
+	def test_a_saved_drafts_new_currency_reprices_the_rows_without_a_typed_rate(self):
+		item = make_item(self.income.name, self.expense.name, standard_rate=100)
+		invoice = make_invoice(
+			"Books Sales Invoice", self.party.name, self.receivable.name, item.name, self.income.name
+		)
+		invoice.append(
+			"items", {"item_code": item.name, "qty": 1, "price_list_rate": 90, "is_manual_rate": 1}
+		)
+		invoice.save()
+		invoice = frappe.get_doc(invoice.doctype, invoice.name)
+		invoice.customer = make_customer(self.receivable.name, default_currency=foreign_currency()).name
+
+		with patch("frappe_books.accounting.invoice.exchange_rate", return_value=80):
+			invoice.save()
+
+		self.assertEqual([row.price_list_rate for row in invoice.items], [1.25, 90])
 
 	def test_invoice_takes_only_an_enabled_price_list_for_its_side_and_currency(self):
 		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")

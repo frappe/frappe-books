@@ -42,8 +42,16 @@ const requests = await loadFrappeModels(frappeModels, (request) => {
     return { data: openingShift };
   }
 
+  if (request.method === 'POST' && path.endsWith('/Books POS Opening Entry')) {
+    return { data: { ...body, name: 'SHIFT-2', docstatus: 0 } };
+  }
+
   if (path.endsWith('run_doc_method')) {
     const { document } = body;
+    if (body.method === 'submit') {
+      return { docs: [{ ...document, docstatus: 1 }] };
+    }
+
     const isOpening = document.doctype === 'Books POS Opening Entry';
     return {
       docs: [isOpening ? previewOpening(document) : previewClosing(document)],
@@ -53,15 +61,26 @@ const requests = await loadFrappeModels(frappeModels, (request) => {
   return { data: [] };
 });
 
-/** The server's opening preview: the first row takes the counted cash. */
+/**
+ * The server's opening preview: a new shift starts now, counts each
+ * denomination from zero and lists the payment methods; the first row takes
+ * the counted cash.
+ */
 function previewOpening(document) {
-  const [first, ...rest] = document.balance_details;
-  const counted = document.opening_cash.reduce(
+  const openingCash = document.opening_cash.length
+    ? document.opening_cash
+    : [{ name: null, denomination: 50, count: 0 }];
+  const [first, ...rest] = document.balance_details.length
+    ? document.balance_details
+    : [{ name: null, mode_of_payment: 'Cash', opening_amount: 0 }];
+  const counted = openingCash.reduce(
     (total, row) => total + Number(row.denomination) * row.count,
     0
   );
   return {
     ...document,
+    period_start_date: document.period_start_date ?? '2026-10-01 09:00:00',
+    opening_cash: openingCash,
     balance_details: [{ ...first, opening_amount: counted }, ...rest],
   };
 }
@@ -184,19 +203,54 @@ test('an opening shift takes its cash amount from the server preview', async () 
   );
 });
 
-test('a new shift counts each cash denomination, with no edit to ask about on unload', (t) => {
-  const defaults = fyo.singles.Defaults;
-  t.after(() => (fyo.singles.Defaults = defaults));
-  fyo.singles.Defaults = {
-    pos_cash_denominations: [{ denomination: fyo.pesa(50) }],
-  };
-
-  const shift = posShift.newOpeningShift();
+test('a new shift counts each cash denomination, with no edit to ask about on unload', async () => {
+  const draft = await posShift.usePOSShift().newOpening();
+  await draft.whenFilled();
 
   assert.deepEqual(
-    shift.opening_cash.map((row) => [row.denomination.float, row.count]),
+    draft.opening_cash.map((row) => [row.denomination.float, row.count]),
     [[50, 0]]
   );
+  assert.deepEqual(
+    draft.balance_details.map((row) => row.mode_of_payment),
+    ['Cash']
+  );
   // Earlier tests leave edited documents open, so check this one's own edits.
-  assert.equal(shift._edits, 0);
+  assert.equal(draft._edits, 0);
+});
+
+test('a new closing starts from the open shift', async () => {
+  const draft = await posShift.usePOSShift().newClosing();
+  await draft.whenFilled();
+
+  assert.equal(draft.pos_opening_entry, 'SHIFT-1');
+  assert.equal(draft.payment_reconciliation[0].expected_amount.float, 350);
+});
+
+test('a submitted shift draft opens the shift', async (t) => {
+  const shift = posShift.usePOSShift();
+  const draft = await shift.newOpening();
+  await draft.whenFilled();
+  openShift = 'SHIFT-1';
+  t.after(() => (openShift = null));
+
+  await shift.submit(draft);
+  assert.deepEqual([draft.name, draft.submitted], ['SHIFT-2', true]);
+  assert.equal(shift.isOpen, true);
+});
+
+test('the drawer count covers cash methods only, and only with denominations', async () => {
+  const shift = posShift.usePOSShift();
+  await shift.refresh();
+  const counted = (cash, method) => shift.isCounted(cash, method);
+
+  assert.deepEqual(
+    [
+      counted([{}], 'Till'),
+      counted([{}], 'Card'),
+      counted([], 'Cash'),
+      counted([{}], undefined),
+    ],
+    [true, false, false, false]
+  );
 });

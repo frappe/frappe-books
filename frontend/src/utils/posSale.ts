@@ -100,11 +100,14 @@ export function usePOSSale(getPermissions: () => POSPermissions): POSSale {
     canRedeemLoyalty: computed(() => canRedeemLoyalty(sale.value)),
     startSale,
     async setCustomer(customer: string) {
-      // The server fills an empty customer with the POS customer.
-      await sale.value.set('customer', customer || null);
-      if (!customer) {
-        await sale.value.whenFilled();
+      if (customer) {
+        await sale.value.set('customer', customer);
+        return;
       }
+
+      // A customer is required, so the server fills the POS customer.
+      sale.value.leaveToServer(['customer']);
+      await sale.value.preview();
     },
     async resume(name: string) {
       const doc = (await getFrappeDoc(

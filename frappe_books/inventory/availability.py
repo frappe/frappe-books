@@ -34,7 +34,7 @@ def get_sale_shortfalls(items: list[dict], date: str | None = None, is_pos: bool
 		{
 			"item_code": item,
 			"batch_no": batch or None,
-			"stock_qty": flt(quantity - available[item, batch], precision),
+			"stock_qty": flt(flt(quantity, precision) - flt(available[item, batch], precision), precision),
 		}
 		for (item, batch), quantity in required.items()
 	)

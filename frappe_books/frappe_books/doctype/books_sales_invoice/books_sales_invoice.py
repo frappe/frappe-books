@@ -207,7 +207,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 		if self.is_pos and not self.return_against:
 			if not open_shift_name():
 				frappe.throw(_("Open a POS shift before submitting a POS invoice."))
-			validate_pos_stock(self.items)
+			validate_pos_stock(self)
 
 	def on_submit(self):
 		super().on_submit()

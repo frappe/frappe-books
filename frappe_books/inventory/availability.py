@@ -87,9 +87,14 @@ def _batch_stock(rows, location):
 	return {(row.item_code, row.batch_no): as_decimal(row.actual_qty) for row in stock}
 
 
-def validate_pos_stock(rows):
-	"""Reject a POS sale of a tracked item without a batch that the POS location has none of, as the POS does."""
-	required, available = _sale_stock(rows, None, is_pos=True)
+def validate_pos_stock(invoice):
+	"""Reject a POS sale of a tracked item without a batch that the POS location has none of, as the POS does.
+
+	Read as the system: the rule binds every cashier, whatever stock they may read.
+	"""
+	required = _tracked_quantities(invoice.items)
+	levels = stock_levels({item for item, _batch in required}, default_location(invoice))
+	available = _available(levels)
 	for item, batch in required:
 		if not batch and available[item, batch] <= 0:
 			frappe.throw(_("Item {0} is out of stock (quantity is zero)").format(item))
@@ -97,7 +102,7 @@ def validate_pos_stock(rows):
 
 def _sale_stock(rows, date, is_pos):
 	"""Return what the rows need of each tracked item and batch, and the stock where the sale ships from."""
-	required = _tracked_quantities(rows)
+	required = _tracked_quantities(rows, as_user=True)
 	if not required:
 		return required, defaultdict(float)
 	location = get_stock_location("Books Sales Invoice", is_pos)
@@ -105,14 +110,14 @@ def _sale_stock(rows, date, is_pos):
 	return required, _available(levels)
 
 
-def _tracked_quantities(rows):
-	"""Sum the invoice rows' stock quantities of stock-tracked items by item and batch."""
+def _tracked_quantities(rows, as_user=False):
+	"""Sum the invoice rows' stock quantities of stock-tracked items by item and batch; `as_user` sees only the
+	items the user may read."""
 	names = sorted({row.get("item_code") for row in rows if row.get("item_code")})
 	if not names:
 		return {}
-	tracked = set(
-		frappe.get_list("Books Item", filters={"name": ["in", names], "is_stock_item": 1}, pluck="name")
-	)
+	read = frappe.get_list if as_user else frappe.get_all
+	tracked = set(read("Books Item", filters={"name": ["in", names], "is_stock_item": 1}, pluck="name"))
 	quantities = defaultdict(float)
 	for row in rows:
 		if row.get("item_code") in tracked:

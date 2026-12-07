@@ -1,0 +1,940 @@
+{
+  "countryCode": "ao",
+  "name": "Angola - Plano Geral de Contabilidade",
+  "defaultAccounts": {
+    "receivable": "31121-Clientes Nacionais",
+    "payable": "3211-Fornecedores",
+    "income": "6111-Vendas",
+    "cash": "4511-Caixa Kwanza"
+  },
+  "tree": {
+    "1-Imobilizado": {
+      "11-Imobilizado": {
+        "112-Edificios E Outras Construcoes": {
+          "1123-Instalacoes": {
+            "accountType": "Fixed Asset"
+          },
+          "isGroup": 1
+        },
+        "114-Equipamento De Carga E Transporte": {
+          "accountType": "Fixed Asset",
+          "isGroup": 1
+        },
+        "115-Equipamento Administrativo": {
+          "1151-Equipamento Informatico": {
+            "accountType": "Fixed Asset"
+          },
+          "1153-Mobiliario": {
+            "accountType": "Fixed Asset"
+          },
+          "accountType": "Fixed Asset",
+          "isGroup": 1
+        },
+        "accountType": "Fixed Asset",
+        "isGroup": 1
+      },
+      "12-Imobilizacoes Incorporeas": {
+        "123-Propriedade Industrial E Outros": {
+          "1232-Licenca De Software": {
+            "accountType": "Fixed Asset"
+          },
+          "accountType": "Fixed Asset",
+          "isGroup": 1
+        },
+        "129-Outras Imobilizacoes Incorporeas": {
+          "1291-Outras Imobilizacoes Incorporeas": {
+            "accountType": "Fixed Asset"
+          },
+          "accountType": "Fixed Asset",
+          "isGroup": 1
+        },
+        "accountType": "Fixed Asset",
+        "isGroup": 1
+      },
+      "14-Imobilizacoes Em Curso": {
+        "141-Imobilizacoes Em Curso": {
+          "1411-Obra Em Curso": {
+            "isGroup": 1
+          },
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "18-Amortizacoes Acumuladas": {
+        "181-Imobilizacoes Corporeas": {
+          "1812-AA Edificios E Outras Construcoes": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "1814-AA Equipamento De Carga E Transporte": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "1815-AA Equipamento Informatico": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "18153-AA Mobiliario": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "1819-AA Outras Amortizacoes Acumuladas": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "isGroup": 1
+        },
+        "182-Imobilizacoes Incorporeas": {
+          "1824-AA Software": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "rootType": "Asset",
+      "isGroup": 1
+    },
+    "2-Existencias": {
+      "21-Compras": {
+        "211-Materias Primas, Materiais e de Consumo": {
+          "isGroup": 1
+        },
+        "212-Mercadorias": {
+          "isGroup": 1
+        },
+        "accountType": "Stock",
+        "isGroup": 1
+      },
+      "22-Materias Primas, Subsidiarias e de Consumo": {
+        "221-Materias Primas": {
+          "isGroup": 1
+        },
+        "222-Materias Subsidiarias": {
+          "isGroup": 1
+        },
+        "223-Materiais Diversos": {
+          "isGroup": 1
+        },
+        "224-Embalagens de Consumo": {
+          "isGroup": 1
+        },
+        "225-Outros Materiais": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "23-Produtos e Trabalhos Em Curso": {
+        "231-Produtos e Trabalhos Em Curso": {},
+        "isGroup": 1
+      },
+      "24-Produtos Acabados e Intermedios": {
+        "241-Produtos Acabados": {
+          "isGroup": 1
+        },
+        "242-Produtos Intermedios": {
+          "isGroup": 1
+        },
+        "249-Produto Acabado e Intermedio Em Poder De Terceiros": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "25-Sub-Produtos, Desperdicios, Residuos e Refugos": {
+        "251-Sub-Produtos": {
+          "isGroup": 1
+        },
+        "252-Desperdicios, Residuos e Refugos": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "26-Mercadorias": {
+        "261-Armazem 01": {
+          "isGroup": 1
+        },
+        "269-Mercadorias Em Poder de Terceiros": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "27-Materias Primas, Mercadorias e Materiais em Transito": {
+        "271-Materias Primas Em Transito": {
+          "isGroup": 1
+        },
+        "272-Outros Materiais Em Transito": {
+          "isGroup": 1
+        },
+        "273-Mercadorias Em Transito": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "28-Adiantamentos Por Conta de Compras": {
+        "281-Adiantamentos P Compras Materias Primas": {
+          "isGroup": 1
+        },
+        "282-Adiantamentos P Compras Mercadorias": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "29-Provisao Para Depreciacao de Mercadorias": {
+        "292-Provisao Depreciacao Materias Primas, Subs, Consumo": {
+          "isGroup": 1
+        },
+        "293-Provisao Depreciacao Produto e Trabalho Em Curso": {
+          "isGroup": 1
+        },
+        "294-Provisao Depreciacao Produtos Acabados e Intermedios": {
+          "isGroup": 1
+        },
+        "295-Provisao Depreciacao Subprodutos e Desperdicios": {
+          "isGroup": 1
+        },
+        "296-Provisao Depreciacao Mercadorias": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "rootType": "Asset",
+      "isGroup": 1
+    },
+    "3-Terceiros (Activo)": {
+      "31-Clientes": {
+        "311-Clientes Nacionais C/C": {
+          "31121-Clientes Nacionais": {
+            "accountType": "Receivable"
+          },
+          "isGroup": 1
+        },
+        "312-Clientes Estrangeiros C/C": {
+          "3120-Clientes Estrangeiros": {},
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "rootType": "Asset",
+      "isGroup": 1
+    },
+    "3-Terceiros (Passivo)": {
+      "32-Fornecedores": {
+        "321-Fornecedores Nacionais": {
+          "3211-Fornecedores": {
+            "accountType": "Payable"
+          },
+          "isGroup": 1
+        },
+        "322-Fornecedores Estrangeiros": {
+          "isGroup": 1
+        },
+        "328-Fornecedores C Facturas em Recepcao e Conferencia": {
+          "3281-Facturas em Recepcao em Conferencia": {
+            "accountType": "Stock Received But Not Billed"
+          },
+          "isGroup": 1
+        },
+        "329-Fornecedores C Saldos Devedores": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "33-Emprestimos": {
+        "331-Emprestimos Bancarios": {
+          "isGroup": 1
+        },
+        "332-Emprestimos Por Obrigacoes": {
+          "isGroup": 1
+        },
+        "333-Emprestimos Por Titulos de Participacao": {
+          "isGroup": 1
+        },
+        "339-Outros Emprestimos Obtidos": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "34-Estado": {
+        "341-Imposto Sobre Lucros": {
+          "3411-I Industrial - Imposto Corrente": {},
+          "3412-I Industrial - Pagamentos Por Conta": {},
+          "3413-I Industrial - Retencao A Liquidar": {},
+          "3414-I Industrial - Retencao A Justificar Clientes": {},
+          "3415-I Industrial - Retencao A Deduzir Estado": {},
+          "3419-I Industrial - Pagamentos Por Conta (2)": {},
+          "isGroup": 1
+        },
+        "342-Imposto de Producao e Consumo": {
+          "3421-Imposto De Producao E Consumo": {
+            "accountType": "Tax"
+          },
+          "isGroup": 1
+        },
+        "343-Imposto de Rendimento de Trabalho": {
+          "3431-Imposto De Rendimento De Trabalho Dependentes": {},
+          "isGroup": 1
+        },
+        "345-Imposto Sobre o Valor Acrescentado": {
+          "3451-IVA Suportado": {
+            "accountType": "Tax"
+          },
+          "3452-IVA Dedutivel": {
+            "accountType": "Tax"
+          },
+          "3453-IVA Liquidado": {
+            "accountType": "Tax"
+          },
+          "3456-IVA a Pagar": {
+            "accountType": "Tax"
+          },
+          "isGroup": 1
+        },
+        "346-Instituto Nacional de Seguranca Social": {
+          "3461-Instituto Nacional de Seguranca Social": {},
+          "isGroup": 1
+        },
+        "347-Imposto Do Selo": {
+          "3471-Imposto Do Selo": {},
+          "isGroup": 1
+        },
+        "348-Subsidios A Precos": {
+          "isGroup": 1
+        },
+        "349-Outros Impostos": {
+          "3491-Imposto Predial Urbano": {},
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "35-Entidades Participante E Participadas": {
+        "351-Entidades Participantes": {
+          "isGroup": 1
+        },
+        "352-Entidades Participadas": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "36-Pessoal": {
+        "361-Pessoal - Remuneracoes": {
+          "3611-Salarios a Receber": {},
+          "isGroup": 1
+        },
+        "362-Pessoal - Participacao Nos Resultados": {
+          "isGroup": 1
+        },
+        "363-Pessoal - Adiantamentos": {
+          "3631-Adiantamentos Pessoal": {},
+          "isGroup": 1
+        },
+        "369-Pessoal - Outros": {
+          "isGroup": 1
+        },
+        "rootType": "Liability",
+        "isGroup": 1
+      },
+      "37-Outros Valores A Receber E A Pagar": {
+        "371-Compras de Imobilizado": {
+          "isGroup": 1
+        },
+        "372-Vendas de Imobilizado": {
+          "isGroup": 1
+        },
+        "373-Proveitos a Facturar": {
+          "isGroup": 1
+        },
+        "374-Encargos a Repartir Por Periodos Futuros": {
+          "isGroup": 1
+        },
+        "375-Encargos a Pagar": {
+          "isGroup": 1
+        },
+        "376-Proveitos a Repartir Por Periodos Futuros": {
+          "isGroup": 1
+        },
+        "377-Contas Transitorias": {
+          "3771-IPC Temporario": {
+            "accountType": "Temporary"
+          },
+          "isGroup": 1
+        },
+        "379-Outros Valores a Receber e a Pagar": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "38-Provisoes Para Cobrancas Duvidosas": {
+        "381-Provisoes Para Clientes": {
+          "isGroup": 1
+        },
+        "382-Provisoes Para Saldos Devedores de Fornecedores": {
+          "isGroup": 1
+        },
+        "383-Provisoes Para Participantes e Participadas": {
+          "isGroup": 1
+        },
+        "384-Provisoes Para Dividas do Pessoal": {
+          "isGroup": 1
+        },
+        "389-Provisoes Outros Saldos a Receber": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "39-Provisoes Para Outros Riscos e Encargos": {
+        "391-Provisao para Pensoes": {
+          "isGroup": 1
+        },
+        "392-Provisao Para Processos Judiciais Em Curso": {
+          "isGroup": 1
+        },
+        "393-Provisao Para Acidentes de Trabalho": {
+          "isGroup": 1
+        },
+        "394-Provisao Para Garantias Dadas a Clientes": {
+          "isGroup": 1
+        },
+        "399-Provisoes Para Outros Riscos e Encargos": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "rootType": "Liability",
+      "isGroup": 1
+    },
+    "4-Meios Monetarios": {
+      "41-Titulos Negociaveis": {
+        "411-Accoes": {
+          "isGroup": 1
+        },
+        "412-Obrigacoes": {
+          "413-Titulos da Divida Publica": {
+            "isGroup": 1
+          },
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "42-Depositos a Prazo": {
+        "421-Depositos a Prazo - Moeda Nacional": {
+          "isGroup": 1
+        },
+        "422-Depositos a Prazo - Moeda Estrangeira": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "43-Depositos A Ordem": {
+        "431-Depositos A Ordem - Moeda Nacional": {
+          "4310-Depositos A Ordem - Moeda Nacional Banco 1": {},
+          "4311-Depositos A Ordem - Moeda Nacional Banco 2": {},
+          "4312-Depositos A Ordem - Moeda Nacional Banco 3": {},
+          "4313-TPA": {
+            "accountType": "Bank"
+          },
+          "accountType": "Bank",
+          "isGroup": 1
+        },
+        "432-Depositos A Ordem - Moeda Estrangeira": {
+          "isGroup": 1
+        },
+        "accountType": "Bank",
+        "isGroup": 1
+      },
+      "44-Outros Depositos": {
+        "441-Outros Depositos - Moeda Nacional": {
+          "isGroup": 1
+        },
+        "442-Outros Depositos - Moeda Estrangeira": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "45-Caixa": {
+        "451-Fundo de Maneio": {
+          "4511-Caixa Kwanza": {
+            "accountType": "Cash"
+          },
+          "4512-Caixa Dolares": {
+            "accountType": "Cash"
+          },
+          "isGroup": 1
+        },
+        "452-Valores Para Deposito": {
+          "isGroup": 1
+        },
+        "453-Valores Destinados a Pagamentos Especificos": {
+          "isGroup": 1
+        },
+        "458-Contas Transitorias": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "49-Provisoes Para Aplicacoes De Tesouraria": {
+        "491-Titulos Negociaveis": {
+          "isGroup": 1
+        },
+        "492-Outras Aplicacoes de Tesouraria": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "rootType": "Asset",
+      "isGroup": 1
+    },
+    "5-Capital e Reservas": {
+      "51-Capital": {
+        "isGroup": 1
+      },
+      "52-Accoes / Quotas Proprias": {
+        "521-Valor Nominal": {
+          "isGroup": 1
+        },
+        "522-Descontos": {
+          "isGroup": 1
+        },
+        "523-Premios": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "53-Premios": {
+        "isGroup": 1
+      },
+      "54-Prestacoes Suplementares": {
+        "isGroup": 1
+      },
+      "55-Reservas Legais": {
+        "isGroup": 1
+      },
+      "56-Reservas de Reavaliacao": {
+        "561-Reservas de Reavaliacao - Autonomas": {
+          "isGroup": 1
+        },
+        "562-Reservas de Reavaliacao - Legais": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "57-Reservas Com Fins Especiais": {
+        "isGroup": 1
+      },
+      "58-Reservas Livres": {
+        "isGroup": 1
+      },
+      "rootType": "Equity",
+      "isGroup": 1
+    },
+    "6-Proveitos Por Natureza": {
+      "61-Vendas": {
+        "611-Produtos Acabados e Intermedios": {
+          "6111-Vendas": {},
+          "6112-Restauracao": {},
+          "isGroup": 1
+        },
+        "612-Subprodutos, Desperdicios e Refugos": {
+          "isGroup": 1
+        },
+        "613-Mercadorias": {
+          "isGroup": 1
+        },
+        "614-Embalagens de Consumo": {
+          "isGroup": 1
+        },
+        "615-Subsidios a Precos": {
+          "isGroup": 1
+        },
+        "617-Devolucoes": {
+          "isGroup": 1
+        },
+        "619-Descontos e Abatimentos": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "62-Prestacoes de Servicos": {
+        "621-Servicos Principais": {
+          "6211-Servicos Principais": {},
+          "isGroup": 1
+        },
+        "622-Servicos Secundarios": {
+          "isGroup": 1
+        },
+        "628-Descontos e Abatimentos": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "63-Outros Proveitos Operacionais": {
+        "631-Servicos Suplementares": {
+          "6311-Aluguer Espaco": {},
+          "6312-Cedencia de Equipamento": {},
+          "isGroup": 1
+        },
+        "632-Royalties": {
+          "isGroup": 1
+        },
+        "633-Subisidios a Exploracao": {
+          "isGroup": 1
+        },
+        "634-Subisidios a Investimento": {
+          "isGroup": 1
+        },
+        "638-Outros Proveitos Operacionais": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "64-Variacao Nos Produtos Acabados e Vias de Fabrico": {
+        "641-Produtos e Trabalhos Em Curso": {
+          "6411-Variacao de Produtos e Trabalhos Em Curso": {
+            "accountType": "Stock Adjustment"
+          },
+          "isGroup": 1
+        },
+        "642-Produtos Acabados": {
+          "isGroup": 1
+        },
+        "643-Produtos Intermedios": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "65-Trabalhos Para a Propria Empresa": {
+        "651-Para Imobilizado": {
+          "isGroup": 1
+        },
+        "652-Para Encargos a Repartir Em Periodos Futuros": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "66-Proveitos e Ganhos Financeiros Gerais": {
+        "661-Juros": {
+          "isGroup": 1
+        },
+        "662-Diferencas de Cambio Favoraveis": {
+          "6621-Diferencas de Cambio Favoraveis Realizadas": {},
+          "6622-Diferencas de Cambio Favoraveis Nao Realizadas": {},
+          "isGroup": 1
+        },
+        "663-Descontos de Pronto Pagamento Obtidos": {
+          "isGroup": 1
+        },
+        "664-Rendimentos de Investimento em Imoveis": {
+          "isGroup": 1
+        },
+        "665-Rendimentos de Participacoes de Capital": {
+          "isGroup": 1
+        },
+        "666-Ganhos na Alienacao de Participacoes Financeiras": {
+          "isGroup": 1
+        },
+        "667-Reposicao de Provisoes": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "67-Proveitos e Ganhos Financeiros em Filiais e Associadas": {
+        "671-Rendimentos de Participacao de Capital": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "68-Outros Proveitos e Ganhos Nao Operacionais": {
+        "681-Reposicao De Provisoes": {
+          "isGroup": 1
+        },
+        "682-Anulacao de Amortizacoes Extraordinarias": {
+          "isGroup": 1
+        },
+        "683-Ganhos Em Imobilizacoes": {
+          "isGroup": 1
+        },
+        "684-Ganhos Em Existencias": {
+          "isGroup": 1
+        },
+        "685-Beneficios de Penalidades Contratuais": {
+          "isGroup": 1
+        },
+        "688-Descontinuidade De Operacoes": {
+          "isGroup": 1
+        },
+        "689-Alteracoes de Politicas Contabilisticas": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "69-Proveitos e Ganhos Extraordinarios": {
+        "691-Ganhos Resultantes de Catastrofes Naturais": {
+          "isGroup": 1
+        },
+        "692-Ganhos Resultantes de Convulsoes Politicas": {
+          "isGroup": 1
+        },
+        "693-Ganhos Resultantes de Expropriacoes": {
+          "isGroup": 1
+        },
+        "694-Ganhos Resultantes de Sinistros": {
+          "isGroup": 1
+        },
+        "695-Subsidios": {
+          "isGroup": 1
+        },
+        "696-Anulacao de Passivos Nao Exigiveis": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "rootType": "Income",
+      "isGroup": 1
+    },
+    "7-Custos Por Natureza": {
+      "71-Custo das Mercadorias Vendidas e Materias Consumidas": {
+        "711-Materia Prima": {
+          "7111-Custo das Existencias Vendidas e Consumidas": {
+            "accountType": "Cost of Goods Sold"
+          },
+          "isGroup": 1
+        },
+        "712-Materias Subsidiarias": {
+          "7112-Diferencas de Reavaliacao Stocks": {
+            "accountType": "Expenses Included In Valuation"
+          },
+          "isGroup": 1
+        },
+        "713-Materiais Diversos": {
+          "isGroup": 1
+        },
+        "714-Embalagens de Consumo": {
+          "isGroup": 1
+        },
+        "715-Outros Materiais": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "72-Custos Com O Pessoal": {
+        "721-Remuneracoes Orgaos Sociais": {
+          "isGroup": 1
+        },
+        "722-Remuneracoes Pessoal": {
+          "7221-Ordenados e Salarios": {},
+          "isGroup": 1
+        },
+        "723-Pensoes": {
+          "isGroup": 1
+        },
+        "724-Premios Para Pensoes": {
+          "isGroup": 1
+        },
+        "725-Encargos Sobre Remuneracoes": {
+          "7252-Seguranca Social": {},
+          "isGroup": 1
+        },
+        "726-Seguro de Acidentes de Trabalho e Doencas Profissionais": {
+          "7261-Seguro de Acidentes de Trabalho e Doencas Profissionais": {},
+          "isGroup": 1
+        },
+        "727-Formacao do Pessoal": {
+          "7271-Formacao do Pessoal": {},
+          "isGroup": 1
+        },
+        "728-Outras Despesas Com O Pessoal": {
+          "7281-Refeitorio e Alimentacao Pessoal": {},
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "73-Amortizacoes do Exercicio": {
+        "731-Imobilizacoes Corporeas": {
+          "7312-Edificios": {
+            "accountType": "Depreciation"
+          },
+          "7313-Equipamento Basico": {
+            "accountType": "Depreciation"
+          },
+          "7314-Equipamento De Carga E Transporte": {
+            "accountType": "Depreciation"
+          },
+          "73151-Equipamento Informatico": {
+            "accountType": "Depreciation"
+          },
+          "73153-Moveis E Utensilios": {
+            "accountType": "Depreciation"
+          },
+          "73154-Equipamento Comunicacao": {
+            "accountType": "Depreciation"
+          },
+          "73155-Outros Equipamentos": {
+            "accountType": "Depreciation"
+          },
+          "7319-Outras Amortizacoes e Encargos": {
+            "accountType": "Depreciation"
+          },
+          "isGroup": 1
+        },
+        "732-Amortizacoes Do Exercicio - Incorporeas": {
+          "7324-Amortizacao Exercicio - Software": {
+            "accountType": "Depreciation"
+          },
+          "7329-Outras Despesas Incorporeas": {
+            "accountType": "Depreciation"
+          },
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "75-Outros Custos E Perdas Operacionais": {
+        "751-Sub-Contratos": {
+          "7511-Subcontratos": {},
+          "isGroup": 1
+        },
+        "752-Fornecimentos e Servicos De Terceiros": {
+          "75211-Agua": {},
+          "75212-Electricidade": {},
+          "75213-Combustivel - Viaturas": {},
+          "752141-Conservacao E Reparacao - Edificios": {},
+          "752142-Conservacao E Reparacao - Viaturas": {},
+          "752143-Conservacao E Reparacao - Equipamento": {},
+          "75215-Material Proteccao, Seg.E Conforto": {},
+          "75216-Ferrament.E Utensilios Desg.Rapido": {},
+          "75217-Material De Escritorio": {},
+          "75218-Livros E Documentacao Tecnica": {},
+          "75219-Outros Fornecimentos": {},
+          "752201-Comunicacao - Telemoveis": {},
+          "752202-Comunicacao - Telefones": {},
+          "752203-Comunicacao - Internet": {},
+          "752204-Comunicacao - Correio E Fax": {},
+          "752211-Rendas De Imoveis - Escritorio": {},
+          "752213-Aluguer Equipamentos": {},
+          "752218-Custos Com Rendas": {},
+          "752221-Seguros - Viaturas": {},
+          "752222-Seguros - Instalacoes": {},
+          "752230-Deslocacoes E Estadas": {},
+          "752242-Despesas De Representacao": {},
+          "752270-Vigilancia E Seguranca": {},
+          "752280-Limpeza, Higiene E Conforto": {},
+          "752290-Publicidade E Propaganda": {},
+          "752300-Contencioso E Notariado": {},
+          "752310-Comissoes A Intermediarios": {},
+          "752321-Assistencia Tecnica - Nacionais": {},
+          "752322-Assistencia Tecnica - Estrangeiros": {},
+          "752330-Trabalhos Executados No Exterior": {},
+          "752340-Honorarios E Avencas - Informatica": {},
+          "752390-Outros Servicos": {},
+          "isGroup": 1
+        },
+        "753-Impostos": {
+          "75311-Imposto De Selo": {},
+          "75312-IVA": {},
+          "75319-Impostos": {},
+          "isGroup": 1
+        },
+        "758-Outros Custos E Perdas Operacionais": {
+          "7581-Outros Custos E Perdas Operacionais": {},
+          "7589-Outras Despesas e Encargos": {
+            "accountType": "Round Off"
+          },
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "76-Custos Perdas Financeiros Gerais": {
+        "761-Juros": {
+          "7611-Juros De Emprestimos Bancarios": {},
+          "7612-Juros De Descobertos Bancarios": {},
+          "isGroup": 1
+        },
+        "762-Diferencas De Cambios Desfavoraveis": {
+          "7621-Dif De Cambios Desfavoraveis - Realizadas": {},
+          "7622-Dif De Cambios Desfavoraveis - N Realizadas": {},
+          "isGroup": 1
+        },
+        "767-Servicos Bancarios": {
+          "7671-Despesas Com Servicos Bancarios": {},
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "77-Custos Perdas Finan. Filiais Assoc.": {
+        "771-Custos Perdas Finan. Filiais Assoc.": {
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "78-Resultados Nao Operacionais": {
+        "781-Resultados Nao Operacionais": {
+          "7811-Retencao Na Fonte Nao Relevada": {},
+          "7812-Provisoes Cobranca Duvidosa": {},
+          "7813-Outros Riscos E Encargos": {},
+          "isGroup": 1
+        },
+        "782-Resultados Nao Operacionais": {
+          "7821-Amortizacao Extraordinaria - Viaturas": {},
+          "isGroup": 1
+        },
+        "786-Resultados Nao Operacionais": {
+          "7861-Multas Fiscais": {},
+          "78611-Multas Nao Fiscais": {},
+          "isGroup": 1
+        },
+        "isGroup": 1
+      },
+      "rootType": "Expense",
+      "isGroup": 1
+    },
+    "8-Resultados": {
+      "81-Resultados Transitados": {
+        "811-Resultados Transitados": {},
+        "isGroup": 1
+      },
+      "82-Resultados Operacionais": {
+        "8201-Vendas": {},
+        "8202-Prestacao De Servico": {},
+        "8203-Outros Proveitos Operacionais": {},
+        "8204-Variacao Inv. Prod.Acab./Vias Fab.": {},
+        "8205-Trabalhos Para A Propria Empresa": {},
+        "8206-Custo Merc.Vend.E Materias Cons.": {},
+        "8207-Custo Com Pessoal": {},
+        "8208-Amortizacoes Do Exercicio": {},
+        "8209-Outros Custos Operacionais": {},
+        "isGroup": 1
+      },
+      "83-Resultados Financeiros": {
+        "831-Proveitos E Ganhos Financ.Gerais": {},
+        "832-Custos E Perdas Financeiros Gerais": {},
+        "isGroup": 1
+      },
+      "84-Result.Finan.Filiais Associadas": {
+        "841-Proveitos E Ganhos Filiais E Assoc.": {},
+        "842-Custos E Perdas Em Filiais E Assoc.": {},
+        "isGroup": 1
+      },
+      "85-Resultados Nao Operacionais": {
+        "851-Proveitos E Ganhos N.Operacionais": {},
+        "852-Custos E Perdas Nao Operacionais": {},
+        "isGroup": 1
+      },
+      "86-Resultados Extraordinarios": {
+        "861-Proveitos E Ganhos Extraordinarios": {},
+        "862-Custos E Perdas Extraordinarios": {},
+        "isGroup": 1
+      },
+      "87-Impostos Sobre Os Lucros": {
+        "871-Impostos S/Os Resultados Correntes": {},
+        "872-Impostos S/Resultados Extraord.": {},
+        "isGroup": 1
+      },
+      "88-Resultados Liquidos Do Exercicio": {
+        "881-Resultados Operacionais": {},
+        "882-Resultados Financeiros Gerais": {},
+        "883-Resultados Em Filiais E Associadas": {},
+        "884-Resultados Nao Operacionais": {},
+        "885-Imposto Sobre Resultados Correntes": {},
+        "8886-Resultados Extraordinarios": {},
+        "887-Impostos S/Result.Extraordinarios": {},
+        "889-Transferencia P/Result. Transitados": {},
+        "isGroup": 1
+      },
+      "rootType": "Equity",
+      "isGroup": 1
+    }
+  }
+}

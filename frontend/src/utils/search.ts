@@ -144,6 +144,9 @@ function getSwitchedOffSchemaNames(fyo: Fyo): string[] {
         ModelNameEnum.PurchaseReceipt,
         ModelNameEnum.Warehouse,
         ModelNameEnum.StockLedgerEntry,
+        // Batches and serial numbers sit with inventory, as in the sidebar.
+        ModelNameEnum.Batch,
+        ModelNameEnum.SerialNo,
       ],
     ],
     ['enable_price_list', [ModelNameEnum.PriceList, ModelNameEnum.ItemPrice]],

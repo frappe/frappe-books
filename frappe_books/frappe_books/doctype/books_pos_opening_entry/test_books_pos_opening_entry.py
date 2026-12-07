@@ -64,6 +64,7 @@ class IntegrationTestBooksPOSOpeningEntry(IntegrationTestCase):
 		self.assertEqual([row.opening_amount for row in draft.balance_details], [150, 0])
 
 	def test_without_denominations_a_shift_opens_with_the_typed_cash(self):
+		set_denominations()
 		draft = make_opening_shift(0)
 		draft.balance_details[0].opening_amount = 50
 
@@ -84,6 +85,15 @@ class IntegrationTestBooksPOSOpeningEntry(IntegrationTestCase):
 		self.assertCountEqual([row.mode_of_payment for row in draft.balance_details], modes)
 		self.assertEqual({row.opening_amount for row in draft.balance_details}, {0})
 		self.assertTrue(draft.period_start_date)
+
+	def test_preview_of_a_new_shift_counts_each_denomination_from_zero(self):
+		set_denominations(500, 100)
+		draft = frappe.new_doc("Books POS Opening Entry")
+
+		draft.preview()
+
+		self.assertEqual([(row.denomination, row.count) for row in draft.opening_cash], [(500, 0), (100, 0)])
+		self.assertEqual({row.opening_amount for row in draft.balance_details}, {0})
 
 	def test_preview_keeps_the_rows_a_shift_has(self):
 		draft = make_opening_shift(0)
@@ -219,6 +229,13 @@ def set_pos_accounts():
 			}
 		).insert()
 	return counter.name
+
+
+def set_denominations(*denominations):
+	"""Count cash in `denominations` only, or type it without any."""
+	defaults = frappe.get_single("Books Defaults")
+	defaults.set("pos_cash_denominations", [{"denomination": value} for value in denominations])
+	defaults.save()
 
 
 def start_pos_shift():

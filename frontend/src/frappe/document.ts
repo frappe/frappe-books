@@ -86,6 +86,17 @@ export const afterPause: PreviewScheduler = (preview) => {
 
 let previewScheduler = afterPause;
 
+/**
+ * What hears of an action the server committed: the observer's `event`, the
+ * document's listeners of `after`, and its model hook of that name where
+ * `runsHook`; accounting hooks run on the server.
+ */
+const AFTER_ACTION = {
+  save: { event: 'sync', after: 'afterSync', runsHook: true },
+  submit: { event: 'submit', after: 'afterSubmit', runsHook: false },
+  cancel: { event: 'cancel', after: 'afterCancel', runsHook: false },
+} as const;
+
 /** Documents whose open form shows a failed preview itself. */
 const formDocs = new WeakSet<FrappeDoc>();
 
@@ -869,7 +880,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     await this.trigger('beforeSync');
     const doc = this.notInserted ? await this._insert() : await this._update();
     this._notInserted = false;
-    await this._notifyAfterAction('sync');
+    await this._notifyAfterAction('save');
     return doc;
   }
 
@@ -903,7 +914,10 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     return this;
   }
 
-  async _setSaved(values: DocValues, action: 'save' | 'submit' = 'save') {
+  async _setSaved(
+    values: DocValues,
+    action: DocumentActionWarning['action'] = 'save'
+  ) {
     this._unschedulePreview();
     this._isPreviewDue = false;
     this._serverFilled.clear();
@@ -920,30 +934,26 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     );
   }
 
-  async _notifyAfterAction(action: 'sync' | 'submit') {
+  /** Updates the interface after the server committed `action`; a failure there only warns. */
+  async _notifyAfterAction(action: DocumentActionWarning['action']) {
+    const { event, after, runsHook } = AFTER_ACTION[action];
     const errors: unknown[] = [];
-    if (action === 'sync') {
+    if (runsHook) {
       try {
-        await this.afterSync();
+        await (this[after] as () => Promise<void>)();
       } catch (error) {
         errors.push(error);
       }
     }
-    // Accounting hooks run on the server. These listeners update the interface.
-    const event = action === 'sync' ? 'afterSync' : 'afterSubmit';
-    errors.push(...(await super.triggerSafely(event)));
+    errors.push(...(await super.triggerSafely(after)));
     errors.push(
       ...(await this.fyo.observer.triggerSafely(
-        `${action}:${this.schemaName}`,
+        `${event}:${this.schemaName}`,
         this.name
       ))
     );
     if (errors.length) {
-      this.fyo.reportDocumentActionWarning(
-        this,
-        action === 'sync' ? 'save' : 'submit',
-        errors
-      );
+      this.fyo.reportDocumentActionWarning(this, action, errors);
     }
   }
 
@@ -978,10 +988,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
           linked_docs: linkedDocs,
         })
       : await api.runDocMethod('cancel', document);
-    await this._syncValues(this.toDocValues(cancelled));
-    this._notInserted = false;
-    this._rememberSavedRows();
-    this.fyo.observer.trigger(`cancel:${this.schemaName}`, this.name);
+    await this._setSaved(cancelled, 'cancel');
+    await this._notifyAfterAction('cancel');
   }
 
   async delete() {

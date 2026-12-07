@@ -23,6 +23,8 @@ const openingShift = {
 let openShift = null;
 /** The next open-shift lookup fails. */
 let isLookupDown = false;
+/** The next preview fails. */
+let isPreviewDown = false;
 
 const requests = await loadFrappeModels(frappeModels, (request) => {
   const { path, body } = request;
@@ -51,6 +53,11 @@ const requests = await loadFrappeModels(frappeModels, (request) => {
 
   if (request.method === 'POST' && path.endsWith('/Books POS Opening Entry')) {
     return { data: { ...body, name: 'SHIFT-2', docstatus: 0 } };
+  }
+
+  if (path.endsWith('run_doc_method') && isPreviewDown) {
+    isPreviewDown = false;
+    return { status: 502, body: {} };
   }
 
   if (path.endsWith('run_doc_method')) {
@@ -226,12 +233,26 @@ test('a new shift counts each cash denomination, with no edit to ask about on un
   assert.equal(draft._edits, 0);
 });
 
-test('a new closing starts from the open shift', async () => {
+test('a new closing starts from the open shift', async (t) => {
+  openShift = 'SHIFT-1';
+  t.after(() => (openShift = null));
   const draft = await posShift.usePOSShift().newClosing();
   await draft.whenFilled();
 
   assert.equal(draft.pos_opening_entry, 'SHIFT-1');
   assert.equal(draft.payment_reconciliation[0].expected_amount.float, 350);
+});
+
+test('a closing whose preview fails is refused, as it has nothing to count against', async (t) => {
+  openShift = 'SHIFT-1';
+  t.after(() => (openShift = null));
+  isPreviewDown = true;
+
+  await assert.rejects(posShift.usePOSShift().newClosing());
+});
+
+test('a shift closed elsewhere cannot be closed again', async () => {
+  await assert.rejects(posShift.usePOSShift().newClosing(), /already closed/);
 });
 
 test('a submitted shift draft opens the shift, without asking the server again', async (t) => {

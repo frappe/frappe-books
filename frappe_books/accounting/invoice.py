@@ -139,12 +139,15 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 	def set_prices(self, drop_invalid_coupons=False):
 		"""Fill the defaults, standard rates included; sales and quotes also apply pricing rules and coupons.
 
-		A return keeps its original's prices.
+		A return keeps its original's prices. Rules are undone before the standard rates fill and applied
+		after, and the free rows they add take their item details last.
 		"""
 		if self.is_purchase or self.get("return_against"):
 			self.populate_defaults()
-		else:
-			pricing.price(self, drop_invalid_coupons)
+			return
+		pricing.reset_rules(self)
+		self.populate_defaults()
+		self.populate_rows(pricing.apply_rules(self, drop_invalid_coupons))
 
 	def populate_defaults(self):
 		"""Fill the POS, party and row defaults."""

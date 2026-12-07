@@ -12,15 +12,22 @@ from frappe_books.commerce.pos import pos_profile
 from frappe_books.settings import require_feature
 
 
-def price(invoice, drop_invalid_coupons=False):
-	"""Fill a sale's or quote's defaults and apply its best pricing rules afresh, free rows included.
+def reset_rules(invoice):
+	"""Undo what pricing rules set on a sale or quote, free rows included, so they apply afresh."""
+	invoice.set("items", [row for row in invoice.items if not row.is_free_item])
+	invoice.set("pricing_rules", [])
+	for row in invoice.items:
+		if row.pricing_rules:
+			_reset_row(row)
+
+
+def apply_rules(invoice, drop_invalid_coupons=False):
+	"""Apply a sale's or quote's best pricing rules and return the free rows they add.
 
 	`drop_invalid_coupons` takes off coupons that cannot apply instead of refusing them.
 	"""
-	_reset_pricing(invoice)
-	invoice.populate_defaults()
 	_apply_pricing(invoice, drop_invalid_coupons)
-	invoice.populate_rows([row for row in invoice.items if row.is_free_item])
+	return [row for row in invoice.items if row.is_free_item]
 
 
 def row_pricing_rule(row):
@@ -38,15 +45,6 @@ def is_rule_priced(row, field):
 	if field == "rate":
 		return price_type == "Rate"
 	return price_type in ("Discount Percentage", "Discount Amount")
-
-
-def _reset_pricing(invoice):
-	"""Undo what pricing rules set on an invoice so they can be evaluated afresh."""
-	invoice.set("items", [row for row in invoice.items if not row.is_free_item])
-	invoice.set("pricing_rules", [])
-	for row in invoice.items:
-		if row.pricing_rules:
-			_reset_row(row)
 
 
 def _rate_or_discount(rule_name):
@@ -193,11 +191,11 @@ def _apply_pricing(invoice, drop_invalid_coupons):
 		return
 	order_value = sum_decimal(_row_value(row) for row in rows)
 	coupons = _validated_coupon(invoice, order_value, drop_invalid_coupons)
-	applied = _apply_rules(invoice, rows, coupons)
+	applied = _apply_best_rules(invoice, rows, coupons)
 	_validate_coupon_application(invoice, coupons, {name for _item, name in applied}, drop_invalid_coupons)
 
 
-def _apply_rules(invoice, rows, coupons):
+def _apply_best_rules(invoice, rows, coupons):
 	"""Apply each row's best rule, and each item's free row once; return the (item, rule name)s applied."""
 	candidates = _candidate_rules(rows)
 	totals = _rule_totals(rows, candidates)

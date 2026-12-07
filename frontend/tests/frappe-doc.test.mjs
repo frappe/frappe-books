@@ -11,6 +11,7 @@ import {
   loadTestDocTypes,
   manualScheduler,
   newFrappeDoc,
+  setFormShowsPreviewErrors,
   setLanguageMapOnTranslationString,
   setPreviewScheduler,
   stubFrappe,
@@ -408,6 +409,22 @@ test('a save waits for the fills of the last edit', async () => {
   );
   assert.deepEqual(requests[0].body.kwargs.changed, ['item_type']);
   assert.equal(requests[1].body.income_account, 'Service');
+});
+
+test('a started preview resolves after it failed, which its form shows', async (t) => {
+  stubDocument(savedPen, ({ path }) =>
+    path.endsWith('run_doc_method')
+      ? { status: 417, body: { errors: [{ message: 'No rate' }] } }
+      : undefined
+  );
+  const item = newFrappeDoc('Item', { name: 'Mocha', income_account: 'Sales' });
+  setFormShowsPreviewErrors(item, true);
+  t.after(() => setFormShowsPreviewErrors(item, false));
+  await item.set('rate', fyo.pesa(4));
+
+  await item.startPreview();
+
+  assert.equal(item.previewError, 'No rate');
 });
 
 test('a save waits for a running preview and takes its fills without another', async () => {

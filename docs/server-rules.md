@@ -13,9 +13,9 @@ This audit covers `frontend/models`, `frontend/src/utils`, `frontend/src/compone
 
 ## How the client tells the server about an edit
 
-A preview sends `changed`: the fields that the user edited since the server last answered a preview (`src/frappe/document.ts:1225`). A row field goes as `table.row.field`. The server decides what follows from each edit (`frappe_books/preview.py`). Frappe's `/api/v2` `run_doc_method` gives `changed` only to a preview method that takes it.
+A preview sends `changed`: the fields that the user edited since the server last answered a preview (`src/frappe/preview.ts:194`). A row field goes as `table.row.field`. The server decides what follows from each edit (`frappe_books/preview.py`). Frappe's `/api/v2` `run_doc_method` gives `changed` only to a preview method that takes it.
 
-The client keeps one generic fact: a value that it sent empty and that the server filled stays the server's until the user edits it (`src/frappe/document.ts:1283`). Later previews send that value empty, so the server fills it again. The client does not know which fields these are. The server decides it with each answer.
+The client keeps one generic fact: a value that it sent empty and that the server filled stays the server's until the user edits it (`src/frappe/preview.ts:233`). Later previews send that value empty, so the server fills it again. The client does not know which fields these are. The server decides it with each answer.
 
 ## Audit
 

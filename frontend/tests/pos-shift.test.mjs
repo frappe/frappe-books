@@ -55,6 +55,10 @@ const requests = await loadFrappeModels(frappeModels, (request) => {
     return { data: { ...body, name: 'SHIFT-2', docstatus: 0 } };
   }
 
+  if (request.method === 'POST' && path.endsWith('/Books POS Closing Entry')) {
+    return { data: { ...body, name: 'CLOSE-1', docstatus: 0 } };
+  }
+
   if (path.endsWith('run_doc_method') && isPreviewDown) {
     isPreviewDown = false;
     return { status: 502, body: {} };
@@ -264,6 +268,17 @@ test('a failed refresh does not drop an earlier one that succeeds', async (t) =>
   await first;
   await assert.rejects(second);
   assert.equal(shift.isLoaded, true);
+});
+
+test('a closed shift shows a shift another session opened meanwhile', async (t) => {
+  openShift = 'SHIFT-1';
+  t.after(() => (openShift = null));
+  const shift = posShift.usePOSShift();
+  const draft = await shift.newClosing();
+  await draft.set('period_end_date', new Date('2026-10-01T18:00:00Z'));
+
+  await shift.submit(draft);
+  assert.equal(shift.openShift?.name, 'SHIFT-1');
 });
 
 test('a shift closed elsewhere cannot be closed again', async () => {

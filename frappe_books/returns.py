@@ -6,10 +6,14 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal
+from frappe_books.inventory.serial_numbers import (
+	format_serial_numbers,
+	parse_serial_numbers,
+	serial_numbers_in,
+)
 from frappe_books.inventory.stock import (
 	batch_quantities,
 	format_quantity,
-	parse_serial_numbers,
 	remaining_quantities,
 	validate_moved_quantities,
 )
@@ -76,7 +80,7 @@ def return_unreturned_rows(original, return_doc):
 	"""Negate each row, limited to what earlier returns have not taken back of its original row."""
 	returned = returned_rows(original)
 	left = unreturned_quantities(original, returned)
-	returned_serials = {serial for row in returned for serial in parse_serial_numbers(row.get("serial_no"))}
+	returned_serials = serial_numbers_in(returned)
 	rows = []
 	for row in return_doc.items:
 		quantity = min(abs(as_decimal(row.stock_qty)), left[row.get(RETURN_LINK_FIELDS[original.doctype])])
@@ -90,7 +94,7 @@ def _negate_row(row, quantity, returned_serials):
 	row.stock_qty = -quantity
 	row.qty = -quantity / as_decimal(row.conversion_factor or 1)
 	serials = [serial for serial in parse_serial_numbers(row.serial_no) if serial not in returned_serials]
-	row.serial_no = "\n".join(serials) or None
+	row.serial_no = format_serial_numbers(serials)
 
 
 def set_quantity_signs(rows, is_return):

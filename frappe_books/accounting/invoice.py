@@ -35,11 +35,11 @@ from frappe_books.frappe_books.doctype.books_item.books_item import (
 )
 from frappe_books.inventory import invoice_transfer
 from frappe_books.inventory.availability import validate_sale_batch_stock
-from frappe_books.inventory.stock import (
-	validate_batches,
+from frappe_books.inventory.serial_numbers import (
 	validate_listed_serial_numbers,
 	validate_serial_numbers_not_gone,
 )
+from frappe_books.inventory.stock import validate_batches
 from frappe_books.inventory.units import populate_units
 from frappe_books.permissions import check_preview_permission, reset_new_rows_above_permlevel
 from frappe_books.preview import Edits, clear_followers, clear_row_followers

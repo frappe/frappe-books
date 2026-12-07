@@ -1,6 +1,6 @@
-"""Stock row checks, availability, batches, and serial numbers."""
+"""Stock row checks, availability and batches."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 import frappe
 from frappe import _
@@ -8,6 +8,11 @@ from frappe.query_builder.functions import Coalesce, Min, Sum
 from frappe.utils import getdate
 
 from frappe_books.accounting.money import as_decimal, field_rounded, rounded
+from frappe_books.inventory.serial_numbers import (
+	validate_row_serial_numbers,
+	validate_serial_numbers_available,
+	validate_serial_numbers_not_in_stock,
+)
 from frappe_books.inventory.units import populate_units, stock_qty_field
 from frappe_books.series import new_item_names
 
@@ -22,7 +27,7 @@ def validate_transfer_rows(transfers):
 		_validate_row(transfer)
 	_validate_tracked_items(transfers)
 	validate_batches(transfers)
-	_validate_serial_numbers(transfers)
+	validate_row_serial_numbers(transfers)
 
 
 def validate_batches(rows):
@@ -48,31 +53,6 @@ def validate_batch_expiry(transfers, date):
 		frappe.throw(_("Batch {0} of Item {1} has expired.").format(expired[0].name, expired[0].item))
 
 
-def validate_listed_serial_numbers(rows):
-	"""Check the serial numbers rows list: of their item, one per stock unit, none twice. Rows without any pass."""
-	listed = [
-		{"item_code": row.item_code, "serial_no": row.serial_no, "stock_qty": row.stock_qty}
-		for row in rows
-		if row.item_code and row.serial_no
-	]
-	if listed:
-		_validate_serial_numbers(listed)
-
-
-def validate_serial_numbers_not_gone(rows):
-	"""Reject serial numbers that already left stock: delivered or consumed."""
-	serial_numbers = sorted(set(_all_serial_numbers(rows)))
-	if not serial_numbers:
-		return
-	gone = frappe.get_all(
-		"Books Serial No",
-		filters={"name": ["in", serial_numbers], "status": ["in", ["Delivered", "Consumed"]]},
-		pluck="name",
-	)
-	if gone:
-		frappe.throw(_("Serial number {0} has already left stock.").format(", ".join(sorted(gone))))
-
-
 def create_series_batches(rows):
 	"""Give rows of batch items without a batch a new batch named from the item's batch series.
 
@@ -87,20 +67,6 @@ def create_series_batches(rows):
 			row.batch_no = names[0]
 
 
-def create_series_serial_numbers(rows):
-	"""Top up the serial numbers of rows of serialised items to their quantity from the item's series.
-
-	The serial numbers themselves are created when the stock arrives, on submit.
-	"""
-	serialised = _items_with("has_serial_no", {row.item_code for row in rows if row.item_code})
-	for row in rows:
-		serial_numbers = parse_serial_numbers(row.serial_no)
-		missing = int(abs(as_decimal(row.get(stock_qty_field(row))))) - len(serial_numbers)
-		if row.item_code in serialised and missing > 0:
-			added = new_item_names("Books Serial No", row.item_code, missing)
-			row.serial_no = "\n".join(serial_numbers + added) or None
-
-
 def validate_stock_available(transfers, date):
 	"""Lock the items, then check that outgoing rows have the stock they take at the date.
 
@@ -111,8 +77,8 @@ def validate_stock_available(transfers, date):
 	outgoing = [row for row in transfers if row.get("s_warehouse")]
 	incoming = [row for row in transfers if not row.get("s_warehouse")]
 	_validate_quantities_available(outgoing, date)
-	_validate_serial_numbers_available(outgoing, date)
-	_validate_serial_numbers_not_in_stock(incoming)
+	validate_serial_numbers_available(outgoing, date)
+	validate_serial_numbers_not_in_stock(incoming)
 
 
 def reverse_transfers(transfers):
@@ -172,37 +138,6 @@ def start_row_quantities(rows):
 			row.qty = 1
 
 
-def fill_serial_numbers(rows, warehouse=None):
-	"""Give serialised rows without serial numbers the earliest received ones in stock at their warehouse, else at `warehouse`."""
-	serialised = _items_with("has_serial_no", {row.item_code for row in rows if not row.serial_no})
-	taken = {serial for row in rows for serial in parse_serial_numbers(row.serial_no)}
-	for row in rows:
-		row_warehouse = row.get("warehouse") or warehouse
-		if row.item_code in serialised and row_warehouse and not row.serial_no:
-			count = int(abs(as_decimal(row.stock_qty)))
-			picked = available_serial_numbers(row.item_code, row_warehouse, count, exclude=taken)
-			taken.update(picked)
-			row.serial_no = "\n".join(picked) or None
-
-
-def available_serial_numbers(item, warehouse, count, exclude=()):
-	"""Return up to `count` of the item's serial numbers in stock at the warehouse, earliest received first."""
-	if count <= 0:
-		return []
-	sle = frappe.qb.DocType(LEDGER)
-	in_stock = (
-		frappe.qb.from_(sle)
-		.select(sle.serial_no)
-		.where((sle.item_code == item) & (sle.warehouse == warehouse) & sle.serial_no.isnotnull())
-		.groupby(sle.serial_no)
-		.having(Sum(sle.actual_qty) > 0)
-		.orderby(Min(sle.posting_datetime))
-		.orderby(sle.serial_no)
-		.limit(count + len(exclude))
-	).run(pluck=True)
-	return [serial_number for serial_number in in_stock if serial_number not in exclude][:count]
-
-
 def validate_moved_quantities(transfer, rows, message, moved=None):
 	"""Throw `message` when the rows hold more of an item and batch than the transfer moved, or `moved`."""
 	if moved is None:
@@ -242,12 +177,6 @@ def format_quantity(value):
 	return f"{as_decimal(value).normalize():f}"
 
 
-def parse_serial_numbers(value):
-	if not value:
-		return []
-	return [line.strip() for line in str(value).replace(",", "\n").splitlines() if line.strip()]
-
-
 def _validate_row(transfer):
 	if not transfer.get("item_code"):
 		frappe.throw(_("Every stock row requires an item."))
@@ -274,37 +203,6 @@ def _validate_batch(transfer, item, batch_items):
 		frappe.throw(_("Item {0} does not use batches.").format(transfer["item_code"]))
 	if batch and batch_items.get(batch) != transfer["item_code"]:
 		frappe.throw(_("Batch {0} belongs to another item.").format(batch))
-
-
-def _validate_serial_numbers(transfers):
-	items = _item_settings(transfers)
-	serial_items = _items_of("Books Serial No", "item_code", _all_serial_numbers(transfers))
-	for transfer in transfers:
-		_validate_row_serial_numbers(transfer, items[transfer["item_code"]], serial_items)
-	_validate_unique_serial_numbers(transfers)
-
-
-def _validate_row_serial_numbers(transfer, item, serial_items):
-	serial_numbers = parse_serial_numbers(transfer.get("serial_no"))
-	if serial_numbers and not item.has_serial_no:
-		frappe.throw(_("Item {0} does not use serial numbers.").format(transfer["item_code"]))
-	quantity = abs(as_decimal(transfer["stock_qty"]))
-	if item.has_serial_no and len(serial_numbers) != quantity:
-		frappe.throw(
-			_("Need {0} Serial Numbers for Item {1}. You have provided {2}").format(
-				format_quantity(quantity), transfer["item_code"], len(serial_numbers)
-			)
-		)
-	for serial_number in serial_numbers:
-		if serial_items.get(serial_number, transfer["item_code"]) != transfer["item_code"]:
-			frappe.throw(_("Serial number {0} belongs to another item.").format(serial_number))
-
-
-def _validate_unique_serial_numbers(transfers):
-	counts = Counter(_all_serial_numbers(transfers))
-	repeated = sorted(serial_number for serial_number, count in counts.items() if count > 1)
-	if repeated:
-		frappe.throw(_("Serial number {0} is listed more than once.").format(", ".join(repeated)))
 
 
 def _validate_quantities_available(outgoing, date):
@@ -348,66 +246,6 @@ def _key_totals(sle, keys, aggregate, condition):
 		.groupby(sle.item_code, sle.warehouse, batch)
 	).run()
 	return {(item, location, batch): as_decimal(value) for item, location, batch, value in rows}
-
-
-def _validate_serial_numbers_available(outgoing, date):
-	wanted = [
-		(transfer["item_code"], transfer["s_warehouse"], serial_number)
-		for transfer in outgoing
-		for serial_number in parse_serial_numbers(transfer.get("serial_no"))
-	]
-	if not wanted:
-		return
-	available = _serial_numbers_available(sorted({key[2] for key in wanted}), date)
-	for key in wanted:
-		if available.get(key, 0) < 1:
-			frappe.throw(_("Serial number {0} is not available at the source.").format(key[2]))
-
-
-def _serial_numbers_available(serial_numbers, date):
-	"""Map each (item, warehouse, serial number) to its stock at the date, capped by its lowest later balance."""
-	sle = frappe.qb.DocType(LEDGER)
-	entries = (
-		frappe.qb.from_(sle)
-		.select(sle.item_code, sle.warehouse, sle.serial_no, sle.actual_qty, sle.posting_datetime)
-		.where(sle.serial_no.isin(serial_numbers))
-		.orderby(sle.posting_datetime)
-		.orderby(sle.name)
-	).run()
-	balances = defaultdict(as_decimal)
-	available = {}
-	for item, location, serial_number, quantity, posted in entries:
-		key = (item, location, serial_number)
-		balances[key] += as_decimal(quantity)
-		if posted <= date:
-			available[key] = balances[key]
-		else:
-			available[key] = min(available.get(key, as_decimal(0)), balances[key])
-	return available
-
-
-def _validate_serial_numbers_not_in_stock(incoming):
-	serial_numbers = sorted(set(_all_serial_numbers(incoming)))
-	if not serial_numbers:
-		return
-	sle = frappe.qb.DocType(LEDGER)
-	in_stock = (
-		frappe.qb.from_(sle)
-		.select(sle.serial_no)
-		.where(sle.serial_no.isin(serial_numbers))
-		.groupby(sle.serial_no)
-		.having(Sum(sle.actual_qty) > 0)
-	).run(pluck=True)
-	if in_stock:
-		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(sorted(in_stock))))
-
-
-def _all_serial_numbers(transfers):
-	return [
-		serial_number
-		for transfer in transfers
-		for serial_number in parse_serial_numbers(transfer.get("serial_no"))
-	]
 
 
 def _lock_items(transfers):

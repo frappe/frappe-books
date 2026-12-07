@@ -1,0 +1,218 @@
+"""Serial numbers: how rows list them, the checks on them, and which ones the stock ledger holds."""
+
+from collections import Counter, defaultdict
+
+import frappe
+from frappe import _
+from frappe.query_builder.functions import Min, Sum
+
+from frappe_books.accounting.money import as_decimal, plain_number
+from frappe_books.inventory.units import stock_qty_field
+from frappe_books.series import new_item_names
+
+LEDGER = "Books Stock Ledger Entry"
+
+
+def parse_serial_numbers(value):
+	"""The serial numbers a row's field lists, one per line or comma separated."""
+	if not value:
+		return []
+	return [line.strip() for line in str(value).replace(",", "\n").splitlines() if line.strip()]
+
+
+def format_serial_numbers(serial_numbers):
+	"""A row's serial number field: one per line, empty when there are none."""
+	return "\n".join(serial_numbers) or None
+
+
+def serial_numbers_in(rows):
+	"""The set of serial numbers the rows list."""
+	return set(_all_serial_numbers(rows))
+
+
+def serial_number_count(value):
+	"""How many serial numbers a row's field lists."""
+	return len(parse_serial_numbers(value))
+
+
+def validate_row_serial_numbers(rows):
+	"""Check each row lists serial numbers exactly when its item uses them: of its item, one per stock unit,
+	and none twice across the rows."""
+	serialised = _serialised_items({row["item_code"] for row in rows})
+	serial_items = _serial_number_items(_all_serial_numbers(rows))
+	for row in rows:
+		_validate_row(row, row["item_code"] in serialised, serial_items)
+	_validate_unique(rows)
+
+
+def validate_listed_serial_numbers(rows):
+	"""Check the serial numbers rows list: of their item, one per stock unit, none twice. Rows without any pass."""
+	listed = [
+		{"item_code": row.item_code, "serial_no": row.serial_no, "stock_qty": row.stock_qty}
+		for row in rows
+		if row.item_code and row.serial_no
+	]
+	if listed:
+		validate_row_serial_numbers(listed)
+
+
+def validate_serial_numbers_not_gone(rows):
+	"""Reject serial numbers that already left stock: delivered or consumed."""
+	serial_numbers = sorted(serial_numbers_in(rows))
+	if not serial_numbers:
+		return
+	gone = frappe.get_all(
+		"Books Serial No",
+		filters={"name": ["in", serial_numbers], "status": ["in", ["Delivered", "Consumed"]]},
+		pluck="name",
+	)
+	if gone:
+		frappe.throw(_("Serial number {0} has already left stock.").format(", ".join(sorted(gone))))
+
+
+def create_series_serial_numbers(rows):
+	"""Top up the serial numbers of rows of serialised items to their quantity from the item's series.
+
+	The serial numbers themselves are created when the stock arrives, on submit.
+	"""
+	serialised = _serialised_items({row.item_code for row in rows if row.item_code})
+	for row in rows:
+		serial_numbers = parse_serial_numbers(row.serial_no)
+		missing = int(abs(as_decimal(row.get(stock_qty_field(row))))) - len(serial_numbers)
+		if row.item_code in serialised and missing > 0:
+			added = new_item_names("Books Serial No", row.item_code, missing)
+			row.serial_no = format_serial_numbers(serial_numbers + added)
+
+
+def fill_serial_numbers(rows, warehouse=None):
+	"""Give serialised rows without serial numbers the earliest received ones in stock at their warehouse, else at `warehouse`."""
+	serialised = _serialised_items({row.item_code for row in rows if not row.serial_no})
+	taken = serial_numbers_in(rows)
+	for row in rows:
+		row_warehouse = row.get("warehouse") or warehouse
+		if row.item_code in serialised and row_warehouse and not row.serial_no:
+			count = int(abs(as_decimal(row.stock_qty)))
+			picked = available_serial_numbers(row.item_code, row_warehouse, count, exclude=taken)
+			taken.update(picked)
+			row.serial_no = format_serial_numbers(picked)
+
+
+def available_serial_numbers(item, warehouse, count, exclude=()):
+	"""Return up to `count` of the item's serial numbers in stock at the warehouse, earliest received first."""
+	if count <= 0:
+		return []
+	sle = frappe.qb.DocType(LEDGER)
+	in_stock = (
+		frappe.qb.from_(sle)
+		.select(sle.serial_no)
+		.where((sle.item_code == item) & (sle.warehouse == warehouse) & sle.serial_no.isnotnull())
+		.groupby(sle.serial_no)
+		.having(Sum(sle.actual_qty) > 0)
+		.orderby(Min(sle.posting_datetime))
+		.orderby(sle.serial_no)
+		.limit(count + len(exclude))
+	).run(pluck=True)
+	return [serial_number for serial_number in in_stock if serial_number not in exclude][:count]
+
+
+def validate_serial_numbers_available(outgoing, date):
+	"""Check the outgoing rows' serial numbers are in stock at their source at the date, and stay there."""
+	wanted = [
+		(row["item_code"], row["s_warehouse"], serial_number)
+		for row in outgoing
+		for serial_number in parse_serial_numbers(row.get("serial_no"))
+	]
+	if not wanted:
+		return
+	available = _serial_numbers_available(sorted({key[2] for key in wanted}), date)
+	for key in wanted:
+		if available.get(key, 0) < 1:
+			frappe.throw(_("Serial number {0} is not available at the source.").format(key[2]))
+
+
+def validate_serial_numbers_not_in_stock(incoming):
+	"""Reject incoming serial numbers that are already in stock."""
+	serial_numbers = sorted(serial_numbers_in(incoming))
+	if not serial_numbers:
+		return
+	sle = frappe.qb.DocType(LEDGER)
+	in_stock = (
+		frappe.qb.from_(sle)
+		.select(sle.serial_no)
+		.where(sle.serial_no.isin(serial_numbers))
+		.groupby(sle.serial_no)
+		.having(Sum(sle.actual_qty) > 0)
+	).run(pluck=True)
+	if in_stock:
+		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(sorted(in_stock))))
+
+
+def _serial_numbers_available(serial_numbers, date):
+	"""Map each (item, warehouse, serial number) to its stock at the date, capped by its lowest later balance."""
+	sle = frappe.qb.DocType(LEDGER)
+	entries = (
+		frappe.qb.from_(sle)
+		.select(sle.item_code, sle.warehouse, sle.serial_no, sle.actual_qty, sle.posting_datetime)
+		.where(sle.serial_no.isin(serial_numbers))
+		.orderby(sle.posting_datetime)
+		.orderby(sle.name)
+	).run()
+	balances = defaultdict(as_decimal)
+	available = {}
+	for item, location, serial_number, quantity, posted in entries:
+		key = (item, location, serial_number)
+		balances[key] += as_decimal(quantity)
+		if posted <= date:
+			available[key] = balances[key]
+		else:
+			available[key] = min(available.get(key, as_decimal(0)), balances[key])
+	return available
+
+
+def _validate_row(row, serialised, serial_items):
+	serial_numbers = parse_serial_numbers(row.get("serial_no"))
+	if serial_numbers and not serialised:
+		frappe.throw(_("Item {0} does not use serial numbers.").format(row["item_code"]))
+	quantity = abs(as_decimal(row["stock_qty"]))
+	if serialised and len(serial_numbers) != quantity:
+		frappe.throw(
+			_("Need {0} Serial Numbers for Item {1}. You have provided {2}").format(
+				plain_number(quantity), row["item_code"], len(serial_numbers)
+			)
+		)
+	for serial_number in serial_numbers:
+		if serial_items.get(serial_number, row["item_code"]) != row["item_code"]:
+			frappe.throw(_("Serial number {0} belongs to another item.").format(serial_number))
+
+
+def _validate_unique(rows):
+	counts = Counter(_all_serial_numbers(rows))
+	repeated = sorted(serial_number for serial_number, count in counts.items() if count > 1)
+	if repeated:
+		frappe.throw(_("Serial number {0} is listed more than once.").format(", ".join(repeated)))
+
+
+def _all_serial_numbers(rows):
+	return [serial_number for row in rows for serial_number in parse_serial_numbers(row.get("serial_no"))]
+
+
+def _serialised_items(names):
+	"""Return the named items that use serial numbers."""
+	names = sorted(filter(None, names))
+	if not names:
+		return set()
+	return set(
+		frappe.get_all("Books Item", filters={"name": ["in", names], "has_serial_no": 1}, pluck="name")
+	)
+
+
+def _serial_number_items(serial_numbers):
+	"""Map the given serial numbers to their items."""
+	names = sorted(set(serial_numbers))
+	if not names:
+		return {}
+	return dict(
+		frappe.get_all(
+			"Books Serial No", filters={"name": ["in", names]}, fields=["name", "item_code"], as_list=True
+		)
+	)

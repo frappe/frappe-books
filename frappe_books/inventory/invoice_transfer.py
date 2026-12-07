@@ -8,12 +8,12 @@ from frappe.utils import flt
 from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.commerce.pricing import in_invoice_currency
-from frappe_books.inventory.stock import (
-	format_quantity,
+from frappe_books.inventory.serial_numbers import (
+	format_serial_numbers,
 	parse_serial_numbers,
-	remaining_quantities,
-	validate_moved_quantities,
+	serial_numbers_in,
 )
+from frappe_books.inventory.stock import format_quantity, remaining_quantities, validate_moved_quantities
 from frappe_books.returns import RETURN_LINK_FIELDS, kept_quantities, returned_rows, unreturned_quantities
 from frappe_books.status import store_status
 
@@ -346,7 +346,7 @@ def _bill_transfer(transfer, invoice):
 	_validate_billable(transfer)
 	billed_rows = _billed_rows(transfer)
 	left = _unbilled_quantities(transfer, kept_quantities(transfer), billed_rows)
-	billed_serials = {serial for row in billed_rows for serial in parse_serial_numbers(row.serial_no)}
+	billed_serials = serial_numbers_in(billed_rows)
 	sources = {row.name: row for row in transfer.items}
 	detail_field = ROW_LINK_FIELDS[invoice.doctype][1]
 	# The party's currency and exchange rate, which the transfer's rates convert to.
@@ -380,7 +380,7 @@ def _bill_row(invoice, row, source, stock_qty):
 def _unbilled_serials(value, billed_serials, stock_qty):
 	"""Return the row's first serial numbers no invoice has billed, one per unit billed, as ERPNext did."""
 	serials = [serial for serial in parse_serial_numbers(value) if serial not in billed_serials]
-	return "\n".join(serials[: int(stock_qty)]) or None
+	return format_serial_numbers(serials[: int(stock_qty)])
 
 
 def _unbilled_quantities(transfer, kept, billed_rows):
@@ -465,7 +465,7 @@ def _returnable(original, name):
 	each row moved: the row it was made from, or the row that bills it."""
 	transfer = frappe.get_doc(TRANSFER_DOCTYPES[original.doctype], name)
 	returned = returned_rows(transfer)
-	taken = {serial for row in returned for serial in parse_serial_numbers(row.serial_no)}
+	taken = serial_numbers_in(returned)
 	left = unreturned_quantities(transfer, returned)
 	billing_rows = {row.get(ROW_LINK_FIELDS[original.doctype][1]): row.name for row in original.items}
 	source_field = SOURCE_LINK_FIELDS[transfer.doctype][1]
@@ -521,7 +521,7 @@ def _return_part(row, stock_qty, serials, link):
 		**link,
 		"qty": -stock_qty / as_decimal(row["conversion_factor"]),
 		"stock_qty": -stock_qty,
-		"serial_no": "\n".join(serials) or None,
+		"serial_no": format_serial_numbers(serials),
 	}
 
 

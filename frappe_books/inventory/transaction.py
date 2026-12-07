@@ -11,10 +11,9 @@ from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_item.books_item import company_item_defaults
 from frappe_books.inventory import entry_costs, invoice_transfer, stock_posting
 from frappe_books.inventory.returns import update_returned_percent, validate_transfer_return
+from frappe_books.inventory.serial_numbers import create_series_serial_numbers, fill_serial_numbers
 from frappe_books.inventory.stock import (
 	create_series_batches,
-	create_series_serial_numbers,
-	fill_serial_numbers,
 	populate_stock_rows,
 	reverse_transfers,
 	start_row_quantities,

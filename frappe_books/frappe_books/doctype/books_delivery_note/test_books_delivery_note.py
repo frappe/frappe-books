@@ -417,6 +417,17 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 
 		self.assertEqual(shipment.items[0].serial_no, serials[1])
 
+	def test_two_rows_of_an_item_take_different_serial_numbers(self):
+		item, _cogs, _stock = self._tracked_item(has_serial_no=1)
+		serials = sorted(unique_name("SER") for _ in range(3))
+		seed_stock(item.name, quantity=3, rate=10, serial_number="\n".join(serials))
+
+		shipment = self._make_delivery_note(
+			item, quantity=3, rate=25, items=[self._row(item, 2), self._row(item, 1)]
+		)
+
+		self.assertEqual([row.serial_no for row in shipment.items], ["\n".join(serials[:2]), serials[2]])
+
 	def test_return_must_reference_a_submitted_original(self):
 		item, _cogs, _stock = self._tracked_item()
 		draft = self._make_delivery_note(item, quantity=1, rate=25)

@@ -103,10 +103,24 @@ function toSavedSale(name, values = {}) {
   return fill({
     name,
     is_pos: 1,
+    // Frappe sends every check of a saved document.
+    is_return: 0,
+    is_fully_returned: 0,
+    redeem_loyalty_points: 0,
+    discount_after_tax: 0,
     naming_series: 'SINV-',
     customer: 'Asha',
     posting_date: '2026-10-04',
-    items: [{ name: 'row-1', item_code: tea, qty: 1, stock_qty: 1 }],
+    items: [
+      {
+        name: 'row-1',
+        item_code: tea,
+        qty: 1,
+        stock_qty: 1,
+        is_free_item: 0,
+        is_manual_rate: 0,
+      },
+    ],
     ...values,
   });
 }
@@ -124,6 +138,15 @@ test('a new sale previews, so the server picks the POS customer, and a cleared c
   assert.equal(session.sale.notInserted, true);
 
   await session.setCustomer('Asha');
+  assert.equal(session.sale.customer, 'Asha');
+
+  await session.setCustomer('');
+  assert.equal(session.sale.customer, 'Walk-in');
+});
+
+test('a held sale reopened as saved takes the POS customer when its customer is cleared', async () => {
+  const session = await startSale();
+  await session.resume('SINV-0800');
   assert.equal(session.sale.customer, 'Asha');
 
   await session.setCustomer('');

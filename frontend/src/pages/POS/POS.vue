@@ -679,7 +679,7 @@ export default defineComponent({
       this.items = getListedPOSItems(items, this.itemQtyMap, hideUnavailable);
     },
     async startReturn(invoice: string) {
-      await this.posSale.startReturn(invoice);
+      await this.posSale.startReturn(invoice).catch(reportPOSError);
     },
     toggleView() {
       this.tableView = !this.tableView;

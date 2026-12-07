@@ -141,16 +141,16 @@ export class PreviewTracker {
     }
   }
 
-  /** Waits for running previews, those started meanwhile too, and runs a scheduled one now. */
+  /** Resolves once no preview runs or waits, counting those started meanwhile; a scheduled one runs now. */
   async whenFilled(doc: FrappeDoc) {
-    let previewing;
-    while (previewing !== this.previewing) {
-      previewing = this.previewing;
+    for (;;) {
+      const previewing = this.previewing;
       await previewing;
-    }
-
-    if (this.cancelScheduled) {
-      await doc.preview();
+      if (this.cancelScheduled) {
+        await doc.preview();
+      } else if (previewing === this.previewing) {
+        return;
+      }
     }
   }
 
@@ -174,6 +174,9 @@ export class PreviewTracker {
     this.previewing = previewing.catch(() => undefined);
     try {
       await previewing;
+      if (edits === doc._edits) {
+        this.error = undefined;
+      }
     } catch (error) {
       // An edit since the preview started previews again, so only the last failure shows.
       if (edits === doc._edits) {

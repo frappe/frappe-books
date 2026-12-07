@@ -74,13 +74,20 @@ type TemplateFieldProps = {
   parentSchemaChildField?: TargetField;
 };
 
+/** A grid cell: the file's text, its value under the column's field, and the user's edit as text. */
 type ValueMatrixItem =
   | {
       value: DocValue;
       rawValue?: RawValue;
+      editedText?: string;
       error?: boolean;
     }
-  | { value?: DocValue; rawValue: RawValue; error?: boolean };
+  | {
+      value?: DocValue;
+      rawValue: RawValue;
+      editedText?: string;
+      error?: boolean;
+    };
 
 type ValueMatrix = ValueMatrixItem[][];
 
@@ -374,7 +381,11 @@ export class Importer {
     row: ValueMatrix[number],
     { index, field }: ImportColumn
   ): string {
-    const value = row[index]?.value;
+    return this.getText(row[index]?.value, field);
+  }
+
+  /** A value as text Frappe's Data Import parses, and the grid reads again. */
+  getText(value: DocValue | undefined, field: Field): string {
     if (value === null || value === undefined) {
       return '';
     }
@@ -456,7 +467,7 @@ export class Importer {
 
   updateValueMatrixColumn(index: number) {
     for (const row of this.valueMatrix) {
-      const vmi = this.getValueMatrixItem(index, row[index].rawValue ?? null);
+      const vmi = this.convertCell(index, row[index]);
 
       if (index >= row.length) {
         row.push(vmi);
@@ -464,6 +475,38 @@ export class Importer {
         row[index] = vmi;
       }
     }
+  }
+
+  /** A cell read again under its column's field: the user's edit if any, else the file's text. */
+  convertCell(
+    index: number,
+    { rawValue = null, editedText }: ValueMatrixItem
+  ): ValueMatrixItem {
+    if (editedText === undefined) {
+      return this.getValueMatrixItem(index, rawValue);
+    }
+
+    return {
+      ...this.getValueMatrixItem(index, editedText),
+      rawValue,
+      editedText,
+    };
+  }
+
+  /** Sets a cell the user edited, keeping the edit as text under the column's field. */
+  setCell(rowIndex: number, index: number, value: DocValue) {
+    const field = this.getField(index);
+    const row = this.valueMatrix[rowIndex];
+    row[index] = {
+      value,
+      rawValue: row[index]?.rawValue,
+      editedText: field ? this.getText(value, field) : String(value ?? ''),
+    };
+  }
+
+  /** The template field assigned to a column, if any. */
+  getField(index: number): TemplateField | undefined {
+    return this.templateFieldsMap.get(this.assignedTemplateFields[index] ?? '');
   }
 
   getValueMatrixItem(index: number, rawValue: RawValue) {
@@ -587,7 +630,7 @@ export class Importer {
           value = getEmptyValuesByFieldTypes(fieldtype, this.fyo);
         }
 
-        return { value };
+        return { value, rawValue: '' };
       }
     );
 

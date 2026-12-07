@@ -27,11 +27,12 @@ export function usePOSShift() {
     )
   );
 
-  // A refresh answered after a newer refresh or a submit is dropped.
-  let updates = 0;
+  // Updates are numbered as they start; one answered after a newer one applied is dropped.
+  let started = 0;
+  let applied = 0;
 
   async function refresh() {
-    const update = ++updates;
+    const update = ++started;
     const [name, methods] = await Promise.all([
       call<string | null>(GET_OPEN_SHIFT),
       getAllDocuments('Books Mode of Payment', {
@@ -44,10 +45,11 @@ export function usePOSShift() {
           name
         )) as POSOpeningEntry)
       : undefined;
-    if (update !== updates) {
+    if (update < applied) {
       return;
     }
 
+    applied = update;
     openShift.value = shift;
     methodTypes.value = Object.fromEntries(
       methods.map(({ name, type }) => [name, type as ModeOfPaymentType])
@@ -84,7 +86,7 @@ export function usePOSShift() {
     async submit(draft: POSOpeningEntry | POSClosingEntry) {
       await draft.sync();
       await draft.submit();
-      updates += 1;
+      applied = ++started;
       openShift.value = draft instanceof POSOpeningEntry ? draft : undefined;
     },
     /** Whether the drawer count covers a method's amount: there are denominations, and it is a cash method. */

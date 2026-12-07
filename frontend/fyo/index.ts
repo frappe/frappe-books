@@ -83,6 +83,8 @@ export class Fyo {
         .t`${label} was submitted, but the view could not be fully updated. Reload the page before continuing.`,
       cancel: this
         .t`${label} was cancelled, but the view could not be fully updated. Reload the page before continuing.`,
+      delete: this
+        .t`${label} was deleted, but the view could not be fully updated. Reload the page before continuing.`,
     };
     const message = messages[action];
     try {

@@ -363,3 +363,53 @@ test('a Check cell reads 1/0, Yes/No and True/False; other text is a cell error'
   }
   assert.equal(read('maybe').error, true);
 });
+
+test('a grid edit stays, as text, when its column gets another field', () => {
+  const importer = new Importer('Item', fyo);
+  importer.selectFile(
+    [
+      'Item.name,Item.track_item,UomConversionItem.conversion_factor',
+      'Pen,1,10',
+    ].join('\n')
+  );
+  const cells = () =>
+    importer.valueMatrix[0].map(({ value, error }) => [value, !!error]);
+  importer.setCell(0, 0, 'Ink');
+  importer.setCell(0, 1, false);
+  importer.setCell(0, 2, 0);
+
+  importer.setTemplateField(0, 'Item.item_code');
+  importer.setTemplateField(1, 'Item.batch_series');
+  importer.setTemplateField(2, 'Item.description');
+  assert.deepEqual(cells(), [
+    ['Ink', false],
+    ['0', false],
+    ['0', false],
+  ]);
+
+  importer.setTemplateField(1, 'Item.track_item');
+  importer.setTemplateField(2, 'UomConversionItem.conversion_factor');
+  assert.deepEqual(cells().slice(1), [
+    [false, false],
+    [0, false],
+  ]);
+
+  // A cleared cell is an edit too.
+  importer.setCell(0, 0, '');
+  importer.setTemplateField(0, 'Item.has_batch');
+  assert.deepEqual(importer.valueMatrix[0][0], {
+    value: null,
+    rawValue: 'Pen',
+    editedText: '',
+  });
+});
+
+test('an added row’s Check cell stays valid when its column gets the field again', () => {
+  const importer = new Importer('Item', fyo);
+  importer.addRow();
+  const column = importer.assignedTemplateFields.indexOf('Item.track_item');
+
+  importer.setTemplateField(column, 'Item.track_item');
+
+  assert.equal(importer.valueMatrix[0][column].error, undefined);
+});

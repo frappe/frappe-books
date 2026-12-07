@@ -7,6 +7,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 import frappe
 from frappe import _
 
+from frappe_books.accounting import returns
 from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.settings import require_feature
@@ -28,6 +29,19 @@ def apply_rules(invoice, drop_invalid_coupons=False):
 	"""
 	_apply_pricing(invoice, drop_invalid_coupons)
 	return [row for row in invoice.items if row.is_free_item]
+
+
+def fill_rates(invoice, rows):
+	"""Give rows without a rate their standard rate, except free rows and rates the user set.
+
+	A return's rows take the rates its original sold at.
+	"""
+	rows = [row for row in rows if not (row.price_list_rate or row.is_manual_rate or row.get("is_free_item"))]
+	if not rows:
+		return
+	rates = returns.sold_rates(invoice) if invoice.get("return_against") else standard_rates(invoice)
+	for row in rows:
+		row.price_list_rate = standard_rate(row, rates)
 
 
 def row_pricing_rule(row):

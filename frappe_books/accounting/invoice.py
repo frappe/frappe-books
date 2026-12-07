@@ -170,16 +170,10 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		"""Fill the rows' units, item details, accounts and standard rates."""
 		populate_units(rows)
 		items = _item_details({row.item_code for row in rows if row.item_code}, self.document_date)
-		rates = self.row_rates() if items else {}
+		rows = [row for row in rows if row.item_code in items]
 		for row in rows:
-			if row.item_code in items:
-				_populate_row(self, row, items[row.item_code], rates)
-
-	def row_rates(self):
-		"""The rates rows without one take: a return's are those its original sold at."""
-		if self.get("return_against"):
-			return returns.sold_rates(self)
-		return pricing.standard_rates(self)
+			_populate_row(self, row, items[row.item_code])
+		pricing.fill_rates(self, rows)
 
 	def set_loyalty_amount(self):
 		"""Set what redeemed loyalty points pay; only sales redeem them."""
@@ -659,7 +653,7 @@ def _clear_standard_rates(rows):
 			row.price_list_rate = None
 
 
-def _populate_row(invoice, row, item, rates):
+def _populate_row(invoice, row, item):
 	row.item_name = item.item_name
 	for fieldname in ("description", "gst_hsn_code"):
 		if not row.get(fieldname):
@@ -667,8 +661,6 @@ def _populate_row(invoice, row, item, rates):
 	# A template left out follows the item; an empty one sent, as a cleared one, stays empty.
 	if row.get("item_tax_template") is None:
 		row.item_tax_template = item.item_tax_template
-	if not row.price_list_rate and not (row.is_manual_rate or row.get("is_free_item")):
-		row.price_list_rate = pricing.standard_rate(row, rates)
 	account_field = invoice.item_account_field
 	if account_field and not row.get(account_field):
 		row.set(account_field, item.get(account_field))

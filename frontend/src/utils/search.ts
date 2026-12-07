@@ -13,7 +13,6 @@ import {
   searchDocuments,
   type Searchable,
 } from 'src/frappe/search';
-import { getImportableSchemaNames } from 'src/importer';
 import { createFilters, routeFilters } from 'src/utils/filters';
 import { fuzzyMatch } from '.';
 import { canOpen } from './pageAccess';
@@ -216,7 +215,7 @@ function getListViewList(fyo: Fyo): SearchItem[] {
     .filter((item) => canOpen(item.route!));
 }
 
-function getSetupList(fyo: Fyo): SearchItem[] {
+function getSetupList(): SearchItem[] {
   const pages: SearchItem[] = [
     {
       label: t`Dashboard`,
@@ -239,11 +238,7 @@ function getSetupList(fyo: Fyo): SearchItem[] {
       group: 'Page',
     },
   ];
-  const canImport = getImportableSchemaNames(fyo).length > 0;
-  return pages.filter(
-    (page) =>
-      (canImport || page.route !== '/import-wizard') && canOpen(page.route!)
-  );
+  return pages.filter((page) => canOpen(page.route!));
 }
 
 function getNonDocSearchList(fyo: Fyo) {
@@ -251,7 +246,7 @@ function getNonDocSearchList(fyo: Fyo) {
     getListViewList(fyo),
     getCreateList(fyo),
     getReportList(fyo),
-    getSetupList(fyo),
+    getSetupList(),
   ]
     .flat()
     .map((d) => {

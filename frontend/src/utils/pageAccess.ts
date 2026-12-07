@@ -1,10 +1,12 @@
 import { getReports, type ReportName } from 'reports';
 import { canOpenReport } from 'reports/serverReport';
+import { getImportableSchemaNames } from 'src/importer';
 import { fyo } from 'src/initFyo';
 
 /** Pages that need a right, by their route's first part. */
 const pageRights: Record<string, () => boolean> = {
   'chart-of-accounts': () => fyo.can('Account', 'read'),
+  'import-wizard': () => getImportableSchemaNames(fyo).length > 0,
   settings: canEditSettings,
 };
 

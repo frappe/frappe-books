@@ -269,6 +269,7 @@ import {
   getItemVisibility,
   getPOSPermissions,
   getPOSProfile,
+  getPOSSetting,
   posPermissionsKey,
   validateIsPosSettingsSet,
 } from 'src/utils/posSetup';
@@ -671,9 +672,9 @@ export default defineComponent({
       const visibility = getItemVisibility(profile);
       const filters = getPOSItemFilters(visibility, this.selectedItemGroup);
       const items = await getPOSItemRecords(filters);
-      const hideUnavailable = !!(
-        this.posProfile?.hide_unavailable_items ??
-        this.fyo.singles.POSSettings?.hide_unavailable_items
+      const hideUnavailable = !!getPOSSetting(
+        profile,
+        'hide_unavailable_items'
       );
 
       this.items = getListedPOSItems(items, this.itemQtyMap, hideUnavailable);

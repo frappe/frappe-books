@@ -8,7 +8,7 @@
 import { Button as FrappeButton } from 'frappe-ui';
 import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import { getButtonTextColor } from 'src/utils/button';
-import { getPOSPreference } from 'src/utils/posSetup';
+import { getPOSButtonColour } from 'src/utils/posSetup';
 import { computed, mergeProps } from 'vue';
 
 /** A POS button in the colour the POS profile, else the POS preferences, set for its action. */
@@ -26,10 +26,7 @@ const themeByColour: Record<string, 'green' | 'red'> = {
 };
 
 const colourProps = computed(() => {
-  const fieldname = `${props.action}_button_colour`;
-  const colour = String(
-    props.profile?.[fieldname] || getPOSPreference(fieldname) || ''
-  ).toLowerCase();
+  const colour = getPOSButtonColour(props.profile, props.action).toLowerCase();
   if (!colour) {
     return {};
   }

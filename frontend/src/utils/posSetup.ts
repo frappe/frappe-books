@@ -55,27 +55,51 @@ export async function getPOSProfile(): Promise<POSProfile | undefined> {
   return (await getFrappeDoc(ModelNameEnum.POSProfile, name)) as POSProfile;
 }
 
+/**
+ * A POS setting as the server's `pos_setting` reads it: all from the POS
+ * profile when there is one, else all from POS Settings.
+ */
+export function getPOSSetting(
+  profile: POSProfile | null | undefined,
+  fieldname: string
+): DocValue {
+  return (profile ?? fyo.singles.POSSettings)?.[fieldname] as DocValue;
+}
+
 /** What the POS profile, else POS Settings, lets the cashier change. */
 export function getPOSPermissions(profile?: POSProfile | null): POSPermissions {
-  const source = profile ?? fyo.singles.POSSettings;
   return {
-    canChangeRate: !!source?.allow_rate_change,
-    canEditDiscount: !!source?.allow_discount_change,
-    canUseCoupons: !source?.ignore_pricing_rule,
+    canChangeRate: !!getPOSSetting(profile, 'allow_rate_change'),
+    canEditDiscount: !!getPOSSetting(profile, 'allow_discount_change'),
+    canUseCoupons: !getPOSSetting(profile, 'ignore_pricing_rule'),
   };
 }
 
-/** The items the POS lists: its profile's choice, else the POS preference. */
+/** The items the POS lists. */
 export function getItemVisibility(profile?: POSProfile | null): ItemVisibility {
-  return (profile?.item_visibility ??
-    getPOSPreference('item_visibility')) as ItemVisibility;
+  return getPOSSetting(profile, 'item_visibility') as ItemVisibility;
 }
 
-/** Warns of POS settings that a sale needs; the profile's warehouse stands in for POS Settings', as on the server. */
+/** The warehouse a sale ships from: the profile's, else POS Settings', as on the server. */
+export function getPOSWarehouse(
+  profile?: POSProfile | null
+): string | undefined {
+  return profile?.warehouse || fyo.singles.POSSettings?.warehouse;
+}
+
+/** A POS button's colour, shown only: the profile's, else the POS preference. */
+export function getPOSButtonColour(
+  profile: POSProfile | null | undefined,
+  action: string
+): string {
+  const fieldname = `${action}_button_colour`;
+  return String(profile?.[fieldname] || getPOSPreference(fieldname) || '');
+}
+
+/** Warns of POS settings that a sale needs. */
 export function validateIsPosSettingsSet(profile?: POSProfile | null) {
   try {
-    const warehouse = profile?.warehouse || fyo.singles.POSSettings?.warehouse;
-    if (!warehouse) {
+    if (!getPOSWarehouse(profile)) {
       throw new ValidationError(
         t`POS Warehouse is not set. Please set it on POS Settings`
       );

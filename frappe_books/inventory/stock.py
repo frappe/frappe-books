@@ -203,6 +203,32 @@ def available_serial_numbers(item, warehouse, count, exclude=()):
 	return [serial_number for serial_number in in_stock if serial_number not in exclude][:count]
 
 
+def validate_moved_quantities(transfer, rows, message, moved=None):
+	"""Throw `message` when the rows hold more of an item and batch than the transfer moved, or `moved`."""
+	if moved is None:
+		moved = batch_quantities(transfer.items)
+	for (item, batch), quantity in batch_quantities(rows).items():
+		if quantity > moved[(item, batch)]:
+			label = f"{item} ({batch})" if batch else item
+			frappe.throw(message.format(label, format_quantity(moved[(item, batch)]), transfer.name))
+
+
+def batch_quantities(rows):
+	"""Sum the rows' stock quantities by item and batch."""
+	quantities = defaultdict(as_decimal)
+	for row in rows:
+		quantities[(row.get("item_code"), row.get("batch_no") or "")] += abs(as_decimal(row.get("stock_qty")))
+	return quantities
+
+
+def remaining_quantities(quantities, taken_rows):
+	"""Return the quantities by item and batch, less the taken rows' stock quantities."""
+	remaining = defaultdict(as_decimal, quantities)
+	for key, quantity in batch_quantities(taken_rows).items():
+		remaining[key] -= quantity
+	return remaining
+
+
 def insufficient_stock_message(item, location, batch, available, required):
 	location_text = " " + _("in {0}").format(location) if location else ""
 	batch_text = " " + _("for batch {0}").format(batch) if batch else ""

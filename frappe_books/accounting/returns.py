@@ -8,7 +8,7 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal, currency_unit, sum_decimal
-from frappe_books.inventory.stock import parse_serial_numbers
+from frappe_books.inventory.stock import parse_serial_numbers, validate_moved_quantities
 from frappe_books.settings import require_feature
 
 # The row field that links a return row to the original row it takes back, as ERPNext names it.
@@ -152,11 +152,7 @@ def _validate_returned_rows(original, returned_rows, rows):
 	numbers are the original's, or those the transfers made from it picked."""
 	# Imported here: inventory.returns imports this module.
 	from frappe_books.inventory.invoice_transfer import transferred_rows
-	from frappe_books.inventory.returns import (
-		_validate_serial_numbers,
-		validate_moved_quantities,
-		validate_returned_row_quantities,
-	)
+	from frappe_books.inventory.returns import _validate_serial_numbers, validate_returned_row_quantities
 
 	validate_moved_quantities(
 		original, [*returned_rows, *rows], _("Returns of {0} exceed the quantity of {1} in {2}.")

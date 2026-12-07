@@ -1,5 +1,3 @@
-from collections import defaultdict
-
 import frappe
 from frappe import _
 from frappe.model.mapper import get_mapped_doc
@@ -7,7 +5,12 @@ from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.returns import RETURN_LINK_FIELDS, return_unreturned_rows
-from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
+from frappe_books.inventory.stock import (
+	batch_quantities,
+	format_quantity,
+	parse_serial_numbers,
+	validate_moved_quantities,
+)
 from frappe_books.settings import require_feature
 
 
@@ -84,16 +87,6 @@ def returned_rows(original, exclude=None):
 	)
 
 
-def validate_moved_quantities(transfer, rows, message, moved=None):
-	"""Throw `message` when the rows hold more of an item and batch than the transfer moved, or `moved`."""
-	if moved is None:
-		moved = batch_quantities(transfer.items)
-	for (item, batch), quantity in batch_quantities(rows).items():
-		if quantity > moved[(item, batch)]:
-			label = f"{item} ({batch})" if batch else item
-			frappe.throw(message.format(label, format_quantity(moved[(item, batch)]), transfer.name))
-
-
 def validate_returned_row_quantities(original, returned_rows, rows):
 	"""A return row linked to an original row takes back at most what that row has left, as ERPNext checks."""
 	link_field = RETURN_LINK_FIELDS[original.doctype]
@@ -147,22 +140,6 @@ def _validate_serial_numbers(original, returned, rows, moved_rows=None):
 			frappe.throw(_("Serial number {0} is not in {1}.").format(serial_number, original.name))
 		if (item, serial_number) in already_returned:
 			frappe.throw(_("Serial number {0} is already returned.").format(serial_number))
-
-
-def batch_quantities(rows):
-	"""Sum the rows' stock quantities by item and batch."""
-	quantities = defaultdict(as_decimal)
-	for row in rows:
-		quantities[(row.get("item_code"), row.get("batch_no") or "")] += abs(as_decimal(row.get("stock_qty")))
-	return quantities
-
-
-def remaining_quantities(quantities, taken_rows):
-	"""Return the quantities by item and batch, less the taken rows' stock quantities."""
-	remaining = defaultdict(as_decimal, quantities)
-	for key, quantity in batch_quantities(taken_rows).items():
-		remaining[key] -= quantity
-	return remaining
 
 
 def _serial_numbers(rows):

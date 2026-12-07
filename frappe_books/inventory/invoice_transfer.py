@@ -9,14 +9,14 @@ from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.accounting.returns import RETURN_LINK_FIELDS
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.commerce.pricing import in_invoice_currency
-from frappe_books.inventory.returns import (
+from frappe_books.inventory.returns import returned_rows, unreturned_quantities
+from frappe_books.inventory.stock import (
 	batch_quantities,
+	format_quantity,
+	parse_serial_numbers,
 	remaining_quantities,
-	returned_rows,
-	unreturned_quantities,
 	validate_moved_quantities,
 )
-from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
 from frappe_books.status import store_status
 
 # Fields an invoice and its transfer do not share when one is mapped from the other.

@@ -17,6 +17,7 @@ import type { LinkedDoc } from 'utils/db/types';
 import { showDialog, showToast } from './interactive';
 import { historyState } from './refs';
 import { ActionGroup, ToastOptions } from './types';
+import type { DropdownOptions } from 'frappe-ui';
 import { getFormRoute, routeTo } from './ui';
 
 export async function deleteDocWithPrompt(doc: FrappeDoc) {
@@ -147,33 +148,58 @@ export function getActionsForDoc(doc?: FrappeDoc): Action[] {
     });
 }
 
+/**
+ * A document's actions in menu sections: each named group, then the
+ * ungrouped actions, then the destructive ones, like Delete and Cancel.
+ */
 export function getGroupedActionsForDoc(doc?: FrappeDoc): ActionGroup[] {
   const actions = getActionsForDoc(doc);
-  const actionsMap = actions.reduce(
-    (acc, ac) => {
-      if (!ac.group) {
-        ac.group = '';
-      }
-
-      acc[ac.group] ??= {
-        group: ac.group,
-        label: ac.label ?? '',
-        type: ac.type ?? 'secondary',
-        actions: [],
-      };
-
-      acc[ac.group].actions.push(ac);
-      return acc;
-    },
-    {} as Record<string, ActionGroup>
-  );
-
-  const grouped = Object.keys(actionsMap)
+  const isDestructive = (action: Action) => action.theme === 'red';
+  const rest = actions.filter((action) => !isDestructive(action));
+  const names = [...new Set(rest.map(({ group }) => group ?? ''))]
     .filter(Boolean)
-    .sort()
-    .map((k) => actionsMap[k]);
+    .sort();
+  return [
+    ...names.map((name) =>
+      toActionGroup(
+        name,
+        rest.filter(({ group }) => group === name)
+      )
+    ),
+    toActionGroup(
+      '',
+      rest.filter(({ group }) => !group)
+    ),
+    toActionGroup('', actions.filter(isDestructive)),
+  ].filter((group) => group.actions.length);
+}
 
-  return [grouped, actionsMap['']].flat().filter(Boolean);
+/** Dropdown options with a section per group, headed by its name if it has one. */
+export function toDropdownOptions(
+  groups: ActionGroup[],
+  run: (action: Action) => unknown
+): DropdownOptions {
+  return groups
+    .filter((group) => group.actions.length)
+    .map((group, index) => ({
+      key: index,
+      group: group.group,
+      hideLabel: !group.group,
+      options: group.actions.map((action) => ({
+        label: action.label,
+        theme: action.theme,
+        onClick: () => run(action),
+      })),
+    }));
+}
+
+function toActionGroup(group: string, actions: Action[]): ActionGroup {
+  return {
+    group,
+    label: actions[0]?.label ?? '',
+    type: actions[0]?.type ?? 'secondary',
+    actions,
+  };
 }
 
 function getCancelAction(doc: FrappeDoc): Action {

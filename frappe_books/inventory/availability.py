@@ -30,15 +30,15 @@ def get_sale_shortfalls(items: list[dict], date: str | None = None, is_pos: bool
 	"""
 	required, available = _sale_stock(items, date, is_pos)
 	precision = frappe.get_precision("Books Sales Invoice Item", "stock_qty")
-	return [
+	shortfalls = (
 		{
 			"item_code": item,
 			"batch_no": batch or None,
 			"stock_qty": flt(quantity - available[item, batch], precision),
 		}
 		for (item, batch), quantity in required.items()
-		if quantity > available[item, batch]
-	]
+	)
+	return [shortfall for shortfall in shortfalls if shortfall["stock_qty"] > 0]
 
 
 def validate_sale_batch_stock(invoice):

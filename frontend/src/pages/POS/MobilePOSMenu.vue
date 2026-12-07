@@ -21,17 +21,11 @@ import {
   Dropdown as FrappeDropdown,
   type DropdownOptions,
 } from 'frappe-ui';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { ModalName } from 'src/components/POS/types';
 import { getCount, type Filter } from 'src/frappe/api';
 import { fyo } from 'src/initFyo';
-import {
-  isCouponOffered,
-  isLoyaltyOffered,
-  isPriceListOffered,
-} from 'src/utils/posDiscounts';
-import { posPermissionsKey } from 'src/utils/posSetup';
-import { computed, inject, ref, watch, type Ref } from 'vue';
+import { posSaleKey } from 'src/utils/posSale';
+import { computed, inject, ref, watch } from 'vue';
 
 type MenuAction = {
   name: ModalName;
@@ -50,8 +44,7 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [name: ModalName] }>();
 const open = defineModel<boolean>('open', { required: true });
 
-const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
-const permissions = inject(posPermissionsKey)!;
+const posSale = inject(posSaleKey)!;
 const savedCount = ref(0);
 
 watch(open, async (isOpen) => {
@@ -82,20 +75,20 @@ const actions = computed(() => {
       name: 'LoyaltyProgram',
       label: t`Loyalty Program`,
       icon: 'lucide-gift',
-      hidden: !isLoyaltyOffered(sinvDoc.value),
+      hidden: !posSale.offers.loyalty,
     },
     {
       name: 'CouponCode',
       label: t`Coupon code`,
       icon: 'lucide-ticket-percent',
       count: props.appliedCouponsCount,
-      hidden: !isCouponOffered(sinvDoc.value, permissions.value),
+      hidden: !posSale.offers.coupon,
     },
     {
       name: 'PriceList',
       label: t`Price List`,
       icon: 'lucide-tags',
-      hidden: !isPriceListOffered(sinvDoc.value),
+      hidden: !posSale.offers.priceList,
     },
     {
       name: 'ItemEnquiry',

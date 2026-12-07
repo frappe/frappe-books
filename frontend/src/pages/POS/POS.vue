@@ -54,7 +54,7 @@
       @search="handleItemSearch"
       @add-item="addItem"
       @set-customer="setCustomer"
-      @hold="saveInvoiceAction"
+      @hold="holdSale"
       @pay="handlePaymentAction"
     />
     <div v-else-if="!isMobile" class="flex min-h-0 flex-1">
@@ -91,7 +91,7 @@
               size="xs"
               variant="ghost"
               icon-left="lucide-trash-2"
-              @click="clearValues"
+              @click="clearCart"
             >
               {{ t`Clear cart` }}
             </POSActionButton>
@@ -134,7 +134,7 @@
             :is-return="!!sinvDoc.isReturn"
             :is-submitted="sinvDoc.isSubmitted"
             :grand-total="getAmountToPay(sinvDoc as SalesInvoice)"
-            @save="saveInvoiceAction"
+            @save="holdSale"
             @pay="handlePaymentAction"
           />
         </div>
@@ -166,7 +166,7 @@
     <SavedInvoiceModal
       :open-modal="openSavedInvoiceModal"
       @toggle-modal="toggleModal('SavedInvoice', false)"
-      @selected-invoice-name="selectedInvoiceName"
+      @selected-invoice-name="resumeSale"
     />
     <CouponCodeModal
       :open-modal="openCouponCodeModal"
@@ -193,7 +193,7 @@
     />
     <ReturnSalesInvoiceModal
       :open-modal="openReturnSalesInvoiceModal"
-      @selected-return-invoice="selectedReturnInvoice"
+      @selected-return-invoice="startReturn"
       @toggle-modal="toggleModal('ReturnSalesInvoice', false)"
     />
     <KeyboardModal
@@ -213,7 +213,6 @@ import {
   dialog,
 } from 'frappe-ui';
 import { t } from 'fyo';
-import { getErrorMessage } from 'src/utils';
 import { DateTime } from 'luxon';
 import { fyo } from 'src/initFyo';
 import MobilePOS from './MobilePOS.vue';
@@ -237,7 +236,6 @@ import ClosePOSShiftModal from './ClosePOSShiftModal.vue';
 import BatchSelectionModal from './BatchSelectionModal.vue';
 import LoyaltyProgramModal from './LoyaltyProgramModal.vue';
 import ReturnSalesInvoiceModal from './ReturnSalesInvoiceModal.vue';
-import { ModelNameEnum } from 'models/types';
 import { showDialog, showToast } from 'src/utils/interactive';
 import { isMobile } from 'src/utils/viewport';
 import { getPrintRoute, routeTo, toggleSidebar } from 'src/utils/ui';
@@ -245,7 +243,7 @@ import { shortcutsKey } from 'src/utils/injectionKeys';
 import PageHeader from 'src/components/PageHeader.vue';
 import { computed, defineComponent, inject, nextTick, shallowRef } from 'vue';
 import { ModalName, modalNames } from 'src/components/POS/types';
-import { reportCartError } from 'src/utils/posErrors';
+import { reportCartError, reportPOSError } from 'src/utils/posErrors';
 import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
@@ -253,41 +251,29 @@ import {
   getPOSItemFilters,
   getPOSItemRecords,
   getListedPOSItems,
-  validatePOSCheckout,
   isTypingInField,
   getQuickQtyBuffer,
   getAmountToPay,
   loadPricingRuleTitles,
 } from 'src/utils/pos';
-import { posCheckoutKey, usePOSCheckout } from 'src/utils/posCheckout';
-import {
-  canApplyCoupon,
-  canRedeemLoyalty,
-  isPriceListOffered,
-  redeemLoyaltyPoints,
-} from 'src/utils/posDiscounts';
+import { posCheckoutKey, type POSCheckoutResult } from 'src/utils/posCheckout';
+import { redeemLoyaltyPoints } from 'src/utils/posDiscounts';
 import {
   addToCart,
   getTotalQuantity,
   setCartQuantity,
-  whenCartSettled,
   type CartAddition,
 } from 'src/utils/posCart';
+import { posSaleKey, usePOSSale } from 'src/utils/posSale';
 import {
   getItemVisibility,
   getPOSPermissions,
   getPOSProfile,
   posPermissionsKey,
   validateIsPosSettingsSet,
-  type POSPermissions,
 } from 'src/utils/posSetup';
 import { usePOSShift } from 'src/utils/posShift';
-import {
-  forgetFrappeDoc,
-  getFrappeDoc,
-  getMappedDoc,
-  newFrappeDoc,
-} from 'src/frappe/documents';
+import { forgetFrappeDoc } from 'src/frappe/documents';
 import { getItemQtyMap } from 'models/inventory/posStock';
 import { POSItem, ItemQtyMap } from 'src/components/POS/types';
 import { filterPOSItems, getScannedItem } from 'src/utils/posItemSearch';
@@ -325,22 +311,22 @@ export default defineComponent({
   provide() {
     return {
       doc: computed(() => this.sinvDoc),
-      sinvDoc: computed(() => this.sinvDoc),
-      appliedCoupon: computed(() => this.sinvDoc.coupon_code),
       isDiscountingEnabled: computed(() => this.isDiscountingEnabled),
       [posPermissionsKey]: computed(() => this.permissions),
-      [posCheckoutKey]: this.posCheckout,
+      [posSaleKey]: this.posSale,
+      [posCheckoutKey]: this.posSale.checkout,
     };
   },
   setup() {
-    // Docs are reactive themselves; the ref follows which sale is open.
-    const sinvDoc = shallowRef({} as SalesInvoice);
+    const posProfile = shallowRef<POSProfile | null>(null);
+    const permissions = computed(() => getPOSPermissions(posProfile.value));
     return {
       isMobile,
       shortcuts: inject(shortcutsKey),
       shift: usePOSShift(),
-      sinvDoc,
-      posCheckout: usePOSCheckout(() => sinvDoc.value),
+      posProfile,
+      permissions,
+      posSale: usePOSSale(() => permissions.value),
     };
   },
   data() {
@@ -363,9 +349,7 @@ export default defineComponent({
 
       itemSearchTerm: '',
       selectedItemGroup: '',
-      defaultCustomer: undefined as string | undefined,
 
-      posProfile: null as POSProfile | null,
       itemQtyMap: {} as ItemQtyMap,
       quickQtyActive: false,
       quickQtyBuffer: '' as string,
@@ -381,8 +365,8 @@ export default defineComponent({
     };
   },
   computed: {
-    permissions(): POSPermissions {
-      return getPOSPermissions(this.posProfile as POSProfile | null);
+    sinvDoc(): SalesInvoice {
+      return this.posSale.sale;
     },
     isDiscountingEnabled(): boolean {
       return fyo.isFeatureOn('enable_discounts_and_margin');
@@ -436,11 +420,7 @@ export default defineComponent({
       return t`Shift opened ${time}`;
     },
     disablePayButton(): boolean {
-      if (!this.sinvDoc.items?.length || !this.sinvDoc.customer) {
-        return true;
-      }
-
-      return false;
+      return !this.posSale.isReady;
     },
   },
   watch: {
@@ -561,19 +541,13 @@ export default defineComponent({
       return items.filter((row) => !row.is_free_item).at(-1);
     },
     async setCustomer(value: string) {
-      if (!value) {
-        this.sinvDoc.customer = '';
-        return;
-      }
-
-      // Set as the user's choice, which previews keep instead of the POS customer.
-      await this.sinvDoc.set('customer', value);
+      await this.posSale.setCustomer(value).catch(reportPOSError);
     },
 
     /** The shift, a new sale and the items. */
     async loadPOS() {
       await this.shift.refresh();
-      await this.setDefaultCustomer();
+      await this.posSale.startSale().catch(reportPOSError);
       await this.loadPOSProfile();
       await this.setItemQtyMap();
       await this.setItems();
@@ -617,7 +591,7 @@ export default defineComponent({
       });
 
       this.shortcuts?.shift.set(COMPONENT_NAME, ['KeyP'], () => {
-        if (isPriceListOffered(this.sinvDoc)) {
+        if (this.posSale.offers.priceList) {
           this.openModalFromShortcut('PriceList');
         }
       });
@@ -628,7 +602,7 @@ export default defineComponent({
 
       this.shortcuts?.pmodShift.set(COMPONENT_NAME, ['Backspace'], async () => {
         if (!this.closeOpenModal()) {
-          await this.clearValues();
+          await this.clearCart();
         }
       });
 
@@ -642,21 +616,20 @@ export default defineComponent({
         if (
           !this.hasAnyOpenModal() &&
           !this.sinvDoc.isSubmitted &&
-          this.sinvDoc.customer &&
-          this.sinvDoc.items?.length
+          this.posSale.isReady
         ) {
-          await this.saveOrder();
+          await this.holdSale();
         }
       });
 
       this.shortcuts?.shift.set(COMPONENT_NAME, ['KeyL'], () => {
-        if (canRedeemLoyalty(this.sinvDoc)) {
+        if (this.posSale.canRedeemLoyalty) {
           this.openModalFromShortcut('LoyaltyProgram');
         }
       });
 
       this.shortcuts?.shift.set(COMPONENT_NAME, ['KeyC'], () => {
-        if (canApplyCoupon(this.sinvDoc, this.permissions)) {
+        if (this.posSale.canApplyCoupon) {
           this.openModalFromShortcut('CouponCode');
         }
       });
@@ -667,30 +640,29 @@ export default defineComponent({
         this.toggleModal(modal, true);
       }
     },
-    async saveOrder() {
+    /** Holds a ready sale to resume later; whether it held. */
+    async holdSale(): Promise<boolean> {
+      if (!this.posSale.isReady) {
+        this.showValidationToast('saving');
+        return false;
+      }
+
+      const sale = this.sinvDoc;
       try {
-        await whenCartSettled(this.sinvDoc as SalesInvoice);
-        await this.validate();
-        await this.sinvDoc.sync();
+        if (!(await this.posSale.hold())) {
+          return false;
+        }
       } catch (error) {
-        return showToast({
-          type: 'error',
-          message: getErrorMessage(error as Error),
-        });
+        reportPOSError(error);
+        return false;
       }
 
       showToast({
         type: 'success',
-        message: t`Sales Invoice ${this.sinvDoc.name as string} is Saved`,
+        message: t`Sales Invoice ${sale.name as string} is Saved`,
         duration: 'short',
       });
-
-      const savedDoc = this.sinvDoc as SalesInvoice;
-      try {
-        await this.afterSync();
-      } catch (error) {
-        this.fyo.reportDocumentActionWarning(savedDoc, 'save', [error]);
-      }
+      return true;
     },
     async setItemGroup(itemGroupName: string) {
       this.selectedItemGroup = itemGroupName;
@@ -708,16 +680,8 @@ export default defineComponent({
 
       this.items = getListedPOSItems(items, this.itemQtyMap, hideUnavailable);
     },
-    async selectedReturnInvoice(invoiceName: string) {
-      const invoice = await getFrappeDoc(
-        ModelNameEnum.SalesInvoice,
-        invoiceName
-      );
-      this.sinvDoc = (await getMappedDoc(
-        invoice,
-        ModelNameEnum.SalesInvoice,
-        'make_return'
-      )) as SalesInvoice;
+    async startReturn(invoice: string) {
+      await this.posSale.startReturn(invoice);
     },
     toggleView() {
       this.tableView = !this.tableView;
@@ -726,23 +690,8 @@ export default defineComponent({
       await this.shift.refresh();
       this.toggleModal('ShiftClose', false);
     },
-    /** A new sale for the POS customer, whom the server's preview picks. */
-    async setDefaultCustomer() {
-      this.sinvDoc = newFrappeDoc(ModelNameEnum.SalesInvoice, {
-        is_pos: true,
-      }) as SalesInvoice;
-      await this.previewInvoice();
-      this.defaultCustomer = this.sinvDoc.customer ?? '';
-    },
     async setItemQtyMap() {
       this.itemQtyMap = await getItemQtyMap();
-    },
-    /** A new POS sale for the POS customer the server picked; the server bills it to the POS account. */
-    setSinvDoc() {
-      this.sinvDoc = newFrappeDoc(ModelNameEnum.SalesInvoice, {
-        is_pos: true,
-        customer: this.defaultCustomer,
-      }) as SalesInvoice;
     },
     /** Turning redemption on asks for the points; off clears them. */
     async setLoyalty(on: boolean) {
@@ -753,26 +702,19 @@ export default defineComponent({
       await this.setLoyaltyPoints(0);
     },
     async setLoyaltyPoints(value: number) {
-      try {
-        await redeemLoyaltyPoints(this.sinvDoc, value);
-      } catch (error) {
-        showToast({ type: 'error', message: getErrorMessage(error as Error) });
-      }
+      await redeemLoyaltyPoints(this.sinvDoc, value).catch(reportPOSError);
     },
-    /** Opens a held sale; a submitted one goes on to its payment. */
-    async selectedInvoiceName(invoice: { name: string; docstatus: number }) {
-      const doc = await getFrappeDoc(ModelNameEnum.SalesInvoice, invoice.name);
-      // A sale left with unsaved edits reopens as saved.
-      if (doc.dirty) {
-        await doc.load();
+    /** Resumes a held sale; a submitted one goes on to its payment. */
+    async resumeSale({ name }: { name: string }) {
+      try {
+        await this.posSale.resume(name);
+      } catch (error) {
+        reportPOSError(error);
+        return;
       }
 
-      this.sinvDoc = doc as SalesInvoice;
-      // A held sale's points are counted again; no preview runs as it opens.
-      await this.sinvDoc.loadLoyaltyPoints();
       this.toggleModal('SavedInvoice', false);
-
-      if (invoice.docstatus === 1) {
+      if (this.sinvDoc.isSubmitted) {
         this.toggleModal('Payment');
       }
     },
@@ -820,45 +762,50 @@ export default defineComponent({
       }).catch(reportCartError);
     },
 
+    /** Submits or pays the sale; once it is done, the rest only warns and the next sale starts. */
     async createTransaction(shouldPrint = false, pay = false) {
+      const sale = this.sinvDoc;
+      const isPayingSubmitted = sale.isSubmitted;
+      const print = () => routeTo(getPrintRoute(sale.schemaName, sale.name!));
+      let result: POSCheckoutResult;
       try {
-        await this.completeSale(pay);
-        this.closeAllModals();
-        await nextTick();
-
-        if (shouldPrint) {
-          await routeTo(
-            getPrintRoute(this.sinvDoc.schemaName, this.sinvDoc.name!)
-          );
-        }
-
-        await this.afterTransaction();
-        await this.setItems();
+        result = await this.posSale.checkOut(pay, [
+          () => this.closePayment(),
+          ...(shouldPrint ? [print] : []),
+          () => this.refreshItems(),
+        ]);
       } catch (error) {
-        showToast({
-          type: 'error',
-          message: getErrorMessage(error as Error),
-        });
+        reportPOSError(error);
+        return;
       }
+
+      this.announceCheckout(result, isPayingSubmitted);
     },
-    /** Submits or pays the sale; its payments are named once the server says which. */
-    async completeSale(pay: boolean) {
-      const isPayingSubmitted = this.sinvDoc.isSubmitted;
-      const { invoice, payments } = await this.posCheckout.checkout({ pay });
+    async closePayment() {
+      this.closeAllModals();
+      await nextTick();
+    },
+    async refreshItems() {
+      await this.setItemQtyMap();
+      await this.setItems();
+    },
+    /** Says the sale is submitted, or paid; its payments are named once the server says which. */
+    announceCheckout(
+      { invoice, payments }: POSCheckoutResult,
+      isPayingSubmitted: boolean
+    ) {
       if (!isPayingSubmitted) {
         this.showSaleToast(invoice);
       }
 
-      // The sale is done; a failed lookup must not keep its cart open.
+      // The sale is done; a failed lookup only says so.
       payments
         .then((names) =>
           isPayingSubmitted
             ? this.showPaymentToast(names)
             : this.showSaleToast(invoice, names)
         )
-        .catch((error) =>
-          showToast({ type: 'error', message: getErrorMessage(error as Error) })
-        );
+        .catch(reportPOSError);
     },
     showPaymentToast(payments: string[]) {
       if (!payments.length) {
@@ -882,20 +829,8 @@ export default defineComponent({
         duration: 'short',
       });
     },
-    async afterSync() {
-      await this.clearValues();
-      this.setSinvDoc();
-    },
-    async afterTransaction() {
-      await this.setItemQtyMap();
-      if (this.sinvDoc.isSubmitted) {
-        await this.clearValues();
-        this.setSinvDoc();
-      }
-    },
-    async clearValues() {
-      this.setSinvDoc();
-      this.posCheckout.reset();
+    async clearCart() {
+      await this.posSale.startSale().catch(reportPOSError);
       await this.setItems();
     },
     toggleModal(modal: ModalName, value?: boolean) {
@@ -908,16 +843,6 @@ export default defineComponent({
     closeAllModals() {
       for (const modal of modalNames) {
         this[`open${modal}Modal`] = false;
-      }
-    },
-    async validate() {
-      await validatePOSCheckout(this.sinvDoc as SalesInvoice);
-    },
-    async previewInvoice() {
-      try {
-        await this.sinvDoc.preview();
-      } catch (error) {
-        showToast({ type: 'error', message: getErrorMessage(error as Error) });
       }
     },
     async routeToSinvList() {
@@ -986,7 +911,7 @@ export default defineComponent({
     },
     /** POS stays cached when left, so the sale is cleared before leaving. */
     async discardAndContinue() {
-      await this.clearValues();
+      await this.clearCart();
       await routeTo('/list/SalesInvoice');
     },
     async saveAndContinue() {
@@ -994,7 +919,7 @@ export default defineComponent({
         throw new Error(t`Please add a customer before saving`);
       }
 
-      await this.saveInvoiceAction();
+      await this.holdSale();
       await routeTo('/list/SalesInvoice');
     },
     showValidationToast(method: string) {
@@ -1012,14 +937,14 @@ export default defineComponent({
       });
     },
     openCouponCode() {
-      if (!canApplyCoupon(this.sinvDoc, this.permissions)) {
+      if (!this.posSale.canApplyCoupon) {
         return this.showValidationToast('applying coupon');
       }
 
       this.toggleModal('CouponCode', true);
     },
     openLoyaltyProgram() {
-      if (!canRedeemLoyalty(this.sinvDoc)) {
+      if (!this.posSale.canRedeemLoyalty) {
         return this.showValidationToast('applying loyalty points');
       }
 
@@ -1038,20 +963,13 @@ export default defineComponent({
       this.toggleModal(modal, true);
     },
 
-    async saveInvoiceAction() {
-      if (!this.sinvDoc.items?.length || !this.sinvDoc.customer) {
-        this.showValidationToast('saving');
-        return;
-      }
-      await this.saveOrder();
-    },
     cancelPayment() {
       (
         this.$refs.payment as InstanceType<typeof PaymentModal>
       ).cancelTransaction();
     },
     handlePaymentAction() {
-      if (!this.sinvDoc.items?.length || !this.sinvDoc.customer) {
+      if (!this.posSale.isReady) {
         this.showValidationToast('payment');
         return;
       }

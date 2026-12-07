@@ -121,7 +121,6 @@ import {
 } from 'frappe-ui/list';
 import type { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
 import NumberStepper from 'src/components/POS/NumberStepper.vue';
 import POSActionButton from 'src/components/POS/POSActionButton.vue';
@@ -140,7 +139,8 @@ import {
   setCartQuantity,
 } from 'src/utils/posCart';
 import { reportCartError } from 'src/utils/posErrors';
-import { computed, inject, type Ref } from 'vue';
+import { posSaleKey } from 'src/utils/posSale';
+import { computed, inject, toRef } from 'vue';
 
 /** The cart sheet: customer, lines with quantity steppers, totals, Hold and Pay; a submitted sale only pays. */
 defineProps<{
@@ -157,7 +157,7 @@ defineEmits<{
   pay: [];
 }>();
 
-const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
+const sinvDoc = toRef(inject(posSaleKey)!, 'sale');
 
 const totals = computed<(CostLine & { strong?: boolean })[]>(() => [
   ...getCostLines(sinvDoc.value),

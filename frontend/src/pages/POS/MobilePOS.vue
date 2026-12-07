@@ -130,7 +130,6 @@ import {
 } from 'frappe-ui';
 import type { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { POSItem } from 'src/components/POS/types';
 import { fyo } from 'src/initFyo';
 import EmptyState from 'src/components/EmptyState.vue';
@@ -138,6 +137,7 @@ import MobileFooter from 'src/mobile/MobileFooter.vue';
 import BarcodeScanButton from 'src/mobile/scan/BarcodeScanButton.vue';
 import { getItemInitials, getPayableTotal } from 'src/utils/pos';
 import { getQuantityByItem } from 'src/utils/posCart';
+import { posSaleKey } from 'src/utils/posSale';
 import {
   computed,
   inject,
@@ -145,8 +145,8 @@ import {
   reactive,
   ref,
   shallowRef,
+  toRef,
   watch,
-  type Ref,
 } from 'vue';
 import MobilePOSCart from './MobilePOSCart.vue';
 import MobilePOSLineSheet from './MobilePOSLineSheet.vue';
@@ -168,7 +168,7 @@ const emit = defineEmits<{
   pay: [];
 }>();
 
-const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
+const sinvDoc = toRef(inject(posSaleKey)!, 'sale');
 const sheet = ref<'cart' | 'line' | null>(null);
 const editingRow = shallowRef<SalesInvoiceItem | null>(null);
 const brokenImages = reactive(new Set<string>());

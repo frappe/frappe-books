@@ -225,7 +225,6 @@ import {
   Icon as FrappeIcon,
   Switch as FrappeSwitch,
 } from 'frappe-ui';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { Money } from 'pesa';
 import Currency from 'src/components/Controls/Currency.vue';
 import Data from 'src/components/Controls/Data.vue';
@@ -236,9 +235,8 @@ import { fyo } from 'src/initFyo';
 import MobileFooter from 'src/mobile/MobileFooter.vue';
 import { getCostLines, getTotalQuantity } from 'src/utils/pos';
 import { posCheckoutKey } from 'src/utils/posCheckout';
-import { isCouponOffered, isLoyaltyOffered } from 'src/utils/posDiscounts';
-import { posPermissionsKey } from 'src/utils/posSetup';
-import { computed, inject, useId, type Ref } from 'vue';
+import { posSaleKey } from 'src/utils/posSale';
+import { computed, inject, toRef, useId } from 'vue';
 
 /** The phone payment screen, inside PaymentModal; the POS checkout owns its tender. */
 defineProps<{ appliedCouponsCount: number }>();
@@ -251,19 +249,17 @@ defineEmits<{
   submit: [];
 }>();
 
-const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
+const posSale = inject(posSaleKey)!;
+const sinvDoc = toRef(posSale, 'sale');
 const posCheckout = inject(posCheckoutKey)!;
-const permissions = inject(posPermissionsKey)!;
 
 const labelId = useId();
 const isSplit = computed(() => posCheckout.tenders.length > 1);
 // A split payment names each tender, as the desktop dialog does.
 const getTenderLabel = (index: number) =>
   isSplit.value ? t`Payment ${index + 1}` : t`Payment method`;
-const showLoyalty = computed(() => isLoyaltyOffered(sinvDoc.value));
-const showCoupon = computed(() =>
-  isCouponOffered(sinvDoc.value, permissions.value)
-);
+const showLoyalty = computed(() => posSale.offers.loyalty);
+const showCoupon = computed(() => posSale.offers.coupon);
 
 const summary = computed(() => {
   const quantity = getTotalQuantity(sinvDoc.value.items ?? []);

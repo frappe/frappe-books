@@ -52,12 +52,12 @@ import {
 } from 'frappe-ui';
 import { isMobile } from 'src/utils/viewport';
 import Modal from 'src/components/POS/POSDialog.vue';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
-import { defineComponent, inject } from 'vue';
+import { defineComponent, inject, toRef } from 'vue';
 import { t } from 'fyo';
 import Int from 'src/components/Controls/Int.vue';
 import { getErrorMessage } from 'src/utils';
 import { redeemLoyaltyPoints } from 'src/utils/posDiscounts';
+import { posSaleKey } from 'src/utils/posSale';
 
 export default defineComponent({
   name: 'LoyaltyProgramModal',
@@ -77,7 +77,7 @@ export default defineComponent({
   setup() {
     return {
       isMobile,
-      sinvDoc: inject('sinvDoc') as SalesInvoice,
+      sinvDoc: toRef(inject(posSaleKey)!, 'sale'),
     };
   },
   data() {

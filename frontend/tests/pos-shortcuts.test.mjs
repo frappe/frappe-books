@@ -17,10 +17,11 @@ function getPOS() {
       items: [{ item_code: 'Pen' }],
       isSubmitted: false,
     },
+    posSale: { isReady: true },
     openPriceListModal: true,
     calls: [],
-    saveOrder: async () => pos.calls.push('save'),
-    clearValues: async () => pos.calls.push('clear'),
+    holdSale: async () => pos.calls.push('save'),
+    clearCart: async () => pos.calls.push('clear'),
   };
   pos.setShortcuts();
   return { pos, press: (key) => shortcuts[`pmodShift+${key}`]() };

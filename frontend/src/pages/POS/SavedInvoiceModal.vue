@@ -62,10 +62,9 @@
 import Modal from 'src/components/POS/POSDialog.vue';
 import InvoiceSelectionTable from 'src/components/POS/InvoiceSelectionTable.vue';
 import type { DocValueMap } from 'fyo/core/types';
-import { defineComponent, inject } from 'vue';
+import { defineComponent } from 'vue';
 import { Field } from 'schemas/types';
 import type { Filter } from 'src/frappe/api';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { getPOSInvoiceFields, getPOSInvoices } from 'src/utils/pos';
 import {
   Badge as FrappeBadge,
@@ -99,7 +98,7 @@ export default defineComponent({
   },
   emits: ['toggleModal', 'selectedInvoiceName'],
   setup() {
-    return { isMobile, sinvDoc: inject('sinvDoc') as SalesInvoice };
+    return { isMobile };
   },
   data() {
     return {

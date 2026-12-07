@@ -85,6 +85,11 @@ export async function validateSinv(sinvDoc: SalesInvoice) {
   }
 }
 
+/** Whether a sale can be held or paid: it has items and a customer, which the server requires. */
+export function isSaleReady(sale: SalesInvoice): boolean {
+  return !!sale.items?.length && !!sale.customer;
+}
+
 /** Checks a POS checkout. A submitted invoice has shipped, so a payment retry skips the check. */
 export async function validatePOSCheckout(sinvDoc: SalesInvoice) {
   if (sinvDoc.isSubmitted) {

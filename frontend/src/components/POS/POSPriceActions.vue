@@ -28,14 +28,8 @@
 <script setup lang="ts">
 import { Button as FrappeButton } from 'frappe-ui';
 import { t } from 'fyo';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
-import {
-  isCouponOffered,
-  isLoyaltyOffered,
-  isPriceListOffered,
-} from 'src/utils/posDiscounts';
-import { posPermissionsKey } from 'src/utils/posSetup';
-import { computed, inject, type Ref } from 'vue';
+import { posSaleKey } from 'src/utils/posSale';
+import { computed, inject, toRef } from 'vue';
 
 /** Coupon, loyalty and price list actions, each shown when the POS offers it on the sale. */
 const props = defineProps<{ appliedCouponsCount?: number }>();
@@ -45,14 +39,12 @@ defineEmits<{
   openPriceList: [];
 }>();
 
-const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
-const permissions = inject(posPermissionsKey)!;
+const posSale = inject(posSaleKey)!;
+const sinvDoc = toRef(posSale, 'sale');
 
-const showCoupon = computed(() =>
-  isCouponOffered(sinvDoc.value, permissions.value)
-);
-const showLoyalty = computed(() => isLoyaltyOffered(sinvDoc.value));
-const showPriceList = computed(() => isPriceListOffered(sinvDoc.value));
+const showCoupon = computed(() => posSale.offers.coupon);
+const showLoyalty = computed(() => posSale.offers.loyalty);
+const showPriceList = computed(() => posSale.offers.priceList);
 
 const couponLabel = computed(() => {
   const count = props.appliedCouponsCount ?? 0;

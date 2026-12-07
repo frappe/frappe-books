@@ -16,6 +16,8 @@ const paymentMethods = [
 ];
 
 let isNextLookupDenied = false;
+/** What the server's next preview fills besides what it was sent. */
+let previewFills = {};
 const requests = await loadFrappeModels(frappeModels, respond);
 fyo.singles.AccountingSettings = {};
 
@@ -41,7 +43,11 @@ function respond({ path, body }) {
   }
   if (path.endsWith('run_doc_method')) {
     const docstatus = body.method === 'submit' ? 1 : 0;
-    return { docs: [{ ...withServerDefaults(body.document), docstatus }] };
+    const fills = previewFills;
+    previewFills = {};
+    return {
+      docs: [{ ...withServerDefaults(body.document), ...fills, docstatus }],
+    };
   }
   return { data: [] };
 }
@@ -158,6 +164,17 @@ test('an amount still at what was due follows a coupon or points that change it'
   sale.outstanding_amount = fyo.pesa(400);
   await settle();
   assert.equal(checkout.tenders[0].amount.float, 1000);
+});
+
+test('a checkout pays what is due once the last edit is filled', async () => {
+  const sale = makeSale();
+  const checkout = await startCheckout(sale, 'Card');
+  previewFills = { grand_total: 600, outstanding_amount: 600 };
+  await sale.set('customer', 'Ravi');
+
+  await checkout.checkout({ pay: true });
+
+  assert.equal(Number(getInserted().payments[0].amount), 600);
 });
 
 test('a tender can pay once it has a method, an amount and what the method needs', async () => {

@@ -4,6 +4,8 @@ import { ModelNameEnum, ModeOfPaymentType } from 'models/types';
 import { getAllDocuments } from 'src/frappe/api';
 import type { FrappeDoc } from 'src/frappe/document';
 import { getFrappeDoc, newFrappeDoc } from 'src/frappe/documents';
+import { t } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
 import { call } from 'src/web/api';
 import { computed, reactive, shallowRef } from 'vue';
 
@@ -57,7 +59,16 @@ export function usePOSShift() {
     /** A draft that closes the open shift; its preview starts the count from the opening one. The count takes the methods as they are now. */
     async newClosing() {
       await refresh();
-      return newDraft<POSClosingEntry>(ModelNameEnum.POSClosingEntry);
+      if (!openShift.value) {
+        throw new ValidationError(t`The shift is already closed.`);
+      }
+
+      // Without its preview, a closing has no expected amounts to count against.
+      const draft = newFrappeDoc(
+        ModelNameEnum.POSClosingEntry
+      ) as POSClosingEntry;
+      await draft.preview();
+      return draft;
     },
     /** Saves and submits a draft, which opens or closes the shift. */
     async submit(draft: POSOpeningEntry | POSClosingEntry) {

@@ -122,6 +122,23 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 		second.insert().submit()
 		self.assertEqual(invoice.db_get("is_fully_returned"), 1)
 
+	def test_an_invoice_with_nothing_left_to_return_maps_no_return(self):
+		invoice = self._invoice_of_one_item_at_two_rates()
+		for row in invoice.items:
+			credit_note = map_return(invoice.doctype, invoice.name)
+			credit_note.set(
+				"items", [item for item in credit_note.items if item.sales_invoice_item == row.name]
+			)
+			credit_note.insert().submit()
+
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			f"{invoice.name} is already fully returned",
+			map_return,
+			invoice.doctype,
+			invoice.name,
+		)
+
 	def test_a_return_row_takes_back_at_most_its_original_rows_quantity_and_rate(self):
 		invoice = self._invoice_of_one_item_at_two_rates()
 

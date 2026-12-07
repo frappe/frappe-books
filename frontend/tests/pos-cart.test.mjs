@@ -29,6 +29,8 @@ let refusal;
 /** The network goes down as the server refuses that preview. */
 let isGoingOffline = false;
 let isOffline = false;
+/** Runs as the server checks stock, like a preview answered meanwhile. */
+let onStockCheck;
 const sales = [];
 const requests = await loadFrappeModels(
   frappeModels,
@@ -52,6 +54,9 @@ const requests = await loadFrappeModels(
     }
 
     if (path.endsWith('.get_sale_shortfalls')) {
+      const hook = onStockCheck;
+      onStockCheck = undefined;
+      hook?.();
       return { message: getShortfalls(body.items) };
     }
 
@@ -452,6 +457,18 @@ test('a refused edit is undone without the server, which may be gone', async (t)
 
   await assert.rejects(posCart.setCartUnit(row, 'Kg'), /Not now/);
   assert.equal(row.uom, 'Gram');
+});
+
+test('a quantity refused for stock gives back serial numbers a preview picked for it meanwhile', async () => {
+  stock = { [flour]: 3 };
+  setUOMConversions(false);
+  const [row] = makeSale([
+    { item_code: flour, stock_uom: 'Kg', stock_qty: 1, serial_no: 'S1' },
+  ]).items;
+  onStockCheck = () => (row.serial_no = 'S1\nS2\nS3');
+
+  await assert.rejects(posCart.setCartQuantity(row, 4));
+  assert.deepEqual([row.stock_qty, row.serial_no], [1, 'S1']);
 });
 
 test('a new row the server refuses is taken off the cart again', async () => {

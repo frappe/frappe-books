@@ -131,3 +131,28 @@ test('a failed submission callback cannot turn a posted document into a failed s
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0].action, 'submit');
 });
+
+test('a failed cancel listener cannot turn a cancelled document into a failed cancel', async () => {
+  const { entry, warnings } = await makeEntry(submitted);
+  await entry.submit();
+  stubFrappe(({ body }) => ({ docs: [{ ...body.document, docstatus: 2 }] }));
+  entry.change = async () => {
+    throw new Error('Display update failed');
+  };
+  let notified = false;
+  fyo.observer.once('cancel:Entry', () => {
+    throw new Error('List refresh failed');
+  });
+  fyo.observer.once('cancel:Entry', () => {
+    notified = true;
+  });
+
+  await entry.cancel();
+
+  assert.equal(entry.isCancelled, true);
+  assert.equal(notified, true);
+  assert.deepEqual(
+    warnings.map(({ action }) => action),
+    ['cancel', 'cancel']
+  );
+});

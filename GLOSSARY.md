@@ -54,7 +54,7 @@ _Avoid_: session, register
 A payment method of the Cash type; the counted drawer covers all of them.
 
 **Cart**:
-The rows of a POS sale and the rules for changing them: one quantity unit, the stock check and the serial numbers each row needs.
+The rows of a POS sale the cashier changes, and the rules for changing them: one quantity unit, the stock check and the serial numbers each row needs. A change the rules or the server refuse leaves the row as it was. Free rows the server adds are not the cashier's to change.
 _Avoid_: order, selected items
 
 **Tender**:

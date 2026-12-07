@@ -1095,9 +1095,12 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     this._preview.schedule(this);
   }
 
-  /** Previews now, for no caller to wait on, e.g. as a form opens; shows a failure as a toast, unless its form shows it. */
-  startPreview() {
-    void this._preview.start(this);
+  /**
+   * Previews now, e.g. as a form opens. A failure shows as a toast, unless
+   * the document's form shows it, so the promise never rejects.
+   */
+  startPreview(): Promise<void> {
+    return this._preview.start(this);
   }
 
   /** Resolves once the server filled the last edit: waits for a running preview and runs a scheduled one now. */

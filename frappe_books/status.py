@@ -74,7 +74,7 @@ def _payment_status(invoice) -> str:
 	outstanding = as_decimal(invoice.outstanding_amount)
 	if not outstanding:
 		return "Paid"
-	if outstanding == as_decimal(invoice.base_grand_total) - as_decimal(invoice.get("loyalty_amount")):
+	if outstanding == invoice.billable_total():
 		return "Unpaid"
 	return "Partly Paid"
 

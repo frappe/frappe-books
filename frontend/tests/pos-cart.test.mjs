@@ -401,6 +401,38 @@ test('every cashier edit waits for the server, and a refused one leaves the row 
   }
 });
 
+test('an undone edit is not sent as an edit, so a refused rate does not become a typed one', async () => {
+  stock = { [flour]: 10 };
+  setUOMConversions(false);
+  const edits = [
+    [
+      'price_list_rate',
+      (row) => posCart.setPOSRowValue(row, 'price_list_rate', fyo.pesa(30)),
+    ],
+    ['uom', (row) => posCart.setCartUnit(row, 'Kg')],
+  ];
+  for (const [field, edit] of edits) {
+    const sale = makeSale([
+      {
+        item_code: flour,
+        stock_uom: 'Kg',
+        uom: 'Gram',
+        stock_qty: 2,
+        price_list_rate: 40,
+      },
+    ]);
+    refusal = 'Not now';
+    await assert.rejects(edit(sale.items[0]), /Not now/, field);
+
+    requests.length = 0;
+    await sale.whenFilled();
+    assert.ok(
+      !getLastChanged().some((changed) => changed.endsWith(`.${field}`)),
+      field
+    );
+  }
+});
+
 test('a new row the server refuses is taken off the cart again', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);

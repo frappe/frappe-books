@@ -180,11 +180,9 @@ async function changeRow(
     fields.map((field) => [field, row[field] as DocValue])
   );
   const restorePreview = row.savePreviewState();
-  const sale = getSale(row);
-  await applyEdit(sale, edit, async () => {
+  await applyEdit(getSale(row), edit, async () => {
     Object.assign(row, previous);
     restorePreview();
-    sale.schedulePreview();
   });
 }
 

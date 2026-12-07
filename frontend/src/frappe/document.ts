@@ -1091,8 +1091,15 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   }
 
   /** See `PreviewTracker.saveState`; an undo uses it, so the server does not take the undo for an edit. */
-  savePreviewState() {
-    return this._preview.saveState();
+  savePreviewState(): () => void {
+    const restore = this._preview.saveState();
+    return () => {
+      restore();
+      const doc = this.parentdoc ?? this;
+      // A preview under way carries the undone values; its answer is dropped.
+      doc._edits += 1;
+      doc.schedulePreview();
+    };
   }
 
   /** Previews once edits pause, as the scheduler times it; see `setPreviewScheduler`. */

@@ -212,7 +212,7 @@
       <template #actions>
         <div class="flex items-center justify-between">
           <p class="text-sm text-ink-gray-6">
-            {{ t`${numColumnsPicked} fields selected` }}
+            {{ t`${importer.numColumnsPicked} fields selected` }}
           </p>
           <FrappeButton variant="solid" @click="showColumnPicker = false">{{
             t`Done`
@@ -440,22 +440,7 @@ export default defineComponent({
       return !this.file;
     },
     columnCount(): number {
-      if (!this.hasImporter) {
-        return 0;
-      }
-
-      if (!this.file) {
-        return this.numColumnsPicked;
-      }
-
-      if (!this.importer.valueMatrix.length) {
-        return this.importer.assignedTemplateFields.length;
-      }
-
-      return Math.min(
-        this.importer.assignedTemplateFields.length,
-        this.importer.valueMatrix[0].length,
-      );
+      return this.hasImporter ? this.importer.assignedTemplateFields.length : 0;
     },
     columnIterator(): number[] {
       return Array(this.columnCount)
@@ -464,9 +449,6 @@ export default defineComponent({
     },
     hasImporter(): boolean {
       return !!this.nullOrImporter;
-    },
-    numColumnsPicked(): number {
-      return [...this.importer.templateFieldsPicked.values()].filter(Boolean).length;
     },
     columnPickerFieldsMap(): Map<string, TemplateField[]> {
       const map: Map<string, TemplateField[]> = new Map();
@@ -574,27 +556,6 @@ export default defineComponent({
         fieldtype: 'Select',
         options,
       } as OptionField;
-    },
-    pickedArray(): string[] {
-      return [...this.importer.templateFieldsPicked.entries()]
-        .filter(([, picked]) => picked)
-        .map(([key]) => key);
-    },
-  },
-  watch: {
-    columnCount(val) {
-      if (!this.hasImporter) {
-        return;
-      }
-
-      const possiblyAssigned = this.importer.assignedTemplateFields.length;
-      if (val >= this.importer.assignedTemplateFields.length) {
-        return;
-      }
-
-      for (let i = val; i < possiblyAssigned; i++) {
-        this.importer.assignedTemplateFields[i] = null;
-      }
     },
   },
   activated(): void {

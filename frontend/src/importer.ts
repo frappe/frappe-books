@@ -109,10 +109,13 @@ export class Importer {
   fyo: Fyo;
 
   /**
-   * List of template fields that have been assigned a column, in
-   * the order they have been assigned.
+   * The template field of each grid column, or null for a column without
+   * one. Its length is the grid's width, which every row has.
    */
   assignedTemplateFields: (string | null)[];
+
+  /** Whether the grid's columns came from a file. */
+  hasFile = false;
 
   /**
    * Map of all the template fields that can be imported.
@@ -214,30 +217,45 @@ export class Importer {
       .map(getColumnLabel);
   }
 
-  /** Includes or leaves out a template field; leaving one out frees its column. */
+  /**
+   * Includes or leaves out a template field. Until there are rows, the
+   * columns are the picked fields. Then leaving a field out frees its
+   * columns, and picking one adds an empty column unless a file gave them.
+   */
   pickColumn(fieldKey: string, picked: boolean) {
     this.templateFieldsPicked.set(fieldKey, picked);
-    const index = this.assignedTemplateFields.indexOf(fieldKey);
-    if (picked || index < 0) {
+    if (!this.valueMatrix.length) {
+      this.assignedTemplateFields = this.getPickedFieldKeys();
       return;
     }
 
-    this.assignedTemplateFields[index] = null;
-    this.reassignTemplateFields();
+    if (!picked) {
+      this.unassign(fieldKey);
+    } else if (
+      !this.hasFile &&
+      !this.assignedTemplateFields.includes(fieldKey)
+    ) {
+      this.setTemplateField(this.assignedTemplateFields.length, fieldKey);
+    }
   }
 
-  /** Assigns the picked fields to the columns in order, until data is loaded. */
-  reassignTemplateFields() {
-    if (this.valueMatrix.length) {
-      return;
-    }
+  get numColumnsPicked(): number {
+    return this.getPickedFieldKeys().length;
+  }
 
-    const picked = [...this.templateFieldsPicked]
-      .filter(([, isPicked]) => isPicked)
+  getPickedFieldKeys(): string[] {
+    return [...this.templateFieldsPicked]
+      .filter(([, picked]) => picked)
       .map(([key]) => key);
-    this.assignedTemplateFields = this.assignedTemplateFields.map(
-      (_, index) => picked[index] ?? null
-    );
+  }
+
+  /** Frees each column assigned to a field. */
+  unassign(fieldKey: string) {
+    this.assignedTemplateFields.forEach((key, index) => {
+      if (key === fieldKey) {
+        this.setTemplateField(index, null);
+      }
+    });
   }
 
   /** Keeps only the rows at `indexes`, to import them again. */
@@ -402,6 +420,7 @@ export class Importer {
       return;
     }
 
+    this.hasFile = true;
     let startIndex = -1;
     let templateFieldsAssigned;
 

@@ -5,6 +5,8 @@ from frappe import client
 from frappe.api.v2 import count, read_doc
 from frappe.desk.query_report import get_report_doc
 from frappe.desk.search import search_link
+from frappe.model.base_document import get_controller
+from frappe.modules.utils import get_module_list
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 
@@ -18,6 +20,7 @@ from frappe_books.reports.dashboard import (
 from frappe_books.reports.financial_statements import get_account_balances
 from frappe_books.search import BooksSearch, build_search_index, search
 from frappe_books.tests.accounting import (
+	ensure_user,
 	make_account,
 	make_customer,
 	make_invoice,
@@ -78,6 +81,29 @@ BOOKS_USER = "books-user-permissions@example.com"
 MANAGER = "books-manager-permissions@example.com"
 CASHIER = "books-cashier-permissions@example.com"
 SYSTEM_MANAGER = "books-system-manager-permissions@example.com"
+NO_ROLE_USER = "books-no-role-permissions@example.com"
+# The DocTypes known to whitelist a preview, so an empty lookup cannot pass.
+PREVIEWED_DOCTYPES = {
+	"Books Sales Invoice",
+	"Books Purchase Invoice",
+	"Books Quotation",
+	"Books Payment Entry",
+	"Books Journal Entry",
+	"Books Stock Entry",
+	"Books Delivery Note",
+	"Books Purchase Receipt",
+	"Books Account",
+	"Books Item",
+	"Books Item Price",
+	"Books Price List",
+	"Books Pricing Rule",
+	"Books Coupon Code",
+	"Books Item Enquiry",
+	"Books Custom Form",
+	"Books Setup Wizard",
+	"Books POS Opening Entry",
+	"Books POS Closing Entry",
+}
 
 
 class IntegrationTestPermissions(IntegrationTestCase):
@@ -106,6 +132,16 @@ class IntegrationTestPermissions(IntegrationTestCase):
 			for role, rights in zip(ROLES, expected, strict=True):
 				with self.subTest(doctype=doctype, role=role):
 					self.assertEqual(_role_rights(doctype, role), rights)
+
+	def test_every_whitelisted_preview_refuses_a_user_without_the_right(self):
+		doctypes = _previewed_doctypes()
+		self.assertLessEqual(PREVIEWED_DOCTYPES, doctypes)
+		# Called directly, as /api/v2's own write check would hide a missing Books check.
+		documents = [frappe.new_doc(doctype) for doctype in sorted(doctypes)]
+		with self.set_user(ensure_user(NO_ROLE_USER)):
+			for doc in documents:
+				with self.subTest(doctype=doc.doctype):
+					self.assertRaises(frappe.PermissionError, doc.preview)
 
 	def test_books_user_submits_and_cancels_invoice(self):
 		invoice = self._make_invoice_as(BOOKS_USER)
@@ -339,6 +375,18 @@ def _set_pos_discount_limit(pos_enabled):
 	frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
 	frappe.db.set_single_value("Books Inventory Settings", "enable_point_of_sale", pos_enabled)
 	frappe.db.set_single_value("Books POS Settings", {"pos_profile": None, "allow_discount_change": 0})
+
+
+def _previewed_doctypes():
+	"""The Books DocTypes whose controller whitelists a preview."""
+	doctypes = frappe.get_all(
+		"DocType", filters={"module": ["in", get_module_list("frappe_books")], "istable": 0}, pluck="name"
+	)
+	return {
+		doctype
+		for doctype in doctypes
+		if getattr(get_controller(doctype), "preview", None) in frappe.whitelisted
+	}
 
 
 def _role_rights(doctype, role):

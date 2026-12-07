@@ -554,6 +554,25 @@ class IntegrationTestPricing(IntegrationTestCase):
 					**{field: price_list.name},
 				)
 
+	def test_a_purchase_row_takes_its_rate_from_the_buying_price_list(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
+		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")
+		item = make_item(self.income.name, self.expense.name, standard_rate=100)
+		price_list = make_price_list((item.name, "Unit", 70), selling=0, buying=1)
+		invoice = make_invoice(
+			"Books Purchase Invoice",
+			make_supplier(payable.name).name,
+			payable.name,
+			item.name,
+			self.expense.name,
+			buying_price_list=price_list.name,
+		)
+		invoice.items[0].price_list_rate = None
+
+		invoice.save()
+
+		self.assertEqual(invoice.items[0].price_list_rate, 70)
+
 	def test_price_list_rate_is_charged_per_the_rows_unit(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
 		box = frappe.get_doc({"doctype": "Books UOM", "uom_name": unique_name("Box")}).insert()

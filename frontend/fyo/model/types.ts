@@ -37,7 +37,7 @@ export type ChangeArg = { doc: FrappeDoc; changed?: string };
 
 export interface DocumentActionWarning {
   doc: FrappeDoc;
-  action: 'save' | 'submit';
+  action: 'save' | 'submit' | 'cancel';
   message: string;
   errors: unknown[];
 }

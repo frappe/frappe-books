@@ -76,7 +76,9 @@ export function usePOSSale(getPermissions: () => POSPermissions): POSSale {
     steps: AfterCommit[] = []
   ) {
     const errors: unknown[] = [];
-    for (const step of [...steps, startSale]) {
+    // A sale the cashier opened meanwhile stays open.
+    const next = sale.value === done ? [startSale] : [];
+    for (const step of [...steps, ...next]) {
       await step().catch((error: unknown) => errors.push(error));
     }
 

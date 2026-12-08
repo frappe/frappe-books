@@ -79,15 +79,31 @@ export async function runDocMethod(
   document: DocValues,
   kwargs?: Record<string, unknown>
 ): Promise<DocValues> {
-  const running = request('POST', ['method', 'run_doc_method'], {
+  return (await postDocMethod(method, document, kwargs)).docs![0];
+}
+
+/** Like `runDocMethod`, for a method that answers about the document: gives its answer. */
+export async function askDocMethod<T>(
+  method: string,
+  document: DocValues,
+  kwargs?: Record<string, unknown>
+): Promise<T> {
+  return (await postDocMethod<T>(method, document, kwargs)).data;
+}
+
+async function postDocMethod<T>(
+  method: string,
+  document: DocValues,
+  kwargs?: Record<string, unknown>
+) {
+  const running = request<T>('POST', ['method', 'run_doc_method'], {
     body: { method, document, kwargs },
   });
-  const { docs } = await checkLatest(
+  return await checkLatest(
     String(document.doctype),
     String(document.name),
     running
   );
-  return docs![0];
 }
 
 export async function getDocuments(

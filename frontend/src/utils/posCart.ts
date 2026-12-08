@@ -2,8 +2,7 @@ import { t } from 'fyo';
 import type { DocValue } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Item } from 'models/baseModels/Item/Item';
-import type { ItemQuantity } from 'models/inventory/insufficientStock';
-import { validatePOSStock } from 'models/inventory/posStock';
+import { getStockShortfalls } from 'models/inventory/stockShortfalls';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { ModelNameEnum } from 'models/types';
@@ -80,9 +79,7 @@ export function setCartBatch(row: SalesInvoiceItem, batch: string) {
       await row.set('batch_no', batch);
       // A return brings stock back.
       if (!row.isReturn) {
-        const sale = getSale(row);
-        const rows = getItemRows(sale, row.item_code, batch);
-        await validateStock(sale, row.item_code as string, batch, rows);
+        await validateStock(getSale(row), row.item_code as string, batch);
       }
     })
   );
@@ -228,10 +225,6 @@ async function addItemQuantity(
     return row;
   }
 
-  // A new row sells in the item's stock unit.
-  await validateStock(sale, item.name, batch, [
-    { item_code: item.name, batch_no: batch, stock_qty: quantity },
-  ]);
   return await addRow(sale, item.name, quantity, batch);
 }
 
@@ -249,9 +242,7 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
     await writeQuantity(row, field, quantity);
     // A return brings stock back.
     if (!row.isReturn) {
-      const sale = getSale(row);
-      const rows = getItemRows(sale, row.item_code, row.batch_no);
-      await validateStock(sale, row.item_code as string, row.batch_no, rows);
+      await validateStock(getSale(row), row.item_code as string, row.batch_no);
     }
   });
 }
@@ -444,20 +435,29 @@ async function writeQuantity(
   }
 }
 
-/** Checks the sale's POS location has the stock that `rows` of the item, from `batch`, need. */
+/**
+ * Checks the sale's POS location has the stock its rows of the item, from
+ * `batch`, need. Another item's shortfall does not block this edit.
+ */
 async function validateStock(
   sale: SalesInvoice,
   item: string,
-  batch: string | undefined,
-  rows: ItemQuantity[]
+  batch?: string | null
 ) {
   const doc = (await getFrappeDoc(ModelNameEnum.Item, item)) as Item;
   if (doc.has_batch_no && !batch) {
     throw new ValidationError(t`Please select a batch first`);
   }
 
-  if (doc.is_stock_item) {
-    await validatePOSStock(rows);
+  if (!doc.is_stock_item) {
+    return;
+  }
+
+  const shortfall = (await getStockShortfalls(sale)).find(
+    (row) => row.item_code === item && (row.batch_no ?? '') === (batch ?? '')
+  );
+  if (shortfall) {
+    throw new ValidationError(shortfall.message);
   }
 }
 
@@ -498,6 +498,7 @@ async function addRow(
     async () => {
       await row.set('item_code', item);
       await writeQuantity(row, getQuantityField(), quantity);
+      await validateStock(sale, item, batch);
     },
     () => sale.remove('items', sale.items!.indexOf(row))
   );

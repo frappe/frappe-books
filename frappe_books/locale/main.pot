@@ -833,10 +833,6 @@ msgstr ""
 msgid "Batch {0} does not belong to Item {1}"
 msgstr ""
 
-#: frontend/models/baseModels/InvoiceItem/InvoiceItem.ts:305
-msgid "Batch {0} only has {1} quantity available but {2} is required"
-msgstr ""
-
 #. Label of a Link in the Books Workspace
 #: frappe_books/frappe_books/workspace/books/books.json
 msgid "Batches"
@@ -4496,10 +4492,6 @@ msgstr ""
 
 #: frappe_books/accounting/returns.py:90
 msgid "Item {0} is not present in the original invoice."
-msgstr ""
-
-#: frontend/src/utils/pos.ts:289
-msgid "Item {0} is out of stock (quantity is zero)"
 msgstr ""
 
 #: frappe_books/inventory/stock.py:154

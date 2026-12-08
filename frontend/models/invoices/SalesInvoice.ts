@@ -8,7 +8,7 @@ import {
   ListViewSettings,
 } from 'fyo/model/types';
 import { getDocStatusListColumn, getInvoiceActions } from 'models/helpers';
-import { getInsufficientItems } from 'models/inventory/insufficientStock';
+import { getStockShortfalls } from 'models/inventory/stockShortfalls';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import type { SubmitWarning } from 'src/frappe/document';
@@ -139,13 +139,13 @@ export class SalesInvoice extends Invoice {
       return undefined;
     }
 
-    const insufficient = await getInsufficientItems(this);
-    if (!insufficient.length) {
+    const shortfalls = await getStockShortfalls(this);
+    if (!shortfalls.length) {
       return undefined;
     }
 
-    const list = insufficient
-      .map(({ item_code, stock_qty }) => `${item_code} (${stock_qty})`)
+    const list = shortfalls
+      .map(({ item_code, shortfall }) => `${item_code} (${shortfall})`)
       .join(', ');
     return {
       title: this.fyo.t`Insufficient quantity`,

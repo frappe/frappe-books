@@ -1,4 +1,5 @@
 import { t } from 'fyo';
+import type { DocValue } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Item } from 'models/baseModels/Item/Item';
 import type { ItemQuantity } from 'models/inventory/insufficientStock';
@@ -54,6 +55,19 @@ export function stepCartQuantity(row: SalesInvoiceItem, step: number) {
   return queueCartChange(getSale(row), () => stepQuantity(row, step));
 }
 
+/** Sets a cart row's serial numbers, one per line; they must cover its quantity. */
+export function setCartSerialNumbers(
+  row: SalesInvoiceItem,
+  serialNumbers: string
+) {
+  return queueCartChange(getSale(row), () =>
+    changeRow(row, ['serial_number'], async () => {
+      await row.set('serial_number', serialNumbers);
+      validateSerialNumberCount(row);
+    })
+  );
+}
+
 const cartChanges = new WeakMap<SalesInvoice, Promise<unknown>>();
 
 /** Runs `change` after the sale's earlier cart changes, so fast taps each read the cart the last one left. */
@@ -99,23 +113,35 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
   }
 
   const field = getQuantityField();
-  const previous = {
-    quantity: row.quantity,
-    transfer_quantity: row.transfer_quantity,
-  };
-  try {
+  await changeRow(row, [field, 'quantity'], async () => {
     await writeQuantity(row, field, quantity);
     // A return brings stock back.
     if (!row.isReturn) {
       const rows = getItemRows(getSale(row), row.item, row.batch);
       await validateStock(row.item as string, row.batch, rows);
     }
+  });
+}
 
-    // The server refuses some quantities too, such as part of a whole-number unit.
+/**
+ * Makes `edit` to the row and waits for the server to fill it. Any failure
+ * sets `fields` back; the first as an edit, so the next preview sends it.
+ */
+async function changeRow(
+  row: SalesInvoiceItem,
+  fields: string[],
+  edit: () => Promise<unknown>
+) {
+  const previous = Object.fromEntries(
+    fields.map((field) => [field, row[field] as DocValue])
+  );
+  try {
+    await edit();
+    // The server refuses some values too, such as part of a whole-number unit.
     await getSale(row).whenFilled();
   } catch (error) {
-    await row.set(field, previous[field]);
-    row.quantity = previous.quantity;
+    await row.set(fields[0], previous[fields[0]] ?? null);
+    Object.assign(row, previous);
     throw error;
   }
 }

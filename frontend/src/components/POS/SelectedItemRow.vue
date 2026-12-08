@@ -260,10 +260,10 @@ import {
   getPOSRowFieldLabel,
   isPOSRowFieldReadOnly,
   POSRowField,
+  setCartSerialNumbers,
   setCartUnit,
   setPOSRowValue,
   stepCartQuantity,
-  validateSerialNumberCount,
 } from 'src/utils/posCart';
 import { posPermissionsKey } from 'src/utils/posSetup';
 import { usePOSBatchQuantity } from 'src/utils/usePOSBatchQuantity';
@@ -425,10 +425,7 @@ export default defineComponent({
         return;
       }
 
-      await this.changeRow(async () => {
-        await this.row.set('serial_number', serialNumber);
-        validateSerialNumberCount(this.row);
-      });
+      await this.changeRow(() => setCartSerialNumbers(this.row, serialNumber));
     },
     async removeRow() {
       await this.row.parentdoc?.remove('items', this.row.idx as number);

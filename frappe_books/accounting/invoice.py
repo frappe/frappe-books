@@ -525,14 +525,15 @@ def _validate_row(row):
 		frappe.throw(_("Item quantity cannot be zero."))
 
 
-def validate_prices(invoice):
-	"""Rates and discounts within what a save keeps."""
-	for row in invoice.items:
+def validate_prices(invoice, rows=None):
+	"""Rates and discounts of the rows, all by default, within what a save keeps."""
+	rows = invoice.items if rows is None else rows
+	for row in rows:
 		if as_decimal(row.price_list_rate) < 0:
 			frappe.throw(_("Item rate cannot be negative."))
 		_validate_row_discount(invoice, row)
 	if invoice.discount_after_tax:
-		_validate_after_tax_discounts(invoice)
+		_validate_after_tax_discounts(invoice, rows)
 
 
 def _validate_row_discount(invoice, row):
@@ -546,12 +547,12 @@ def _validate_row_discount(invoice, row):
 		frappe.throw(_("Item discount amount cannot exceed the row rate."))
 
 
-def _validate_after_tax_discounts(invoice):
+def _validate_after_tax_discounts(invoice, rows):
 	"""A row's discount amount after tax takes at most the row's amount with its taxes; a percentage
 	of up to 100 cannot take more."""
 	calculation = TaxCalculation(invoice)
 	currency = invoice.get("currency")
-	for row in invoice.items:
+	for row in rows:
 		if as_decimal(row.discount_percentage):
 			continue
 		discount = as_decimal(row.discount_amount) * abs(as_decimal(row.qty))

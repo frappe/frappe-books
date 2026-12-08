@@ -94,6 +94,24 @@ test('the POS loads once as it first opens, and again each time it comes back', 
   assert.deepEqual(pos.loads, ['load', 'load']);
 });
 
+test('the POS settings are checked once a shift is open, also one opened at the counter', async () => {
+  const errors = [];
+  toast.error = (message) => errors.push(message);
+  fyo.singles.POSSettings = { inventory: 'Stores' };
+  const pos = makeLoadingPage();
+  pos.shift.isOpen = false;
+
+  await POS.activated.call(pos);
+  assert.deepEqual(errors, []);
+
+  // The open shift dialog loads the POS once the shift opens.
+  pos.shift.isOpen = true;
+  await pos.loadPOS();
+  assert.deepEqual(errors, [
+    'POS Counter Cash Account is not set. Please set it on POS Settings',
+  ]);
+});
+
 /** The POS page with its loading steps stubbed; each load refreshes the shift once. */
 function makeLoadingPage() {
   const loads = [];

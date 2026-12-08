@@ -595,14 +595,19 @@ export default defineComponent({
     async handleItemSearch(searchTerm: string | null, addItem = false) {
       const code = searchTerm ?? '';
       this.itemSearchTerm = code;
+      const sale = this.sinvDoc;
       const scanned = addItem && (await getScannedItem(code, this.itemQtyMap));
       if (!scanned) {
         return;
       }
 
-      const { item, quantity, isStockQuantity } = scanned;
-      await this.addItem(item, quantity, { isStockQuantity });
-      // Text typed or scanned while the item was added stays.
+      // A scan is for the sale it started in.
+      if (this.sinvDoc === sale) {
+        const { item, quantity, isStockQuantity } = scanned;
+        await this.addItem(item, quantity, { isStockQuantity });
+      }
+
+      // Text typed or scanned meanwhile stays.
       if (this.itemSearchTerm === code) {
         this.itemSearchTerm = '';
       }

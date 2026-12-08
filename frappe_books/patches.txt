@@ -15,6 +15,7 @@ frappe_books.patches.set_pos_shift_details
 frappe_books.patches.set_pos_invoice_profiles
 frappe_books.patches.link_realised_taxes_to_invoices
 frappe_books.patches.link_return_rows_to_original_rows
+frappe_books.patches.set_new_default_print_formats
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

@@ -3,6 +3,7 @@ from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
+from frappe_books.frappe_books.doctype.books_shipment.books_shipment import make_sales_invoice
 from frappe_books.frappe_books.doctype.books_shipment.test_books_shipment import make_batch, seed_stock
 from frappe_books.frappe_books.doctype.books_stock_movement.test_books_stock_movement import (
 	movement_values,
@@ -13,7 +14,14 @@ from frappe_books.inventory.availability import (
 	get_stock_quantities,
 	validate_pos_stock,
 )
-from frappe_books.tests.accounting import ensure_user, make_account, make_item, make_party, unique_name
+from frappe_books.tests.accounting import (
+	ensure_user,
+	make_account,
+	make_item,
+	make_party,
+	set_inventory_accounts,
+	unique_name,
+)
 
 NO_ROLE_USER = "books-availability-no-role@example.com"
 CASHIER = "books-availability-cashier@example.com"
@@ -134,6 +142,21 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 
 		with self.set_user(cashier):
 			validate_pos_stock(sale)
+
+	def test_a_sale_billing_its_shipment_needs_no_stock_again(self):
+		ink = self.make_item(track_item=1, has_batch=1)
+		batch = make_batch(ink)
+		seed_stock(ink, quantity=12, rate=10, batch=batch)
+		stock = make_account("Shipped Stock", account_type="Stock").name
+		set_inventory_accounts(stock, make_account("Shipped", root_type="Liability").name, self.income)
+		row = {"item": ink, "batch": batch, "location": "Stores", "quantity": 6, "rate": 25}
+		party = make_party(make_account("Receivable", account_type="Receivable").name).name
+		shipment = frappe.get_doc(
+			{"doctype": "Books Shipment", "party": party, "date": now_datetime(), "items": [row, row]}
+		)
+		shipment.insert().submit()
+
+		make_sales_invoice(shipment.name).insert()
 
 	def _sale(self, item, batch, quantity, **values):
 		receivable = make_account("Receivable", account_type="Receivable").name

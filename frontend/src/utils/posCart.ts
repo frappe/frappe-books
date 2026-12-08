@@ -67,15 +67,19 @@ export function setCartUnit(row: SalesInvoiceItem, unit: string) {
 
 /**
  * Sells a cart row from another batch, if the POS location has what the
- * item's rows from it then need. The server picks serial numbers again.
+ * item's rows from it then need. A preview meanwhile may pick serial
+ * numbers, so a refused change gives them back too.
  */
 export function setCartBatch(row: SalesInvoiceItem, batch: string) {
   return editCart(getSale(row), () =>
     changeRow(row, ['batch_no', 'serial_no'], async () => {
       await row.set('batch_no', batch);
-      const sale = getSale(row);
-      const rows = getItemRows(sale, row.item_code, batch);
-      await validateStock(sale, row.item_code as string, batch, rows);
+      // A return brings stock back.
+      if (!row.isReturn) {
+        const sale = getSale(row);
+        const rows = getItemRows(sale, row.item_code, batch);
+        await validateStock(sale, row.item_code as string, batch, rows);
+      }
     })
   );
 }

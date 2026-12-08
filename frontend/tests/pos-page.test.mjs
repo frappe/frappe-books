@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadFrappeModels } from './helpers/frappeModels.mjs';
-import { POS, dialog, frappeModels, toast } from './helpers/frappe.mjs';
+import {
+  POS,
+  PaymentModal,
+  dialog,
+  frappeModels,
+  toast,
+} from './helpers/frappe.mjs';
 
 const refusal = 'SINV-0900 has nothing left to return';
 await loadFrappeModels(frappeModels, () => ({
@@ -58,4 +64,18 @@ test('a return that cannot start says why', async () => {
 
   await pos.selectedReturnInvoice('SINV-0900');
   assert.deepEqual(errors, [refusal]);
+});
+
+test('a payment that fails to start says why', async () => {
+  const errors = [];
+  toast.error = (message) => errors.push(message);
+  const posCheckout = {
+    start: async () => {
+      throw new Error('Payment methods could not load');
+    },
+  };
+
+  PaymentModal.watch.openModal.call({ posCheckout }, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(errors, ['Payment methods could not load']);
 });

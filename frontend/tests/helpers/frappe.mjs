@@ -44,6 +44,7 @@ await build({
       export { getListColumns } from './src/pages/ListView/listColumns';
       export { default as POS } from './src/pages/POS/POS.vue';
       export { default as SavedInvoiceModal } from './src/pages/POS/SavedInvoiceModal.vue';
+      export { default as PaymentModal } from './src/pages/POS/PaymentModal.vue';
       export { default as router } from 'src/router';
       export { ListFilters } from './src/utils/listFilters';
       export * as pos from './src/utils/pos';
@@ -96,7 +97,7 @@ await build({
         builder.onLoad(
           {
             filter:
-              /(ListView\/ListView|pages\/POS\/(POS|SavedInvoiceModal))\.vue$/,
+              /(ListView\/ListView|pages\/POS\/(POS|SavedInvoiceModal|PaymentModal))\.vue$/,
           },
           async (args) => ({
             contents: (await readFile(args.path, 'utf8')).match(
@@ -223,6 +224,7 @@ export const {
   getListColumns,
   POS,
   SavedInvoiceModal,
+  PaymentModal,
   router,
 } = createRequire(import.meta.url)(output);
 

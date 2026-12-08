@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { POS, fyo, router, toast } from './helpers/frappe.mjs';
+import { POS, dialog, fyo, router, toast } from './helpers/frappe.mjs';
 
 router.currentRoute = { value: { fullPath: '/pos' } };
 
@@ -12,6 +12,37 @@ test('save and continue goes on only once the sale is held', async () => {
   }
 
   assert.deepEqual(steps, [true]);
+});
+
+test('a sale with items is held or discarded, as the cashier picks, before a return or resumed sale replaces it', async () => {
+  const steps = [];
+  let actions = [];
+  dialog.confirm = (options) => (actions = options.actions);
+  const pos = {
+    ...POS.methods,
+    sinvDoc: { items: [] },
+    posSale: {
+      startReturn: async () => steps.push('return'),
+      resume: async () => steps.push('resume'),
+    },
+    holdSale: async () => steps.push('hold'),
+    clearCart: async () => steps.push('clear'),
+    toggleModal() {},
+  };
+
+  await pos.startReturn('SINV-0900');
+  assert.deepEqual(steps, ['return']);
+
+  pos.sinvDoc = { items: [{ item_code: 'Pen' }] };
+  await pos.resumeSale({ name: 'SINV-HELD' });
+  assert.deepEqual(steps, ['return']);
+  const pick = (label) => actions.find((action) => action.label === label);
+  await pick('Save and continue').onClick();
+  assert.deepEqual(steps, ['return', 'hold', 'resume']);
+
+  await pos.startReturn('SINV-0900');
+  await pick('Discard and continue').onClick();
+  assert.deepEqual(steps, ['return', 'hold', 'resume', 'clear', 'return']);
 });
 
 test('a return that cannot start says why', async () => {

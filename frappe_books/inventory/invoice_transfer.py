@@ -3,7 +3,7 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.model.mapper import get_mapped_doc
-from frappe.utils import flt
+from frappe.utils import cstr, flt
 
 from frappe_books.accounting.money import as_decimal, in_invoice_currency, rounded
 from frappe_books.commerce.pos import pos_profile
@@ -179,13 +179,20 @@ def rows_to_move(invoice, as_user=False):
 
 	`as_user` counts only a transfer the user may read.
 	"""
-	billed = invoice.doctype in TRANSFER_DOCTYPES and _billed_transfer_name(invoice.doctype, invoice.items)
-	read = frappe.get_list if as_user else frappe.get_all
-	doctype = TRANSFER_DOCTYPES.get(invoice.doctype)
-	if not billed or not read(doctype, filters={"name": billed, "docstatus": 1}, pluck="name"):
+	billed = invoice.doctype in TRANSFER_DOCTYPES and cstr(
+		_billed_transfer_name(invoice.doctype, invoice.items)
+	)
+	if not billed or not _is_submitted(TRANSFER_DOCTYPES[invoice.doctype], billed, as_user):
 		return list(invoice.items)
 	link_field = ROW_LINK_FIELDS[invoice.doctype][0]
 	return [row for row in invoice.items if row.get(link_field) != billed]
+
+
+def _is_submitted(doctype, name, as_user):
+	"""Whether the transfer is submitted; with `as_user`, only one the user may read is."""
+	if frappe.db.get_value(doctype, name, "docstatus") != 1:
+		return False
+	return not as_user or frappe.has_permission(doctype, "read", name)
 
 
 def billed_transfer(invoice, for_update=False):

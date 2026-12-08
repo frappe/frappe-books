@@ -4,7 +4,7 @@
  */
 import { t } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
-import type { FrappeDoc } from 'src/frappe/document';
+import type { FrappeDoc, SubmitWarning } from 'src/frappe/document';
 import { Action } from 'fyo/model/types';
 import { getActions } from 'fyo/utils';
 import { ValueError } from 'fyo/utils/errors';
@@ -576,7 +576,14 @@ export async function commonDocSubmit(doc: FrappeDoc): Promise<boolean> {
 
 /** The model's warning before a submit; a Yes accepts it, a No stops the submit. */
 async function confirmSubmitWarning(doc: FrappeDoc): Promise<boolean> {
-  const warning = await doc.getSubmitWarning();
+  let warning: SubmitWarning | undefined;
+  try {
+    warning = await doc.getSubmitWarning();
+  } catch (error) {
+    await handleErrorWithDialog(error, doc, true);
+    return false;
+  }
+
   if (!warning) {
     return true;
   }

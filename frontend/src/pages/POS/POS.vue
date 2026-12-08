@@ -572,8 +572,10 @@ export default defineComponent({
     async handleItemSearch(searchTerm: string | null, addItem = false) {
       const code = searchTerm ?? '';
       this.itemSearchTerm = code;
+      const sale = this.sinvDoc;
       const scanned = addItem && (await getScannedItem(code, this.itemQtyMap));
-      if (!scanned) {
+      // A scan is for the sale it started in.
+      if (!scanned || this.sinvDoc !== sale) {
         return;
       }
 

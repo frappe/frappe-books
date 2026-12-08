@@ -120,12 +120,16 @@ export function setPOSRowValue(
 
 /** The server refuses a rate or discount of the row that the sale's save would. */
 async function validatePrices(row: SalesInvoiceItem) {
-  // Values the server filled, like the amount of a percentage, it fills again.
-  const sale = getSale(row).getMethodDocument({
+  // The server previews the sale as edited, filling again what follows the edit.
+  const sale = getSale(row);
+  const document = sale.getMethodDocument({
     keepRowNames: true,
     clearServerFilled: true,
   });
-  await askDocMethod('check_prices', sale, { row: row.name });
+  await askDocMethod('check_prices', document, {
+    row: row.name,
+    changed: sale.getChanged(),
+  });
 }
 
 /** Resolves once the sale's cart changes are done, those queued meanwhile too. */

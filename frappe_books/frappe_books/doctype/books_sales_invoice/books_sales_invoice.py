@@ -159,11 +159,11 @@ class BooksSalesInvoice(PostingInvoiceController):
 		return stock_shortfalls(self, as_user=True)
 
 	@frappe.whitelist()
-	def check_prices(self, row: str):
+	def check_prices(self, row: str, changed: list[str] | None = None):
 		"""Refuse a rate or discount of the edited row that the sale's save would, so the POS cart undoes
-		the edit as it is made. Another row's prices do not block it."""
-		check_preview_permission(self)
-		self.calculate(drop_invalid_coupons=bool(self.is_pos))
+		the edit as it is made. The sale is previewed first, following the `changed` fields. Another row's
+		prices do not block it."""
+		self.preview(changed=changed)
 		validate_prices(self, [item for item in self.items if item.name == row])
 
 	def date_at_checkout(self):

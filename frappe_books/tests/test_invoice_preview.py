@@ -262,6 +262,8 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 
 		# A full percentage's amount, rounded to the currency, is above a sub-cent rate.
 		_check_prices(self._draft([{**row, "price_list_rate": 1.219512195, "discount_percentage": 100}]))
+		# Another row's discount does not block the edit.
+		_check_prices(self._draft([row, {**row, "discount_amount": 101}]))
 
 	def test_a_tax_row_edit_works_its_amount_out_again(self):
 		tax = make_account("Preview Row Tax", root_type="Liability", account_type="Tax").name
@@ -352,7 +354,10 @@ def _preview(document, **kwargs):
 
 
 def _check_prices(values):
-	run_doc_method("check_prices", _new_document({**values, "is_pos": 1}))
+	"""Check the prices of the first row of a POS sale, as the cart does after an edit of it."""
+	document = _new_document({**values, "is_pos": 1})
+	document["items"] = [{"name": f"row-{idx}", **row} for idx, row in enumerate(document["items"])]
+	run_doc_method("check_prices", document, {"row": "row-0"})
 
 
 def _new_document(values):

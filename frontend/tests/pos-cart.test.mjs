@@ -573,6 +573,26 @@ test('an edit fills its row even when another preview fails while its stock is c
   );
 });
 
+test('a preview timer that goes off during a stock check previews once, after it', async (t) => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  let scheduled;
+  setPreviewScheduler((preview) => {
+    scheduled = preview;
+    return () => (scheduled = undefined);
+  });
+  t.after(() => setPreviewScheduler(manualScheduler));
+  onStockCheck = () => {
+    refusal = 'Not now';
+    scheduled?.();
+  };
+  const previews = countPreviews();
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 2), /Not now/);
+  assert.equal(countPreviews() - previews, 1);
+});
+
 test('a new row the server refuses is taken off the cart again', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);
@@ -710,6 +730,16 @@ function getSentQuantity({ path, body }) {
   return path.endsWith('run_doc_method') && !isStockCheck({ body })
     ? body.document.items[0]?.stock_qty
     : undefined;
+}
+
+/** The previews the server has answered, besides stock and price checks. */
+function countPreviews() {
+  return requests.filter(
+    ({ path, body }) =>
+      path.endsWith('run_doc_method') &&
+      !isStockCheck({ body }) &&
+      body.method !== 'check_prices'
+  ).length;
 }
 
 function getLastPreview() {

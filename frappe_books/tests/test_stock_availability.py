@@ -114,6 +114,23 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 
 		make_sales_invoice(note.name).insert()
 
+	def test_a_user_who_cannot_read_the_billed_delivery_note_is_told_its_rows_need_stock(self):
+		pen = self.make_item(is_stock_item=1)
+		seed_stock(pen, quantity=2, rate=10)
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+		stock = make_account("Shipped Stock", account_type="Stock").name
+		set_inventory_accounts(stock, make_account("Shipped", root_type="Liability").name, self.income)
+		row = {"item_code": pen, "warehouse": "Stores", "qty": 2, "rate": 25}
+		customer = make_customer(make_account("Receivable", account_type="Receivable").name).name
+		note = frappe.get_doc({"doctype": "Books Delivery Note", "customer": customer, "items": [row]})
+		note.insert().submit()
+		sale = make_sales_invoice(note.name)
+		sale.is_pos = 1
+
+		self.assertEqual(sale.get_stock_shortfalls(), [])
+		with self.set_user(ensure_user(CASHIER, "Books Cashier")):
+			self.assertEqual([row["item_code"] for row in sale.get_stock_shortfalls()], [pen])
+
 	def test_a_backdated_sale_cannot_take_stock_that_left_after_it(self):
 		pen = self.make_item(is_stock_item=1)
 		seed_stock(pen, quantity=5, rate=10, date=add_days(now_datetime(), -3))

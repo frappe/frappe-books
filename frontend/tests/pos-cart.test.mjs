@@ -288,16 +288,17 @@ test('the item badge and the cart total count what the cart shows', () => {
   assert.equal(posCart.getTotalQuantity(returned.items), 2);
 });
 
-test('a cart row needs a serial number for each unit, blank lines aside', () => {
+test('a cart row needs a serial number for each unit, blank lines aside, and keeps its old ones when refused', async () => {
   const [row] = makeSale([
-    { item: flour, quantity: 2, serial_number: 'S1\n' },
+    { item: flour, quantity: 2, serial_number: 'S0\nS9' },
   ]).items;
-  assert.throws(
-    () => posCart.validateSerialNumberCount(row),
+  await assert.rejects(
+    posCart.setCartSerialNumbers(row, 'S1\n'),
     /^ValidationError: Need 2 Serial Numbers for Item Demo - Flour. You have provided 1$/
   );
-  row.serial_number = 'S1\nS2';
-  posCart.validateSerialNumberCount(row);
+  assert.equal(row.serial_number, 'S0\nS9');
+  await posCart.setCartSerialNumbers(row, 'S1\nS2\n');
+  assert.equal(row.serial_number, 'S1\nS2\n');
 });
 
 test('a cart discount edit goes to the server, which discounts by what was typed', async () => {

@@ -4,15 +4,14 @@ import { POS, fyo, router, toast } from './helpers/frappe.mjs';
 
 router.currentRoute = { value: { fullPath: '/pos' } };
 
-test('save and continue leaves the POS only once the sale is held', async () => {
-  const routes = [];
-  router.push = async (route) => routes.push(route);
+test('save and continue goes on only once the sale is held', async () => {
+  const steps = [];
   for (const isHeld of [false, true]) {
     const pos = { holdSale: async () => isHeld };
-    await POS.methods.saveAndContinue.call(pos);
+    await POS.methods.saveAndContinue.call(pos, async () => steps.push(isHeld));
   }
 
-  assert.deepEqual(routes, ['/list/SalesInvoice']);
+  assert.deepEqual(steps, [true]);
 });
 
 test('a return that cannot start says why', async () => {
@@ -24,7 +23,8 @@ test('a return that cannot start says why', async () => {
     },
   };
 
-  await POS.methods.startReturn.call({ posSale }, 'SINV-0900');
+  const pos = { ...POS.methods, posSale, sinvDoc: { items: [] } };
+  await pos.startReturn('SINV-0900');
   assert.deepEqual(errors, ['SINV-0900 has nothing left to return']);
 });
 

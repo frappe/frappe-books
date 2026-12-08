@@ -693,8 +693,11 @@ export default defineComponent({
 
       this.items = getListedPOSItems(items, this.itemQtyMap, hideUnavailable);
     },
+    /** Starts a return of the invoice, once the open sale is left. */
     async startReturn(invoice: string) {
-      await this.posSale.startReturn(invoice).catch(reportPOSError);
+      await this.leaveSale(() =>
+        this.posSale.startReturn(invoice).catch(reportPOSError)
+      );
     },
     toggleView() {
       this.tableView = !this.tableView;
@@ -716,8 +719,11 @@ export default defineComponent({
     async setLoyaltyPoints(value: number) {
       await redeemLoyaltyPoints(this.sinvDoc, value).catch(reportPOSError);
     },
-    /** Resumes a held sale; a submitted one goes on to its payment. */
+    /** Resumes a held sale, once the open sale is left; a submitted one goes on to its payment. */
     async resumeSale({ name }: { name: string }) {
+      await this.leaveSale(() => this.openSale(name));
+    },
+    async openSale(name: string) {
       try {
         await this.posSale.resume(name);
       } catch (error) {
@@ -866,16 +872,20 @@ export default defineComponent({
       }
     },
     async routeToSinvList() {
+      await this.leaveSale(() => routeTo('/list/SalesInvoice'));
+    },
+    /** Runs `next` once the sale is left; one with items is first held or discarded, as the cashier picks. */
+    async leaveSale(next: () => Promise<unknown>) {
       if (!this.sinvDoc.items?.length) {
-        return await routeTo('/list/SalesInvoice');
+        return await next();
       }
 
       if (this.sinvDoc.isSubmitted) {
-        return await this.confirmLeavingSubmitted();
+        return await this.confirmLeavingSubmitted(next);
       }
 
       const title = t`Leave this sale?`;
-      const message = t`Save this sale to resume it later, or discard the selected items and continue to the invoice list.`;
+      const message = t`Save this sale to resume it later, or discard its items and continue.`;
       if (isMobile.value) {
         return await showDialog({
           title,
@@ -883,12 +893,12 @@ export default defineComponent({
           buttons: [
             {
               label: t`Save and continue`,
-              action: () => this.saveAndContinue(),
+              action: () => this.saveAndContinue(next),
               isPrimary: true,
             },
             {
               label: t`Discard and continue`,
-              action: () => this.discardAndContinue(),
+              action: () => this.discardAndContinue(next),
             },
             { label: t`Cancel`, action: () => null, isEscape: true },
           ],
@@ -904,40 +914,40 @@ export default defineComponent({
             label: t`Discard and continue`,
             theme: 'red',
             variant: 'subtle',
-            onClick: () => this.discardAndContinue(),
+            onClick: () => this.discardAndContinue(next),
           },
           {
             label: t`Save and continue`,
             variant: 'solid',
-            onClick: () => this.saveAndContinue(),
+            onClick: () => this.saveAndContinue(next),
           },
         ],
       });
     },
     /** A submitted sale has nothing to save, so it can only be left or kept open. */
-    async confirmLeavingSubmitted() {
+    async confirmLeavingSubmitted(next: () => Promise<unknown>) {
       return await showDialog({
         title: t`Leave this sale?`,
         detail: t`This invoice is already submitted. Its payment can be taken later.`,
         buttons: [
           {
             label: t`Leave`,
-            action: () => this.discardAndContinue(),
+            action: () => this.discardAndContinue(next),
             isPrimary: true,
           },
           { label: t`Cancel`, action: () => null, isEscape: true },
         ],
       });
     },
-    /** POS stays cached when left, so the sale is cleared before leaving. */
-    async discardAndContinue() {
+    /** POS stays cached when left, so the sale is cleared first. */
+    async discardAndContinue(next: () => Promise<unknown>) {
       await this.clearCart();
-      await routeTo('/list/SalesInvoice');
+      await next();
     },
-    /** Leaves only once the sale is held, so a refused hold keeps it here. */
-    async saveAndContinue() {
+    /** Goes on only once the sale is held, so a refused hold keeps it open. */
+    async saveAndContinue(next: () => Promise<unknown>) {
       if (await this.holdSale()) {
-        await routeTo('/list/SalesInvoice');
+        await next();
       }
     },
     showValidationToast(method: string) {

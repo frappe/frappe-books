@@ -59,7 +59,9 @@ const requests = await loadFrappeModels(
       const hook = onStockCheck;
       onStockCheck = undefined;
       hook?.();
-      return { data: getShortfalls(body.document.items) };
+      // The server prices the sale first, adding its free rows.
+      const free = freeRow ? [{ ...freeRow, is_free_item: 1 }] : [];
+      return { data: getShortfalls([...body.document.items, ...free]) };
     }
 
     if (path.endsWith('run_doc_method')) {
@@ -303,6 +305,7 @@ test('a cart edit needs stock for the free rows pricing adds with it', async () 
       posCart.addToCart(sale, { name: tea }, 2),
       /Available: 2; required: 3\./
     );
+    assert.equal(sale.items.length, 0);
   } finally {
     freeRow = undefined;
   }
@@ -694,8 +697,7 @@ function previewSale(document) {
   ) {
     // It also fills the checks a preview sends empty.
     const filled = { make_auto_payment: 0, make_auto_stock_transfer: 1 };
-    const free = freeRow ? [{ ...freeRow, is_free_item: 1 }] : [];
-    return { docs: [{ ...document, ...filled, items: [...items, ...free] }] };
+    return { docs: [{ ...document, ...filled, items }] };
   }
 
   const message = `Quantity of ${tea} must be a whole number of Unit.`;

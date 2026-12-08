@@ -513,6 +513,10 @@ msgstr ""
 msgid "And"
 msgstr ""
 
+#: frontend/src/utils/posCheckout.ts:191
+msgid "Another sale was opened before this one was checked out. Check it out again."
+msgstr ""
+
 #: frontend/src/components/ShortcutsHelper.vue:42
 msgid "Applicable anywhere in Frappe Books"
 msgstr ""
@@ -1399,6 +1403,10 @@ msgstr ""
 msgid "Cancelled"
 msgstr ""
 
+#: frontend/src/utils/posCart.ts:133
+msgid "Cannot change the items of a submitted invoice."
+msgstr ""
+
 #: frontend/src/pages/ChartOfAccounts.vue:349
 #: frontend/src/pages/ChartOfAccounts.vue:364
 msgid "Cannot delete account"
@@ -2049,10 +2057,6 @@ msgstr ""
 msgid "Create a new entry of the same type as the list view"
 msgstr ""
 
-#: frappe_books/accounting/returns.py:42
-msgid "Create a return from the original invoice."
-msgstr ""
-
 #: frappe_books/inventory/returns.py:35
 msgid "Create a return from the original {0}."
 msgstr ""
@@ -2641,10 +2645,6 @@ msgstr ""
 #: frontend/schemas/app/Tax.json
 #: frontend/schemas/app/inventory/StockLedgerEntry.json
 msgid "Details"
-msgstr ""
-
-#: frontend/src/pages/POS/ClosePOSShiftModal.vue:207
-msgid "Device is offline. Please connect to a network to continue."
 msgstr ""
 
 #. Label of the difference_amount (Currency) field in DocType 'Books Closing
@@ -5510,6 +5510,10 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
+#: frappe_books/commerce/pos_checkout.py:24
+msgid "Open a POS shift before checking out a POS invoice."
+msgstr ""
+
 #: frontend/src/components/ShortcutsHelper.vue:58
 msgid "Open documentation"
 msgstr ""
@@ -5549,10 +5553,6 @@ msgstr ""
 
 #: frontend/src/pages/POS/OpenPOSShiftModal.vue:53
 msgid "Open Shift"
-msgstr ""
-
-#: frappe_books/frappe_books/doctype/books_sales_invoice/books_sales_invoice.py:91
-msgid "Open a POS shift before submitting a POS invoice."
 msgstr ""
 
 #: frontend/src/components/Controls/LinkedEntryButton.vue:21
@@ -6132,10 +6132,6 @@ msgstr ""
 #. Name of a standard account
 #: frappe_books/data/charts/standardCOA.json
 msgid "Plants and Machineries"
-msgstr ""
-
-#: frontend/src/pages/POS/POS.vue:1039
-msgid "Please add a customer before saving"
 msgstr ""
 
 #: frontend/src/pages/POS/POSQuickActions.vue:98
@@ -7175,10 +7171,6 @@ msgstr ""
 
 #: frappe_books/accounting/returns.py:102
 msgid "Returns against {0} cannot exceed its value of {1}."
-msgstr ""
-
-#: frappe_books/accounting/returns.py:78
-msgid "Returns can only reference a submitted original invoice."
 msgstr ""
 
 #: frappe_books/inventory/returns.py:50
@@ -8709,6 +8701,10 @@ msgstr ""
 msgid "The POS profile does not allow editing the discount of {0}."
 msgstr ""
 
+#: frontend/src/utils/posCheckout.ts:197
+msgid "The amount due changed. Check the payment and try again."
+msgstr ""
+
 #: frappe_books/coa.py:194
 msgid "The chart of accounts has no {0} root account."
 msgstr ""
@@ -8723,6 +8719,10 @@ msgstr ""
 
 #: frappe_books/commerce/pricing.py:148
 msgid "The same coupon cannot be applied more than once."
+msgstr ""
+
+#: frontend/src/utils/posShift.ts:74
+msgid "The shift is already closed."
 msgstr ""
 
 #: frappe_books/commerce/pos.py:78
@@ -8778,10 +8778,6 @@ msgstr ""
 
 #: frontend/src/utils/ui.ts:91
 msgid "This action is permanent."
-msgstr ""
-
-#: frappe_books/accounting/returns.py:44
-msgid "This invoice is already fully returned."
 msgstr ""
 
 #: frontend/src/utils/amountInWords.ts:55
@@ -9705,6 +9701,14 @@ msgstr ""
 
 #: frontend/src/utils/ui.ts:743
 msgid "{0} submitted"
+msgstr ""
+
+#: frontend/fyo/index.ts:85
+msgid "{0} was cancelled, but the view could not be fully updated. Reload the page before continuing."
+msgstr ""
+
+#: frontend/fyo/index.ts:87
+msgid "{0} was deleted, but the view could not be fully updated. Reload the page before continuing."
 msgstr ""
 
 #: frappe_books/inventory/invoice_balance.py:92

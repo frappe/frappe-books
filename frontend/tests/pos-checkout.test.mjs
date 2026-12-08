@@ -16,6 +16,8 @@ const paymentMethods = [
 ];
 
 let isNextLookupDenied = false;
+/** What the server's next preview fills besides what it was sent. */
+let previewFills = {};
 const requests = await loadFrappeModels(frappeModels, respond);
 fyo.singles.AccountingSettings = {};
 
@@ -41,7 +43,11 @@ function respond({ path, body }) {
   }
   if (path.endsWith('run_doc_method')) {
     const docstatus = body.method === 'submit' ? 1 : 0;
-    return { docs: [{ ...withServerDefaults(body.document), docstatus }] };
+    const fills = previewFills;
+    previewFills = {};
+    return {
+      docs: [{ ...withServerDefaults(body.document), ...fills, docstatus }],
+    };
   }
   return { data: [] };
 }
@@ -151,6 +157,45 @@ test('an amount still at what was due follows a coupon or points that change it'
   sale.outstanding_amount = fyo.pesa(400);
   await settle();
   assert.equal(checkout.tender.amount.float, 1000);
+});
+
+test('a checkout pays what is due once the last edit is filled', async () => {
+  const sale = makeSale();
+  const checkout = await startCheckout(sale, 'Card');
+  checkout.setReference('TXN-9');
+  previewFills = { grand_total: 600, outstanding_amount: 600 };
+  await sale.set('party', 'Ravi');
+  requests.length = 0;
+
+  await checkout.checkout({ pay: true });
+
+  assert.equal(Number(getInserted().payments[0].amount), 600);
+});
+
+test('a checkout stops if another sale opens or the due changes so the tender cannot pay', async () => {
+  const first = makeSale();
+  const sale = shallowRef(first);
+  const checkout = usePOSCheckout(() => sale.value);
+  await checkout.start();
+  await first.set('party', 'Ravi');
+  const checkingOut = checkout.checkout({ pay: false });
+  sale.value = makeSale();
+  await assert.rejects(checkingOut, /Another sale was opened/);
+  assert.equal(first.isSubmitted, false);
+
+  const refund = makeSale({
+    return_against: 'SINV-0800',
+    grand_total: fyo.pesa(-500),
+    outstanding_amount: fyo.pesa(-500),
+  });
+  const refunding = await startCheckout(refund);
+  refunding.setAmount(fyo.pesa(400));
+  previewFills = { grand_total: -300, outstanding_amount: -300 };
+  await refund.set('party', 'Ravi');
+  await assert.rejects(
+    refunding.checkout({ pay: true }),
+    /The amount due changed/
+  );
 });
 
 test('a tender can pay once it has a method, an amount and what the method needs', async () => {

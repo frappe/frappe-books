@@ -573,8 +573,12 @@ export default defineComponent({
 
     async handleItemSearch(searchTerm: string | null, addItem = false) {
       const code = searchTerm ?? '';
+      // An input's change event repeats its value.
+      if (addItem || code !== this.itemSearchTerm) {
+        this.searchEdits++;
+      }
       this.itemSearchTerm = code;
-      const edit = ++this.searchEdits;
+      const edit = this.searchEdits;
       const sale = this.sinvDoc;
       const scanned = addItem && (await getScannedItem(code, this.itemQtyMap));
       if (!scanned) {

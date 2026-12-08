@@ -1,12 +1,13 @@
 import { t } from 'fyo';
 import { printHtml } from './browser';
 import { showToast } from './interactive';
+import { getPDFPageCSS, getPrintPageCSS, PageSize } from './printPage';
 
+/** A print document for the browser's print dialog, with the app's styles. */
 export function constructPrintDocument(
   name: string,
   innerHTML: string,
-  width: number,
-  height: number
+  size: PageSize
 ) {
   const body = document.createElement('body');
   body.className = 'bg-surface-base text-ink-gray-9';
@@ -19,16 +20,13 @@ export function constructPrintDocument(
         margin: 0 !important;
         padding: 0 !important;
         background: white;
-        width: ${width}cm;
-        min-height: ${height}cm;
+        width: ${size.width}cm;
+        min-height: ${size.height}cm;
         print-color-adjust: exact;
         -webkit-print-color-adjust: exact;
       }
 
-      @page {
-        margin: 0;
-        size: ${width}cm ${height}cm;
-      }
+      ${getPrintPageCSS(size)}
 
       * {
         box-sizing: border-box;
@@ -47,23 +45,10 @@ export function constructPrintDocument(
 export function constructPDFDocument(
   name: string,
   innerHTML: string,
-  width: number,
-  height: number
+  size: PageSize
 ) {
-  // Frappe reads the PDF's page size and margins from the print-format rule.
   const style = document.createElement('style');
-  style.textContent = `
-    .print-format {
-      page-size: Custom;
-      page-width: ${(width * 10).toFixed(1)}mm;
-      page-height: ${(height * 10).toFixed(1)}mm;
-      margin-top: 0;
-      margin-right: 0;
-      margin-bottom: 0;
-      margin-left: 0;
-      font-family: sans-serif;
-    }
-  `;
+  style.textContent = `${getPDFPageCSS(size)}\n.print-format { font-family: sans-serif; }`;
 
   const body = document.createElement('body');
   body.className = 'print-format';
@@ -117,10 +102,9 @@ function getAllCSSAsStyleElem() {
 export async function printDocument(
   name: string,
   innerHTML: string,
-  width: number,
-  height: number
+  size: PageSize
 ) {
-  const html = constructPrintDocument(name, innerHTML, width, height);
+  const html = constructPrintDocument(name, innerHTML, size);
   const success = await printHtml(html);
   if (success) {
     showToast({ message: t`Print dialog opened`, type: 'success' });

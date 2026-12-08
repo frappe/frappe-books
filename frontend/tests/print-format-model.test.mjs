@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getPageCSS } from '../src/utils/printFormats.ts';
+import { getPageCSS } from '../src/utils/printPage.ts';
 import {
   frappeModels,
   fyo,

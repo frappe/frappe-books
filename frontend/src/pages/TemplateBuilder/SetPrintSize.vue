@@ -45,11 +45,15 @@ import { PrintFormat } from 'models/baseModels/PrintFormat';
 import { Field, OptionField } from 'schemas/types';
 import Float from 'src/components/Controls/Float.vue';
 import Select from 'src/components/Controls/Select.vue';
-import { getPageSize, setPageSize } from 'src/utils/printFormats';
-import { paperSizeMap, printSizes } from 'src/utils/ui';
+import {
+  getPageSize,
+  getPaperSize,
+  PaperSize,
+  paperSizes,
+  setPageSize,
+} from 'src/utils/printPage';
 import { defineComponent } from 'vue';
 
-type SizeName = (typeof printSizes)[number];
 export default defineComponent({
   components: { Float, FrappeDialog, Select },
   props: {
@@ -66,15 +70,26 @@ export default defineComponent({
         label: 'Page Size',
         fieldname: 'size',
         fieldtype: 'Select',
-        options: printSizes.map((value) => ({ value, label: value })),
+        options: [...Object.keys(paperSizes), 'Custom'].map((value) => ({
+          value,
+          label: value,
+        })),
         default: 'A4',
       };
     },
     heightField(): Field {
-      return { fieldname: 'height', label: this.t`Height (in cm)`, fieldtype: 'Float' };
+      return {
+        fieldname: 'height',
+        label: this.t`Height (in cm)`,
+        fieldtype: 'Float',
+      };
     },
     widthField(): Field {
-      return { fieldname: 'width', label: this.t`Width (in cm)`, fieldtype: 'Float' };
+      return {
+        fieldname: 'width',
+        label: this.t`Width (in cm)`,
+        fieldtype: 'Float',
+      };
     },
   },
   watch: {
@@ -89,21 +104,13 @@ export default defineComponent({
   },
   methods: {
     setSizeFromDoc() {
-      const { width, height } = getPageSize(this.doc.css);
-      this.width = width;
-      this.height = height;
-
-      this.size = '';
-      Object.entries(paperSizeMap).forEach(([name, { width, height }]) => {
-        if (this.width === width && this.height === height) {
-          this.size = name;
-        }
-      });
-
-      this.size ||= 'Custom';
+      const size = getPageSize(this.doc.css);
+      this.width = size.width;
+      this.height = size.height;
+      this.size = getPaperSize(size) ?? 'Custom';
     },
     sizeChange(v: string) {
-      const size = paperSizeMap[v as SizeName];
+      const size = paperSizes[v as PaperSize];
       if (!size) {
         return;
       }

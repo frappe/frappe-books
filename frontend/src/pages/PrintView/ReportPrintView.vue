@@ -226,7 +226,7 @@ import { constructPDFDocument, printDocument } from 'src/utils/printDocument';
 import { canSharePDF, getReportPDF } from 'src/utils/printFormatApi';
 import { showSidebar } from 'src/utils/refs';
 import { canOpen } from 'src/utils/pageAccess';
-import { paperSizeMap, printSizes } from 'src/utils/ui';
+import { orient, PageSize, PaperSize, paperSizes } from 'src/utils/printPage';
 import { isMobile } from 'src/utils/viewport';
 import { PropType, StyleValue, defineComponent } from 'vue';
 import PrintSheet from 'src/components/PrintSheet.vue';
@@ -263,7 +263,7 @@ export default defineComponent({
     return {
       start: 1,
       limit: 0,
-      printSize: 'A4' as (typeof printSizes)[number],
+      printSize: 'A4' as PaperSize,
       isLandscape: false,
       scale: 0.65,
       report: null as null | Report,
@@ -286,9 +286,10 @@ export default defineComponent({
         label: 'Print Size',
         fieldname: 'printSize',
         fieldtype: 'Select',
-        options: printSizes
-          .filter((p) => p !== 'Custom')
-          .map((name) => ({ value: name, label: name })),
+        options: Object.keys(paperSizes).map((name) => ({
+          value: name,
+          label: name,
+        })),
       };
     },
     columns(): { label: string; idx: number }[] {
@@ -316,16 +317,8 @@ export default defineComponent({
           .filter(({ idx }) => this.columnSelection[idx])
       );
     },
-    size(): { width: number; height: number } {
-      const size = paperSizeMap[this.printSize];
-      const long = size.width > size.height ? size.width : size.height;
-      const short = size.width <= size.height ? size.width : size.height;
-
-      if (this.isLandscape) {
-        return { width: long, height: short };
-      }
-
-      return { width: short, height: long };
+    size(): PageSize {
+      return orient(paperSizes[this.printSize], this.isLandscape);
     },
   },
   watch: {
@@ -387,16 +380,15 @@ export default defineComponent({
       }
 
       const name = this.title + ' - ' + this.fyo.format(new Date(), 'Date');
-      const { width, height } = this.size;
       if (this.isMobile && canSharePDF()) {
         // A home-screen app has no way out of a print window, so phones
         // print from the share sheet.
-        const html = constructPDFDocument(name, innerHTML, width, height);
+        const html = constructPDFDocument(name, innerHTML, this.size);
         await this.share(html, name, () => getReportPDF(name, html));
         return;
       }
 
-      await printDocument(name, innerHTML, width, height);
+      await printDocument(name, innerHTML, this.size);
     },
     getCellStyle(position: number, columnIndex: number): StyleValue {
       return {

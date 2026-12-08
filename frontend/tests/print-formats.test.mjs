@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  getPageCSS,
-  getPageSize,
   getPrintDocument,
   getTemplateNameFromFile,
-  setPageSize,
 } from '../src/utils/printFormats.ts';
+import {
+  getPageCSS,
+  getPageSize,
+  getPaperSize,
+  orient,
+  paperSizes,
+  setPageSize,
+} from '../src/utils/printPage.ts';
 
 test('a print format page is A4 unless its CSS sets a size', () => {
   assert.deepEqual(getPageSize(undefined), { width: 21, height: 29.7 });

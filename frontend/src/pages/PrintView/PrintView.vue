@@ -154,12 +154,8 @@ import {
   getPrintHTML,
   openPrintView,
 } from 'src/utils/printFormatApi';
-import {
-  getPageSize,
-  getPrintDocument,
-  PageSize,
-  PrintHTML,
-} from 'src/utils/printFormats';
+import { getPrintDocument, PrintHTML } from 'src/utils/printFormats';
+import { getPageSize, PageSize } from 'src/utils/printPage';
 import { showSidebar } from 'src/utils/refs';
 import { getFormRoute, openSettings, routeTo } from 'src/utils/ui';
 import { isMobile } from 'src/utils/viewport';

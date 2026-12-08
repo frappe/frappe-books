@@ -3,11 +3,8 @@ import { ListViewSettings, ReadOnlyMap } from 'fyo/model/types';
 import { FrappeDoc } from 'src/frappe/document';
 import { getSchema, toSchemaName } from 'src/frappe/registry';
 import { getPrintHTML, previewPrintHTML } from 'src/utils/printFormatApi';
-import {
-  defaultPageSize,
-  getPageCSS,
-  type PrintHTML,
-} from 'src/utils/printFormats';
+import { type PrintHTML } from 'src/utils/printFormats';
+import { defaultPageSize, getPageCSS } from 'src/utils/printPage';
 
 // The doctypes /books prints, as the Template Type offers them, named by the mode.
 const PRINTED_DOCTYPES = [

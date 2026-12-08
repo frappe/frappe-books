@@ -57,6 +57,14 @@ test('sales batch choices are the batches in stock where the invoice ships from'
   assert.deepEqual(getStockLocations(), [['Stores', ['Pen']]]);
 });
 
+test('a sales row without an item offers no batches and asks for no stock', async () => {
+  const row = makeRow();
+  row.item_code = undefined;
+  const filters = await row.constructor.filters.batch_no(row);
+  assert.deepEqual(filters, [['name', 'in', []]]);
+  assert.deepEqual(getStockLocations(), []);
+});
+
 test('a batch created from a sales row is a new batch of its item', async () => {
   const row = makeRow();
   const { filters, createFilters } = row.constructor;

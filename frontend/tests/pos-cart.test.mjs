@@ -521,6 +521,19 @@ test('no preview applies a quantity while its item and stock are checked', async
   assert.ok(requests.every((request) => getSentQuantity(request) !== 4));
 });
 
+test('a preview the sale asks for during a stock check waits for the refused edit to be undone', async () => {
+  stock = { [tea]: 3 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  let previewing;
+  // Like a price list change or loyalty points redeemed meanwhile.
+  onStockCheck = () => (previewing = sale.preview());
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
+  await previewing;
+  assert.equal(getLastSentRow().stock_qty, 1);
+});
+
 test('a new row the server refuses is taken off the cart again', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);

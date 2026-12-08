@@ -3,7 +3,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 
 from frappe_books.returns import map_return
-from frappe_books.settings import FEATURES
+from frappe_books.settings import FEATURES, feature_fields
 from frappe_books.tests.accounting import (
 	enable_features,
 	make_account,
@@ -41,6 +41,13 @@ class IntegrationTestFeatureSwitches(IntegrationTestCase):
 			self.income.name,
 			**values,
 		)
+
+	def test_feature_fields_name_real_fields_and_enforced_features(self):
+		for doctype, fields in feature_fields().items():
+			meta = frappe.get_meta(doctype)
+			for fieldname, feature in fields.items():
+				self.assertTrue(meta.has_field(fieldname), f"{doctype}.{fieldname}")
+				self.assertIn(feature, FEATURES, f"{doctype}.{fieldname}")
 
 	def test_discounts_need_discounting(self):
 		self.switch_off("enable_discounts_and_margin")

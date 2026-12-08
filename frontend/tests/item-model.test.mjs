@@ -83,6 +83,9 @@ test('item fields hide by the item and by the features turned on', async () => {
   assert.equal(hidden(item, 'is_stock_item'), true);
   fyo.singles.AccountingSettings = {};
   await item.set('item_type', 'Product');
+  // A set field stays, to clear what the server refuses while its feature is off.
+  assert.equal(hidden(item, 'is_stock_item'), false);
+  await item.set('is_stock_item', false);
   assert.equal(hidden(item, 'is_stock_item'), true);
 });
 

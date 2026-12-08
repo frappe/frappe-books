@@ -74,7 +74,7 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			[{"item_code": item.name, "s_warehouse": location.name, "qty": 5, "basic_rate": 10}],
 		).submit()
 
-		message = f"Item {item.name} is out of stock (quantity is zero)"
+		message = f"Insufficient stock for {item.name} in {location.name}. Available: 0;"
 		self.assertRaisesRegex(frappe.ValidationError, re.escape(message), invoice.submit)
 
 	def test_pos_sale_without_a_location_asks_for_the_pos_inventory(self):

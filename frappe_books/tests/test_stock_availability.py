@@ -11,9 +11,9 @@ from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry 
 	movement_values,
 )
 from frappe_books.inventory.availability import (
-	get_sale_shortfalls,
 	get_stock_location,
 	get_stock_quantities,
+	stock_shortfalls,
 	validate_pos_stock,
 )
 from frappe_books.inventory.stock_levels import stock_levels
@@ -42,45 +42,54 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 		batch = make_batch(ink)
 		seed_stock(pen, quantity=5, rate=10)
 		seed_stock(ink, quantity=2, rate=10, batch=batch)
-		rows = [
-			{"item_code": pen, "stock_qty": 3},
-			{"item_code": pen, "stock_qty": 3},
-			{"item_code": ink, "batch_no": batch, "stock_qty": 2},
-			{"item_code": service, "stock_qty": 9},
-		]
+		sale = self._rows_sale([(pen, None, 3), (pen, None, 3), (ink, batch, 2), (service, None, 9)])
 
-		shortfalls = get_sale_shortfalls(rows, str(now_datetime()))
-
-		self.assertEqual(shortfalls, [{"item_code": pen, "batch_no": None, "stock_qty": 1}])
+		self.assertEqual(
+			stock_shortfalls(sale),
+			[
+				{
+					"item_code": pen,
+					"batch_no": None,
+					"required": 6,
+					"available": 5,
+					"shortfall": 1,
+					"message": f"Insufficient stock for {pen} in Stores. Available: 5; required: 6.",
+				}
+			],
+		)
 
 	def test_stock_that_arrives_after_the_sale_does_not_count(self):
 		pen = self.make_item(is_stock_item=1)
 		seed_stock(pen, quantity=5, rate=10, date=add_days(now_datetime(), 2))
+		sale = self._rows_sale([(pen, None, 1)], posting=now_datetime())
 
-		shortfalls = get_sale_shortfalls([{"item_code": pen, "stock_qty": 1}], str(now_datetime()))
+		self.assertEqual([row["shortfall"] for row in stock_shortfalls(sale)], [1])
 
-		self.assertEqual(shortfalls, [{"item_code": pen, "batch_no": None, "stock_qty": 1}])
-
-	def test_without_a_date_all_stock_counts(self):
+	def test_a_pos_sale_counts_the_stock_there_is_at_checkout(self):
 		pen = self.make_item(is_stock_item=1)
-		seed_stock(pen, quantity=5, rate=10, date=add_days(now_datetime(), 2))
+		seed_stock(pen, quantity=5, rate=10)
+		sale = self._rows_sale([(pen, None, 5)], posting=add_days(now_datetime(), -2), is_pos=1)
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
 
-		self.assertEqual(get_sale_shortfalls([{"item_code": pen, "stock_qty": 5}]), [])
-		self.assertEqual(
-			get_sale_shortfalls([{"item_code": pen, "stock_qty": 6}]),
-			[{"item_code": pen, "batch_no": None, "stock_qty": 1}],
-		)
+		self.assertEqual(stock_shortfalls(sale), [])
 
 	def test_a_sale_lacks_stock_by_the_quantities_its_precision_shows(self):
 		pen = self.make_item(is_stock_item=1)
 		seed_stock(pen, quantity=5, rate=10)
 		unit = 10 ** -frappe.get_precision("Books Sales Invoice Item", "stock_qty")
 
-		self.assertEqual(get_sale_shortfalls([{"item_code": pen, "stock_qty": 5 + unit * 0.4}]), [])
-		self.assertEqual(
-			get_sale_shortfalls([{"item_code": pen, "stock_qty": 5 + unit * 0.6}]),
-			[{"item_code": pen, "batch_no": None, "stock_qty": unit}],
-		)
+		self.assertEqual(stock_shortfalls(self._rows_sale([(pen, None, 5 + unit * 0.4)])), [])
+		shortfalls = stock_shortfalls(self._rows_sale([(pen, None, 5 + unit * 0.6)]))
+		self.assertEqual([row["shortfall"] for row in shortfalls], [unit])
+
+	def test_sale_shortfalls_are_given_from_the_rows_as_edited_to_its_editors(self):
+		pen = self.make_item(is_stock_item=1)
+		seed_stock(pen, quantity=5, rate=10)
+		sale = self._sale(pen, None, quantity=6)
+
+		self.assertEqual([row["shortfall"] for row in sale.get_stock_shortfalls()], [1])
+		with self.set_user(ensure_user(NO_ROLE_USER)), self.assertRaises(frappe.PermissionError):
+			sale.get_stock_shortfalls()
 
 	def test_pos_sales_ship_from_the_pos_inventory(self):
 		location = make_warehouse("Counter")
@@ -123,20 +132,23 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 		with self.set_user(ensure_user(NO_ROLE_USER)), self.assertRaises(frappe.PermissionError):
 			get_stock_location("Books Sales Invoice")
 
-	def test_a_sale_row_takes_no_more_of_its_batch_than_is_in_stock(self):
+	def test_a_sales_rows_take_no_more_of_their_batch_than_is_in_stock(self):
 		ink = self.make_item(is_stock_item=1, has_batch_no=1)
 		batch = make_batch(ink)
-		seed_stock(ink, quantity=2, rate=10, batch=batch)
+		seed_stock(ink, quantity=10, rate=10, batch=batch)
+		sale = self._sale(ink, batch, quantity=6)
+		sale.append("items", {"item_code": ink, "batch_no": batch, "qty": 6, "price_list_rate": 10})
 
 		with self.assertRaises(frappe.ValidationError) as raised:
-			self._sale(ink, batch, quantity=3).insert()
-		# The text /books shows at the row's batch or quantity.
+			sale.insert()
 		self.assertEqual(
-			str(raised.exception), f"Batch {batch} only has 2 quantity available but 3 is required"
+			str(raised.exception),
+			f"Insufficient stock for {ink} in Stores for batch {batch}. Available: 10; required: 12.",
 		)
-		self._sale(ink, batch, quantity=2).insert()
+		sale.items[1].qty = 4
+		sale.insert()
 
-	def test_a_saved_sale_row_is_checked_again_only_when_edited(self):
+	def test_a_saved_sales_batch_is_checked_again_only_when_its_rows_are_edited(self):
 		ink = self.make_item(is_stock_item=1, has_batch_no=1)
 		batch = make_batch(ink)
 		seed_stock(ink, quantity=3, rate=10, batch=batch)
@@ -152,7 +164,19 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 		sale.terms = "Kept as it was entered"
 		sale.save()
 		sale.items[0].qty = 2
-		self.assertRaisesRegex(frappe.ValidationError, "only has 1 quantity available but 2 is", sale.save)
+		self.assertRaisesRegex(frappe.ValidationError, "Available: 1; required: 2.", sale.save)
+
+	def test_a_pos_sale_takes_no_more_than_the_pos_location_holds(self):
+		pen = self.make_item(is_stock_item=1)
+		seed_stock(pen, quantity=1, rate=10)
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"Available: 1; required: 2.",
+			validate_pos_stock,
+			self._rows_sale([(pen, None, 2)], is_pos=1),
+		)
 
 	def test_the_pos_stock_check_counts_stock_the_cashier_cannot_read(self):
 		pen = self.make_item(is_stock_item=1)
@@ -174,5 +198,20 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 				"doctype": "Books Sales Invoice",
 				"customer": make_customer(receivable).name,
 				"items": [{"item_code": item, "batch_no": batch, "qty": quantity, "price_list_rate": 10}],
+			}
+		)
+
+	def _rows_sale(self, rows, posting=None, is_pos=0):
+		"""An unsaved sale of (item, batch, stock quantity) rows, posted at `posting` when given."""
+		posting_values = {"posting_date": posting.date(), "posting_time": posting.time()} if posting else {}
+		return frappe.get_doc(
+			{
+				"doctype": "Books Sales Invoice",
+				"is_pos": is_pos,
+				**posting_values,
+				"items": [
+					{"item_code": item, "batch_no": batch, "stock_qty": quantity}
+					for item, batch, quantity in rows
+				],
 			}
 		)

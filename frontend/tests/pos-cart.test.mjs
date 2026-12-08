@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { loadFrappeModels } from './helpers/frappeModels.mjs';
-import { frappeModels, fyo, newFrappeDoc, posCart } from './helpers/frappe.mjs';
+import {
+  frappeModels,
+  fyo,
+  manualScheduler,
+  newFrappeDoc,
+  posCart,
+  setPreviewScheduler,
+} from './helpers/frappe.mjs';
 
 const tea = 'Demo - Tea';
 const flour = 'Demo - Flour';
 const coffee = 'Demo - Coffee Beans';
 const rice = 'Demo - Rice';
+const sugar = 'Demo - Sugar';
 const service = 'Demo - Gift Wrapping';
 const batch = 'DEMO-COFFEE-2026';
 const items = {
@@ -14,13 +22,19 @@ const items = {
   [flour]: { track_item: 1, has_serial_number: 1, unit: 'Kg' },
   [coffee]: { track_item: 1, has_batch: 1, unit: 'Unit' },
   [rice]: { track_item: 1, unit: 'Kg' },
+  [sugar]: { track_item: 1, unit: 'Kg' },
   [service]: { track_item: 0, unit: 'Unit' },
 };
 
 /** What the POS location has, by item or by `item|batch`. */
 let stock = {};
+/** Runs as the server answers any request. */
+let onRequest;
+/** Runs as the server checks stock. */
+let onStockCheck;
 const sales = [];
 const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
+  onRequest?.();
   const name = decodeURIComponent(path.split('/Books Item/')[1] ?? '');
   if (name) {
     return { data: { name, ...items[name] } };
@@ -31,6 +45,7 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
   }
 
   if (path.endsWith('.get_sale_shortfalls')) {
+    onStockCheck?.();
     return { message: getShortfalls(body.items) };
   }
 
@@ -40,7 +55,11 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
 
   return { data: [] };
 });
-afterEach(() => sales.forEach((sale) => clearTimeout(sale._previewTimer)));
+afterEach(() => {
+  sales.forEach((sale) => clearTimeout(sale._previewTimer));
+  onRequest = undefined;
+  onStockCheck = undefined;
+});
 
 test('a card tap and a stepper add the unit the cart shows', async () => {
   stock = { [tea]: 100 };
@@ -243,6 +262,46 @@ test('a cart quantity must be above zero, and a return takes it back', async () 
   );
 });
 
+test('no preview applies a quantity while its item and stock are checked', async (t) => {
+  stock = { [sugar]: 3 };
+  setUOMConversions(false);
+  // Sugar is in no earlier test, so the check loads the item first.
+  const sale = makeSale([{ item: sugar, quantity: 1 }]);
+  requests.length = 0;
+  let scheduled;
+  setPreviewScheduler((preview) => {
+    scheduled = preview;
+    return () => (scheduled = undefined);
+  });
+  t.after(() => setPreviewScheduler(manualScheduler));
+  // Each answer lets a scheduled preview run, as a slow one would.
+  onRequest = () => {
+    const preview = scheduled;
+    scheduled = undefined;
+    preview?.();
+  };
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
+  onRequest = undefined;
+  await sale.whenFilled();
+  const sent = getPreviews().map((preview) => preview.document.items[0]);
+  assert.ok(sent.length);
+  assert.ok(sent.every((row) => row.quantity !== 4));
+});
+
+test('a preview the sale asks for during a stock check waits for the refused edit to be undone', async () => {
+  stock = { [tea]: 3 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item: tea, quantity: 1 }]);
+  let previewing;
+  // Like a price list change or loyalty points redeemed meanwhile.
+  onStockCheck = () => (previewing = sale.preview());
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
+  await previewing;
+  assert.equal(getLastSentRow().quantity, 1);
+});
+
 test('a new cart row needs its item in stock and leaves its price to the server', async () => {
   stock = {};
   setUOMConversions(true);
@@ -410,8 +469,13 @@ function getLastSentRow() {
 }
 
 function getLastPreview() {
-  return requests.filter(({ path }) => path.endsWith('run_doc_method')).at(-1)
-    .body;
+  return getPreviews().at(-1);
+}
+
+function getPreviews() {
+  return requests
+    .filter(({ path }) => path.endsWith('run_doc_method'))
+    .map(({ body }) => body);
 }
 
 /**

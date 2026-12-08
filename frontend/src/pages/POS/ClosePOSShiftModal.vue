@@ -253,6 +253,8 @@ export default defineComponent({
         ModelNameEnum.POSClosingShift
       ) as POSClosingShift;
       try {
+        // The count takes the payment methods as they are now.
+        await this.shift.refresh();
         await this.posClosingShiftDoc.preview();
       } catch (error) {
         showToast({ type: 'error', message: getErrorMessage(error as Error) });

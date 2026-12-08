@@ -32,11 +32,15 @@ export async function getStockQuantities(
   });
 }
 
-/** The stock of each of an item's batches at the location, as the server sums its ledger. */
+/** The stock of each of an item's batches at the location, as the server sums its ledger; none without an item. */
 export async function getBatchQuantities(
-  item: string,
+  item: string | undefined,
   location?: string
 ): Promise<StockQuantity[]> {
+  if (!item) {
+    return [];
+  }
+
   const rows = await getStockQuantities(location, [item]);
   return rows.filter((row) => row.batch_no);
 }

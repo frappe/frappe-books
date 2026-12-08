@@ -419,31 +419,27 @@ export class Importer {
     }
 
     this.hasFile = true;
-    let startIndex = -1;
-    let templateFieldsAssigned;
+    const headerIndex = this.getHeaderIndex(parsed);
+    this.assignedTemplateFields =
+      headerIndex === -1
+        ? parsed[0].map(() => null)
+        : parsed[headerIndex].map((value) => this.getPickedFieldKey(value));
 
-    for (let i = 3; i >= 0; i--) {
-      const row = parsed[i];
-      if (!row?.length) {
-        continue;
-      }
+    this.assignValueMatrixFromParsed(parsed.slice(headerIndex + 1));
+  }
 
-      templateFieldsAssigned = this.assignTemplateFieldsFromParsedRow(row);
-      if (templateFieldsAssigned) {
-        startIndex = i + 1;
-        break;
-      }
+  /**
+   * The first header row in the first four, or -1. A Books export has a row
+   * of keys under its labels, which wins; a data row that names a field does not.
+   */
+  getHeaderIndex(parsed: string[][]): number {
+    const index = parsed.slice(0, 4).findIndex((row) => this.isHeaderRow(row));
+    const next = parsed[index + 1];
+    if (index !== -1 && next && this.isKeyRow(next)) {
+      return index + 1;
     }
 
-    if (!templateFieldsAssigned) {
-      this.assignedTemplateFields = parsed[0].map(() => null);
-    }
-
-    if (startIndex === -1) {
-      startIndex = 0;
-    }
-
-    this.assignValueMatrixFromParsed(parsed.slice(startIndex));
+    return index;
   }
 
   assignValueMatrixFromParsed(parsed: string[][]) {
@@ -611,36 +607,32 @@ export class Importer {
     return { error: true, value: null, rawValue };
   }
 
-  /** Assigns the columns a header row names; false when the row is not a header row. */
-  assignTemplateFieldsFromParsedRow(row: string[]): boolean {
-    if (!this.isHeaderRow(row)) {
-      return false;
-    }
-
-    this.assignedTemplateFields = row.map((value) =>
-      this.getPickedFieldKey(value)
-    );
-    return true;
-  }
-
   /** A row of field keys, or one whose cells mostly name fields: a file may add columns of its own. */
   isHeaderRow(row: string[]): boolean {
     const values = row.filter(Boolean);
-    const headers = values.filter((value) =>
-      this.templateFieldKeysByHeader.has(value)
-    );
-    return (
-      row.some((value) => this.templateFieldsMap.has(value)) ||
-      headers.length * 2 > values.length
-    );
+    const headers = values.filter((value) => this.getFieldKey(value));
+    return this.isKeyRow(row) || headers.length * 2 > values.length;
+  }
+
+  /** A row that names a field by its key, e.g. `Customer.tax_id`, not by its label. */
+  isKeyRow(row: string[]): boolean {
+    return row.some((value) => {
+      const field = this.templateFieldsMap.get(this.getFieldKey(value) ?? '');
+      return !!field && value.startsWith(`${field.schemaName}.`);
+    });
   }
 
   /** The picked template field that a field key or header names. */
   getPickedFieldKey(value: string): string | null {
-    const key = this.templateFieldsMap.has(value)
+    const key = this.getFieldKey(value);
+    return key && this.templateFieldsPicked.get(key) ? key : null;
+  }
+
+  /** The template field that a field key, a list export's key or a header names. */
+  getFieldKey(value: string): string | undefined {
+    return this.templateFieldsMap.has(value)
       ? value
       : this.templateFieldKeysByHeader.get(value);
-    return key && this.templateFieldsPicked.get(key) ? key : null;
   }
 
   addRow() {

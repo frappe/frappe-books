@@ -2,8 +2,8 @@ import frappe
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal
+from frappe_books.doctypes import INVOICE_DOCTYPES
 
-INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 # ERPNext's status of a submitted delivery note or receipt that its invoices bill only in part.
 PARTLY_BILLED = {"Books Delivery Note": "Partially Billed", "Books Purchase Receipt": "Partly Billed"}
 # ERPNext's status of an invoice a submitted return points to, and of a submitted quote or shift.

@@ -28,6 +28,7 @@ from frappe_books.commerce import pricing
 from frappe_books.commerce.pos import pos_customer
 from frappe_books.company import company_value
 from frappe_books.currency import exchange_rate
+from frappe_books.doctypes import INVOICE_DOCTYPES
 from frappe_books.frappe_books.doctype.books_item.books_item import (
 	company_item_defaults,
 	item_account_root_types,
@@ -229,9 +230,6 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 			for field, fields in self.row_follows.items()
 		}
 		clear_followers(row, edited, follows)
-
-
-INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 
 
 class PostingInvoiceController(InvoiceController):

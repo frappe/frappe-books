@@ -6,11 +6,10 @@ from frappe.utils import flt, now_datetime
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.dates import posting_datetime
+from frappe_books.doctypes import INVOICE_DOCTYPES
 from frappe_books.inventory.invoice_transfer import default_location, rows_to_move
 from frappe_books.inventory.stock import insufficient_stock_message
 from frappe_books.inventory.stock_levels import shortages, stock_levels
-
-INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 
 
 @frappe.whitelist()

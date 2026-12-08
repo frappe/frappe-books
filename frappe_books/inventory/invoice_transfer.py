@@ -23,7 +23,7 @@ TRANSFER_DOCTYPES = {
 	"Books Sales Invoice": "Books Delivery Note",
 	"Books Purchase Invoice": "Books Purchase Receipt",
 }
-INVOICE_DOCTYPES = {transfer: invoice for invoice, transfer in TRANSFER_DOCTYPES.items()}
+TRANSFER_INVOICES = {transfer: invoice for invoice, transfer in TRANSFER_DOCTYPES.items()}
 ROW_LINK_FIELDS = {
 	"Books Sales Invoice": ("delivery_note", "dn_detail"),
 	"Books Purchase Invoice": ("purchase_receipt", "pr_detail"),
@@ -128,7 +128,7 @@ def map_invoice_transfer(invoice_doctype, invoice_name):
 
 def map_transfer_invoice(transfer_doctype, transfer_name):
 	"""Return an unsaved invoice that bills a submitted shipment or purchase receipt, row by row."""
-	invoice_doctype = INVOICE_DOCTYPES[transfer_doctype]
+	invoice_doctype = TRANSFER_INVOICES[transfer_doctype]
 	link_field, detail_field = ROW_LINK_FIELDS[invoice_doctype]
 	return get_mapped_doc(
 		transfer_doctype,
@@ -217,7 +217,7 @@ def source_invoice_name(transfer) -> str | None:
 
 def _source_invoice(transfer):
 	name = source_invoice_name(transfer)
-	return frappe.get_doc(INVOICE_DOCTYPES[transfer.doctype], name) if name else None
+	return frappe.get_doc(TRANSFER_INVOICES[transfer.doctype], name) if name else None
 
 
 def _source_transfers(invoice, **filters):
@@ -274,11 +274,11 @@ def _store_pending_quantities(invoice):
 	"""Store what each row has transferred, in its unit, and what the invoice has left to transfer."""
 	pending = pending_quantities(invoice)
 	sign = -1 if invoice.get("return_against") else 1
-	moved_field = "received_qty" if invoice.doctype == "Books Purchase Invoice" else "delivered_qty"
+	moved_field = "received_qty" if invoice.is_purchase else "delivered_qty"
 	for row in invoice.items:
 		moved = abs(as_decimal(row.stock_qty)) - pending[row.name] if row.name in pending else 0
 		row.db_set(moved_field, sign * moved / as_decimal(row.conversion_factor or 1), update_modified=False)
-	if invoice.doctype == "Books Purchase Invoice":
+	if invoice.is_purchase:
 		invoice.db_set("per_received", _per_received(invoice, pending), update_modified=False)
 	else:
 		invoice.db_set("stock_not_transferred", sum(pending.values()), update_modified=False)
@@ -404,7 +404,7 @@ def _billing_rows(transfer, rows):
 
 def _billed_rows(transfer):
 	"""Return the item rows of the submitted invoices, not returns, that bill the transfer."""
-	doctype = INVOICE_DOCTYPES[transfer.doctype]
+	doctype = TRANSFER_INVOICES[transfer.doctype]
 	items_doctype = _items_doctype(doctype)
 	link_field = ROW_LINK_FIELDS[doctype][0]
 	# Purchase invoice rows have no is_free_item field.

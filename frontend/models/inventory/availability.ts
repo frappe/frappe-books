@@ -1,4 +1,3 @@
-import type { Filter } from 'src/frappe/api';
 import { call } from 'src/web/api';
 
 const AVAILABILITY = 'frappe_books.inventory.availability';
@@ -22,28 +21,14 @@ export async function getStockLocation(
   return location ?? undefined;
 }
 
-/** The stock of each item and batch, as the ledger sums it, at the location when given. */
+/** The stock of each item, or of the `items`, and of each batch, at the location when given, that the cashier may read. */
 export async function getStockQuantities(
   location?: string,
   items?: string[]
 ): Promise<StockQuantity[]> {
-  // ERPNext keeps a cancelled entry and its reversal; Books keeps neither.
-  const filters: Filter[] = [['is_cancelled', '=', 0]];
-  if (location) {
-    filters.push(['warehouse', '=', location]);
-  }
-
-  if (items?.length) {
-    filters.push(['item_code', 'in', items]);
-  }
-
-  return await call<StockQuantity[]>('frappe.client.get_list', {
-    doctype: 'Books Stock Ledger Entry',
-    fields: ['item_code', 'batch_no', { SUM: 'actual_qty', as: 'actual_qty' }],
-    filters,
-    group_by: 'item_code, batch_no',
-    order_by: 'item_code, batch_no',
-    limit_page_length: 0,
+  return await call<StockQuantity[]>(`${AVAILABILITY}.get_stock_quantities`, {
+    location,
+    items,
   });
 }
 

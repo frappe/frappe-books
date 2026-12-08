@@ -23,6 +23,17 @@ def get_stock_location(doctype: str, is_pos: bool = False) -> str | None:
 
 
 @frappe.whitelist()
+def get_stock_quantities(location: str | None = None, items: list[str] | None = None) -> list[dict]:
+	"""Return the stock of each item, or of the `items`, and of each batch, that the user may read, at the
+	location when given."""
+	precision = frappe.get_precision("Books Stock Ledger Entry", "actual_qty")
+	return [
+		{"item_code": item, "batch_no": batch or None, "actual_qty": flt(quantity, precision)}
+		for (item, batch), quantity in stock_levels(items, location, as_user=True).items()
+	]
+
+
+@frappe.whitelist()
 def get_sale_shortfalls(items: list[dict], date: str | None = None, is_pos: bool = False) -> list[dict]:
 	"""Return how much of each tracked item, or of its batch, a sale lacks where it ships from, on the date when given.
 

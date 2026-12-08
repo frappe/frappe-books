@@ -40,8 +40,8 @@ function stubServer({ location = inventory, stock = ledger } = {}) {
   const requests = [];
   const methods = {
     get_stock_location: () => location,
-    get_list: ({ doctype, filters }) =>
-      doctype === 'Books Stock Ledger Entry' ? getSums(stock, filters) : [],
+    get_stock_quantities: ({ location, items }) =>
+      getSums(stock, location, items),
     get_sale_shortfalls: (args) => getShortfalls(args.items, stock, location),
   };
   server = async ({ path, body }) => {
@@ -70,26 +70,12 @@ test('the card and batch quantities use the location the server ships POS sales 
   ]);
 });
 
-test('stock sums come from the ledger through frappe.client.get_list', async () => {
+test('stock sums come from the server at the POS location', async () => {
   const requests = stubServer();
   await posStock.getItemQtyMap();
   assert.deepEqual(requests[1], [
-    'frappe.client.get_list',
-    {
-      doctype: 'Books Stock Ledger Entry',
-      fields: [
-        'item_code',
-        'batch_no',
-        { SUM: 'actual_qty', as: 'actual_qty' },
-      ],
-      filters: [
-        ['is_cancelled', '=', 0],
-        ['warehouse', '=', inventory],
-      ],
-      group_by: 'item_code, batch_no',
-      order_by: 'item_code, batch_no',
-      limit_page_length: 0,
-    },
+    'frappe_books.inventory.availability.get_stock_quantities',
+    { location: inventory },
   ]);
 });
 
@@ -240,15 +226,10 @@ test('a cart row reads batch, serial and unit settings from its item', async () 
 });
 
 /** The ledger rows that match the warehouse and item filters, as their sums. */
-function getSums(stock, filters) {
-  const values = Object.fromEntries(
-    filters.map(([field, , value]) => [field, value])
-  );
+function getSums(stock, location, items) {
   return stock
-    .filter((row) => !values.warehouse || row.warehouse === values.warehouse)
-    .filter(
-      (row) => !values.item_code || values.item_code.includes(row.item_code)
-    )
+    .filter((row) => !location || row.warehouse === location)
+    .filter((row) => !items || items.includes(row.item_code))
     .map(({ item_code, batch_no, actual_qty }) => ({
       item_code,
       batch_no,

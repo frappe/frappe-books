@@ -201,6 +201,11 @@ function answer(path: string, body: Row, params: Row): unknown {
     get_open_shift: () => (shift.open ? openingShift.name : null),
     get_pos_profile: () => null,
     get_stock_location: () => inventory,
+    get_stock_quantities: () =>
+      getList('Books Stock Ledger Entry', [
+        ['warehouse', '=', body.location],
+        ...(body.items ? [['item_code', 'in', body.items] as Filter] : []),
+      ]),
     get_sale_shortfalls: () => [],
     get_loyalty_program_details_with_points: () => ({
       loyalty_points:

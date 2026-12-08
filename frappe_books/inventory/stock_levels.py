@@ -12,11 +12,12 @@ LEDGER = "Books Stock Ledger Entry"
 
 
 def stock_levels(items, location=None, date=None, *, as_user=False):
-	"""Map (item, batch) to its stock, at the location and up to the date when given; batch "" holds the stock
-	without a batch. `as_user` counts only the ledger entries the user may read."""
-	if not items:
+	"""Map (item, batch) to its stock, of every item when `items` is None, at the location and up to the date
+	when given; batch "" holds the stock without a batch. `as_user` counts only the ledger entries the user may
+	read."""
+	if items is not None and not items:
 		return defaultdict(as_decimal)
-	filters = {"item_code": ["in", sorted(items)]}
+	filters = {"item_code": ["in", sorted(items)]} if items else {}
 	if location:
 		filters["warehouse"] = location
 	if date:

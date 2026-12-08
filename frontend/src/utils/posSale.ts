@@ -4,7 +4,7 @@ import { getFrappeDoc, getMappedDoc, newFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
 import { computed, reactive, shallowRef, type InjectionKey } from 'vue';
 import { isSaleReady, validatePOSCheckout } from './pos';
-import { whenCartSettled } from './posCart';
+import { queueCartChange, whenCartSettled } from './posCart';
 import {
   usePOSCheckout,
   type POSCheckout,
@@ -105,14 +105,19 @@ export function usePOSSale(getPermissions: () => POSPermissions): POSSale {
     ),
     canRedeemLoyalty: computed(() => canRedeemLoyalty(sale.value)),
     startSale,
-    async setCustomer(customer: string) {
-      if (customer) {
-        await sale.value.set('customer', customer);
-        return;
-      }
+    setCustomer(customer: string) {
+      const doc = sale.value;
+      // It waits for the cart's edits, so its preview cannot apply one a
+      // check is about to refuse.
+      return queueCartChange(doc, async () => {
+        if (customer) {
+          await doc.set('customer', customer);
+          return;
+        }
 
-      // A customer is required, so the server fills the POS customer.
-      await sale.value.clearForServer(['customer']);
+        // A customer is required, so the server fills the POS customer.
+        await doc.clearForServer(['customer']);
+      });
     },
     async resume(name: string) {
       const doc = (await getFrappeDoc(

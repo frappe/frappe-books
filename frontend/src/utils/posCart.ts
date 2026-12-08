@@ -131,7 +131,8 @@ export async function whenCartSettled(sale: SalesInvoice) {
  */
 const cartChanges = new WeakMap<SalesInvoice, Promise<unknown>>();
 
-function queueCartChange<T>(
+/** Runs a change of the sale once its earlier cart changes are done. */
+export function queueCartChange<T>(
   sale: SalesInvoice,
   change: () => Promise<T>
 ): Promise<T> {

@@ -510,6 +510,10 @@ msgstr "发生错误。"
 msgid "And"
 msgstr ""
 
+#: frontend/src/utils/posCheckout.ts:150
+msgid "Another sale was opened before this one was checked out. Check it out again."
+msgstr ""
+
 #: frontend/src/components/ShortcutsHelper.vue:42
 msgid "Applicable anywhere in Frappe Books"
 msgstr "适用于Frappe Books的任何地方"
@@ -6081,10 +6085,6 @@ msgstr "供应地"
 msgid "Plants and Machineries"
 msgstr "设备和机械"
 
-#: frontend/src/pages/POS/POS.vue:1039
-msgid "Please add a customer before saving"
-msgstr ""
-
 #: frontend/src/pages/POS/POSQuickActions.vue:98
 msgid "Please add items"
 msgstr ""
@@ -7421,8 +7421,8 @@ msgstr "保存对 {0} 所做的更改？"
 msgid "Save or Submit an entry."
 msgstr "保存或提交参赛作品"
 
-#: frontend/src/pages/POS/POS.vue:1019
-msgid "Save this sale to resume it later, or discard the selected items and continue to the invoice list."
+#: frontend/src/pages/POS/POS.vue:990
+msgid "Save this sale to resume it later, or discard its items and continue."
 msgstr ""
 
 #: frontend/src/utils/ui.ts:636
@@ -8626,6 +8626,10 @@ msgstr ""
 msgid "The POS profile does not allow editing the discount of {0}."
 msgstr ""
 
+#: frontend/src/utils/posCheckout.ts:156
+msgid "The amount due changed. Check the payment and try again."
+msgstr ""
+
 #: frappe_books/coa.py:194
 msgid "The chart of accounts has no {0} root account."
 msgstr ""
@@ -9611,6 +9615,14 @@ msgstr "已保存 {0}"
 #: frontend/src/utils/ui.ts:743
 msgid "{0} submitted"
 msgstr "已提交 {0}"
+
+#: frontend/fyo/index.ts:84
+msgid "{0} was cancelled, but the view could not be fully updated. Reload the page before continuing."
+msgstr ""
+
+#: frontend/fyo/index.ts:86
+msgid "{0} was deleted, but the view could not be fully updated. Reload the page before continuing."
+msgstr ""
 
 #: frappe_books/inventory/invoice_balance.py:92
 msgid "{0} was made from invoice {1}."

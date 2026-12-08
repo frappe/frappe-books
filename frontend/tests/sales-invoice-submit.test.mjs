@@ -30,7 +30,7 @@ async function submitShortInvoice(makeDeliveryNote, values = {}) {
     void actions[0].onClick();
   };
   let submitted;
-  stubFrappe(({ path, body }) => {
+  stubFrappe(({ body }) => {
     if (body.method === 'get_stock_shortfalls') {
       return { data: [{ item_code: 'Pen', shortfall: 1 }] };
     }

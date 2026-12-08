@@ -92,6 +92,11 @@ export function setCartSerialNumbers(
 
 const cartChanges = new WeakMap<SalesInvoice, Promise<unknown>>();
 
+/** Resolves once the sale's cart changes are done. */
+export async function whenCartSettled(sale: SalesInvoice) {
+  await cartChanges.get(sale);
+}
+
 /** Runs `change` after the sale's earlier cart changes, so fast taps each read the cart the last one left. */
 function queueCartChange<T>(
   sale: SalesInvoice,

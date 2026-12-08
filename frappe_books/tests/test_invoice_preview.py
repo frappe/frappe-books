@@ -241,6 +241,21 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		percentage = _preview(values, changed=["items.row-1.discount_percentage"])
 		self.assertEqual(_row(percentage, "discount_percentage", "discount_amount", "rate"), (10, 10, 90))
 
+	def test_preview_refuses_a_rate_or_discount_a_save_would(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
+		row = {"item_code": self.item.name, "qty": 1, "price_list_rate": 100}
+		for edit, message in (
+			({"price_list_rate": -1}, "rate cannot be negative"),
+			({"discount_percentage": 101}, "between 0 and 100"),
+			({"discount_amount": 101}, "cannot exceed the row rate"),
+		):
+			with self.subTest(edit=edit), self.assertRaisesRegex(frappe.ValidationError, message):
+				_preview(self._draft([{**row, **edit}]))
+
+		after_tax = {**self._draft([{**row, "discount_amount": 1000}]), "discount_after_tax": 1}
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed the row amount with taxes"):
+			_preview(after_tax)
+
 	def test_a_tax_row_edit_works_its_amount_out_again(self):
 		tax = make_account("Preview Row Tax", root_type="Liability", account_type="Tax").name
 		row = {

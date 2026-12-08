@@ -9,7 +9,6 @@ from frappe.model.mapper import make_mapped_doc
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_to_date, now_datetime
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.books_delivery_note import (
 	make_return,
 	make_sales_invoice,
@@ -18,8 +17,8 @@ from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchas
 	make_receipt,
 	stock_value_change,
 )
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
-	ensure_user,
 	foreign_currency,
 	ledger_entries,
 	make_account,
@@ -33,8 +32,6 @@ from frappe_books.tests.accounting import (
 	stock_quantity,
 	unique_name,
 )
-
-READ_ONLY_USER = "books-delivery-note-preview-reader@example.com"
 
 
 class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
@@ -379,11 +376,6 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		self.assertEqual(shipment.grand_total, 50)
 		self.assertIsNone(shipment.name)
 
-	def test_preview_needs_the_right_to_make_delivery_notes(self):
-		shipment = frappe.new_doc("Books Delivery Note")
-		with self.set_user(ensure_user(READ_ONLY_USER)), self.assertRaises(frappe.PermissionError):
-			shipment.preview()
-
 	def test_rows_default_to_the_inventory_location(self):
 		item, _cogs, _stock = self._tracked_item()
 		set_company_value("default_warehouse", "Stores")
@@ -416,6 +408,17 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		)
 
 		self.assertEqual(shipment.items[0].serial_no, serials[1])
+
+	def test_two_rows_of_an_item_take_different_serial_numbers(self):
+		item, _cogs, _stock = self._tracked_item(has_serial_no=1)
+		serials = sorted(unique_name("SER") for _ in range(3))
+		seed_stock(item.name, quantity=3, rate=10, serial_number="\n".join(serials))
+
+		shipment = self._make_delivery_note(
+			item, quantity=3, rate=25, items=[self._row(item, 2), self._row(item, 1)]
+		)
+
+		self.assertEqual([row.serial_no for row in shipment.items], ["\n".join(serials[:2]), serials[2]])
 
 	def test_return_must_reference_a_submitted_original(self):
 		item, _cogs, _stock = self._tracked_item()

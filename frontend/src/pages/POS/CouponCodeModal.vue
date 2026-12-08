@@ -21,13 +21,13 @@
         <FrappeErrorMessage :message="errorMessage" />
       </div>
 
-      <div v-if="appliedCoupon" class="flex flex-col gap-1.5">
+      <div v-if="sinvDoc.coupon_code" class="flex flex-col gap-1.5">
         <p class="text-sm text-ink-gray-5">{{ t`Applied` }}</p>
         <!-- MobileFilterChip's shape; its name says "filter". -->
         <div v-if="isMobile" class="flex flex-wrap gap-2">
           <MobileFilterChip
-            :value="appliedCoupon"
-            :remove-label="t`Remove coupon ${appliedCoupon}`"
+            :value="sinvDoc.coupon_code"
+            :remove-label="t`Remove coupon ${sinvDoc.coupon_code}`"
             @click="removeAppliedCoupon"
           />
         </div>
@@ -40,7 +40,7 @@
             <span
               class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8"
             >
-              {{ appliedCoupon }}
+              {{ sinvDoc.coupon_code }}
             </span>
             <FrappeButton
               icon="lucide-x"
@@ -74,8 +74,7 @@
 
 <script lang="ts">
 import Modal from 'src/components/POS/POSDialog.vue';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
-import { defineComponent, inject } from 'vue';
+import { defineComponent, inject, toRef } from 'vue';
 import { getField } from 'src/frappe/registry';
 import Link from 'src/components/Controls/Link.vue';
 import MobileFilterChip from 'src/mobile/MobileFilterChip.vue';
@@ -86,6 +85,7 @@ import {
 } from 'frappe-ui';
 import { getErrorMessage } from 'src/utils';
 import { getCouponName } from 'src/utils/posDiscounts';
+import { posSaleKey } from 'src/utils/posSale';
 import { isMobile } from 'src/utils/viewport';
 
 export default defineComponent({
@@ -105,8 +105,7 @@ export default defineComponent({
   setup() {
     return {
       isMobile,
-      sinvDoc: inject('sinvDoc') as SalesInvoice,
-      appliedCoupon: inject('appliedCoupon') as string | undefined,
+      sinvDoc: toRef(inject(posSaleKey)!, 'sale'),
     };
   },
   data() {

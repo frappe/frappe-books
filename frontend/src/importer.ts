@@ -18,6 +18,7 @@ import { getFileFields, getSchema } from 'src/frappe/registry';
 import { getNamingField } from 'src/frappe/schema';
 import { toDocValue, toFrappeValue } from 'src/frappe/values';
 import { getCsvKey } from 'src/utils/export';
+import { isSwitchedOn } from 'src/utils/featureSwitches';
 import { generateCSV, parseCSV } from 'utils/csvParser';
 import { getValueMapFromList } from 'utils/index';
 
@@ -30,31 +31,28 @@ export function getImportableSchemaNames(fyo: Fyo): ModelNameEnum[] {
     return [];
   }
 
-  const importables = [
-    ModelNameEnum.SalesInvoice,
-    ModelNameEnum.PurchaseInvoice,
-    ModelNameEnum.PaymentEntry,
-    ModelNameEnum.Customer,
-    ModelNameEnum.Supplier,
-    ModelNameEnum.Item,
-    ModelNameEnum.JournalEntry,
-    ModelNameEnum.ItemTaxTemplate,
-    ModelNameEnum.Account,
-    ModelNameEnum.Address,
-    ModelNameEnum.NumberSeries,
-  ];
-
-  if (fyo.isFeatureOn('enable_inventory')) {
-    importables.push(
-      ModelNameEnum.StockEntry,
-      ModelNameEnum.DeliveryNote,
-      ModelNameEnum.PurchaseReceipt,
-      ModelNameEnum.Warehouse
-    );
-  }
-
-  return importables.filter((schemaName) => fyo.can(schemaName, 'import'));
+  return IMPORTABLES.filter(
+    (schemaName) => isSwitchedOn(schemaName) && fyo.can(schemaName, 'import')
+  );
 }
+
+const IMPORTABLES = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+  ModelNameEnum.PaymentEntry,
+  ModelNameEnum.Customer,
+  ModelNameEnum.Supplier,
+  ModelNameEnum.Item,
+  ModelNameEnum.JournalEntry,
+  ModelNameEnum.ItemTaxTemplate,
+  ModelNameEnum.Account,
+  ModelNameEnum.Address,
+  ModelNameEnum.NumberSeries,
+  ModelNameEnum.StockEntry,
+  ModelNameEnum.DeliveryNote,
+  ModelNameEnum.PurchaseReceipt,
+  ModelNameEnum.Warehouse,
+];
 
 /** A CSV that Frappe's Data Import reads, and the grid row of each of its data rows. */
 export interface ImportFile {
@@ -74,13 +72,20 @@ type TemplateFieldProps = {
   parentSchemaChildField?: TargetField;
 };
 
+/** A grid cell: the file's text, its value under the column's field, and the user's edit as text. */
 type ValueMatrixItem =
   | {
       value: DocValue;
       rawValue?: RawValue;
+      editedText?: string;
       error?: boolean;
     }
-  | { value?: DocValue; rawValue: RawValue; error?: boolean };
+  | {
+      value?: DocValue;
+      rawValue: RawValue;
+      editedText?: string;
+      error?: boolean;
+    };
 
 type ValueMatrix = ValueMatrixItem[][];
 
@@ -102,10 +107,13 @@ export class Importer {
   fyo: Fyo;
 
   /**
-   * List of template fields that have been assigned a column, in
-   * the order they have been assigned.
+   * The template field of each grid column, or null for a column without
+   * one. Its length is the grid's width, which every row has.
    */
   assignedTemplateFields: (string | null)[];
+
+  /** Whether the grid's columns came from a file. */
+  hasFile = false;
 
   /**
    * Map of all the template fields that can be imported.
@@ -207,30 +215,45 @@ export class Importer {
       .map(getColumnLabel);
   }
 
-  /** Includes or leaves out a template field; leaving one out frees its column. */
+  /**
+   * Includes or leaves out a template field. Until there are rows, the
+   * columns are the picked fields. Then leaving a field out frees its
+   * columns, and picking one adds an empty column unless a file gave them.
+   */
   pickColumn(fieldKey: string, picked: boolean) {
     this.templateFieldsPicked.set(fieldKey, picked);
-    const index = this.assignedTemplateFields.indexOf(fieldKey);
-    if (picked || index < 0) {
+    if (!this.valueMatrix.length) {
+      this.assignedTemplateFields = this.getPickedFieldKeys();
       return;
     }
 
-    this.assignedTemplateFields[index] = null;
-    this.reassignTemplateFields();
+    if (!picked) {
+      this.unassign(fieldKey);
+    } else if (
+      !this.hasFile &&
+      !this.assignedTemplateFields.includes(fieldKey)
+    ) {
+      this.setTemplateField(this.assignedTemplateFields.length, fieldKey);
+    }
   }
 
-  /** Assigns the picked fields to the columns in order, until data is loaded. */
-  reassignTemplateFields() {
-    if (this.valueMatrix.length) {
-      return;
-    }
+  get numColumnsPicked(): number {
+    return this.getPickedFieldKeys().length;
+  }
 
-    const picked = [...this.templateFieldsPicked]
-      .filter(([, isPicked]) => isPicked)
+  getPickedFieldKeys(): string[] {
+    return [...this.templateFieldsPicked]
+      .filter(([, picked]) => picked)
       .map(([key]) => key);
-    this.assignedTemplateFields = this.assignedTemplateFields.map(
-      (_, index) => picked[index] ?? null
-    );
+  }
+
+  /** Frees each column assigned to a field. */
+  unassign(fieldKey: string) {
+    this.assignedTemplateFields.forEach((key, index) => {
+      if (key === fieldKey) {
+        this.setTemplateField(index, null);
+      }
+    });
   }
 
   /** Keeps only the rows at `indexes`, to import them again. */
@@ -374,7 +397,11 @@ export class Importer {
     row: ValueMatrix[number],
     { index, field }: ImportColumn
   ): string {
-    const value = row[index]?.value;
+    return this.getText(row[index]?.value, field);
+  }
+
+  /** A value as text Frappe's Data Import parses, and the grid reads again. */
+  getText(value: DocValue | undefined, field: Field): string {
     if (value === null || value === undefined) {
       return '';
     }
@@ -391,6 +418,7 @@ export class Importer {
       return;
     }
 
+    this.hasFile = true;
     let startIndex = -1;
     let templateFieldsAssigned;
 
@@ -426,6 +454,17 @@ export class Importer {
     for (const row of parsed) {
       this.pushToValueMatrixFromParsedRow(row);
     }
+    this.padRows();
+  }
+
+  /** Gives each row an empty cell in each column it is short of, as a short file row leaves them. */
+  padRows() {
+    const width = this.assignedTemplateFields.length;
+    for (const row of this.valueMatrix) {
+      for (let index = row.length; index < width; index++) {
+        row.push(this.getValueMatrixItem(index, ''));
+      }
+    }
   }
 
   pushToValueMatrixFromParsedRow(row: string[]) {
@@ -451,19 +490,46 @@ export class Importer {
       this.assignedTemplateFields[index] = key;
     }
 
+    this.padRows();
     this.updateValueMatrixColumn(index);
   }
 
   updateValueMatrixColumn(index: number) {
     for (const row of this.valueMatrix) {
-      const vmi = this.getValueMatrixItem(index, row[index].rawValue ?? null);
-
-      if (index >= row.length) {
-        row.push(vmi);
-      } else {
-        row[index] = vmi;
-      }
+      row[index] = this.convertCell(index, row[index]);
     }
+  }
+
+  /** A cell read again under its column's field: the user's edit if any, else the file's text. */
+  convertCell(
+    index: number,
+    { rawValue = null, editedText }: ValueMatrixItem
+  ): ValueMatrixItem {
+    if (editedText === undefined) {
+      return this.getValueMatrixItem(index, rawValue);
+    }
+
+    return {
+      ...this.getValueMatrixItem(index, editedText),
+      rawValue,
+      editedText,
+    };
+  }
+
+  /** Sets a cell the user edited, keeping the edit as text under the column's field. */
+  setCell(rowIndex: number, index: number, value: DocValue) {
+    const field = this.getField(index);
+    const row = this.valueMatrix[rowIndex];
+    row[index] = {
+      value,
+      rawValue: row[index]?.rawValue,
+      editedText: field ? this.getText(value, field) : String(value ?? ''),
+    };
+  }
+
+  /** The template field assigned to a column, if any. */
+  getField(index: number): TemplateField | undefined {
+    return this.templateFieldsMap.get(this.assignedTemplateFields[index] ?? '');
   }
 
   getValueMatrixItem(index: number, rawValue: RawValue) {
@@ -587,7 +653,7 @@ export class Importer {
           value = getEmptyValuesByFieldTypes(fieldtype, this.fyo);
         }
 
-        return { value };
+        return { value, rawValue: '' };
       }
     );
 

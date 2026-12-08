@@ -6,6 +6,7 @@ import {
   effectScope,
   frappeModels,
   fyo,
+  getSidebarConfig,
   Search,
   searcherKey,
   shallowRef,
@@ -126,6 +127,62 @@ test('the palette lists only the lists of features that are on', () => {
   } finally {
     fyo.singles.AccountingSettings = AccountingSettings;
     fyo.singles.InventorySettings = InventorySettings;
+  }
+});
+
+test('the palette lists batches and serial numbers only with inventory on, as the sidebar does', () => {
+  const { AccountingSettings, InventorySettings } = fyo.singles;
+  const lists = (accounting) => {
+    fyo.singles.AccountingSettings = accounting;
+    fyo.singles.InventorySettings = {
+      enable_batches: true,
+      enable_serial_number: true,
+    };
+    return makeSearch()
+      .search.search('')
+      .filter(({ group }) => group === 'List')
+      .map(({ label }) => label)
+      .filter((label) => ['Batch', 'Serial No'].includes(label));
+  };
+  try {
+    assert.deepEqual(lists({}), []);
+    assert.deepEqual(lists({ enable_inventory: true }), ['Batch', 'Serial No']);
+  } finally {
+    fyo.singles.AccountingSettings = AccountingSettings;
+    fyo.singles.InventorySettings = InventorySettings;
+  }
+});
+
+test('a switched-off feature’s lists and reports leave both the sidebar and the palette', () => {
+  const { AccountingSettings } = fyo.singles;
+  const featureLabels = [
+    'Delivery Note',
+    'Stock Entry',
+    'Stock Ledger',
+    'Stock Balance',
+    'GSTR1',
+  ];
+  const offered = (accounting) => {
+    fyo.singles.AccountingSettings = accounting;
+    const sidebar = getSidebarConfig().flatMap(({ label, items }) =>
+      items ? items.map((item) => item.label) : [label]
+    );
+    const palette = makeSearch()
+      .search.search('')
+      .filter(({ group }) => ['List', 'Report', 'Create'].includes(group))
+      .map(({ label }) => label);
+    const shown = (labels) =>
+      featureLabels.filter((label) => labels.includes(label));
+    return { sidebar: shown(sidebar), palette: shown(palette) };
+  };
+  try {
+    assert.deepEqual(offered({}), { sidebar: [], palette: [] });
+    assert.deepEqual(offered({ enable_inventory: true, gstin: '27AAAAA' }), {
+      sidebar: featureLabels,
+      palette: featureLabels,
+    });
+  } finally {
+    fyo.singles.AccountingSettings = AccountingSettings;
   }
 });
 

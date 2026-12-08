@@ -17,12 +17,6 @@
   "hide_unavailable_items",
   "allow_discount_change",
   "ignore_pricing_rule",
-  "colour_section_break_12",
-  "save_button_colour",
-  "cancel_button_colour",
-  "held_button_colour",
-  "return_button_colour",
-  "pay_button_colour",
   "company"
  ],
  "fields": [
@@ -86,46 +80,6 @@
    "label": "Ignore Pricing Rule"
   },
   {
-   "fieldname": "colour_section_break_12",
-   "fieldtype": "Section Break",
-   "label": "Colour"
-  },
-  {
-   "default": "#86efac",
-   "fieldname": "save_button_colour",
-   "fieldtype": "Color",
-   "label": "Save Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#f98080",
-   "fieldname": "cancel_button_colour",
-   "fieldtype": "Color",
-   "label": "Cancel Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#f98080",
-   "fieldname": "held_button_colour",
-   "fieldtype": "Color",
-   "label": "Held Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#f98080",
-   "fieldname": "return_button_colour",
-   "fieldtype": "Color",
-   "label": "Return Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#86efac",
-   "fieldname": "pay_button_colour",
-   "fieldtype": "Color",
-   "label": "Pay Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
    "fieldname": "company",
    "fieldtype": "Link",
    "hidden": 1,
@@ -136,7 +90,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-07 12:30:00.000000",
+ "modified": "2026-12-08 06:08:25.420369",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books POS Profile",

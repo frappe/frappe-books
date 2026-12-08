@@ -1,45 +1,94 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { loadFrappeModels } from './helpers/frappeModels.mjs';
-import { frappeModels, fyo, newFrappeDoc, posCart } from './helpers/frappe.mjs';
+import {
+  frappeModels,
+  fyo,
+  manualScheduler,
+  newFrappeDoc,
+  posCart,
+  setPreviewScheduler,
+} from './helpers/frappe.mjs';
 
 const tea = 'Demo - Tea';
 const flour = 'Demo - Flour';
 const coffee = 'Demo - Coffee Beans';
 const rice = 'Demo - Rice';
+const sugar = 'Demo - Sugar';
 const service = 'Demo - Gift Wrapping';
 const batch = 'DEMO-COFFEE-2026';
 const items = {
   [tea]: { is_stock_item: 1, stock_uom: 'Unit' },
-  [flour]: { is_stock_item: 1, has_serial_no: 1, stock_uom: 'Kg' },
+  [flour]: {
+    is_stock_item: 1,
+    has_serial_no: 1,
+    stock_uom: 'Kg',
+    uoms: [{ uom: 'Gram', conversion_factor: 0.001 }],
+  },
   [coffee]: { is_stock_item: 1, has_batch_no: 1, stock_uom: 'Unit' },
   [rice]: { is_stock_item: 1, stock_uom: 'Kg' },
+  [sugar]: { is_stock_item: 1, stock_uom: 'Kg' },
   [service]: { is_stock_item: 0, stock_uom: 'Unit' },
 };
 
 /** What the POS location has, by item or by `item|batch`. */
 let stock = {};
+/** A message the server's next preview refuses with. */
+let refusal;
+/** A message the server's price check refuses with. */
+let priceRefusal;
+/** The free row a pricing rule adds to each preview, if any. */
+let freeRow;
+/** The network goes down as the server refuses that preview. */
+let isGoingOffline = false;
+let isOffline = false;
+/** Runs as the server checks stock, like a preview answered meanwhile. */
+let onStockCheck;
+/** Runs as the server answers any request. */
+let onRequest;
 const sales = [];
-const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
-  const name = decodeURIComponent(path.split('/Books Item/')[1] ?? '');
-  if (name) {
-    return { data: { name, ...items[name] } };
-  }
+const requests = await loadFrappeModels(
+  frappeModels,
+  ({ path, params, body }) => {
+    if (isOffline) {
+      return { status: 502, body: {} };
+    }
 
-  if (path.endsWith('.get_stock_location')) {
-    return { message: 'POS Counter' };
-  }
+    onRequest?.();
+    const name = decodeURIComponent(path.split('/Books Item/')[1] ?? '');
+    if (name) {
+      return { data: { name, ...items[name] } };
+    }
 
-  if (path.endsWith('.get_sale_shortfalls')) {
-    return { message: getShortfalls(body.items) };
-  }
+    if (path.endsWith('/document/Books Item')) {
+      const [[, , name]] = params.filters;
+      return { data: [{ name, ...items[name] }] };
+    }
 
-  if (path.endsWith('run_doc_method')) {
-    return previewSale(body.document);
-  }
+    if (path.endsWith('.get_stock_location')) {
+      return { message: 'POS Counter' };
+    }
 
-  return { data: [] };
-});
+    if (body.method === 'get_stock_shortfalls') {
+      const hook = onStockCheck;
+      onStockCheck = undefined;
+      hook?.();
+      // The server prices the sale first, adding its free rows.
+      const free = freeRow ? [{ ...freeRow, is_free_item: 1 }] : [];
+      return { data: getShortfalls([...body.document.items, ...free]) };
+    }
+
+    if (body.method === 'check_prices') {
+      return priceRefusal ? refuse(priceRefusal) : { data: null };
+    }
+
+    if (path.endsWith('run_doc_method')) {
+      return previewSale(body.document);
+    }
+
+    return { data: [] };
+  }
+);
 afterEach(() => sales.forEach((sale) => clearTimeout(sale._previewTimer)));
 
 test('a card tap and a stepper add the unit the cart shows', async () => {
@@ -145,6 +194,39 @@ test('a batch add merges into its row and restores it when the POS location cann
   assert.equal(empty.items.length, 0);
 });
 
+test('a batch change needs the stock of its rows and goes back when the POS location cannot supply it', async () => {
+  const other = 'DEMO-COFFEE-2027';
+  stock = { [`${coffee}|${batch}`]: 4, [`${coffee}|${other}`]: 1 };
+  setUOMConversions(false);
+  const [row] = makeSale([
+    { item_code: coffee, batch_no: batch, stock_qty: 2 },
+  ]).items;
+
+  await assert.rejects(
+    posCart.setCartBatch(row, other),
+    /batch DEMO-COFFEE-2027.*Available: 1; required: 2/
+  );
+  assert.equal(row.batch_no, batch);
+  await assert.rejects(posCart.setCartBatch(row, ''), /select a batch/);
+  assert.equal(row.batch_no, batch);
+
+  stock[`${coffee}|${other}`] = 2;
+  await posCart.setCartBatch(row, other);
+  assert.equal(row.batch_no, other);
+  assert.equal(getLastSentRow().batch_no, other);
+
+  // A return brings stock back, so its batch needs none, even one sold below zero.
+  stock = { [`${coffee}|${other}`]: -5 };
+  const [returned] = makeSale(
+    [{ item_code: coffee, batch_no: batch, stock_qty: -1 }],
+    { return_against: 'SINV-1001' }
+  ).items;
+  await posCart.setCartBatch(returned, other);
+  assert.equal(returned.batch_no, other);
+  await assert.rejects(posCart.setCartBatch(returned, ''), /select a batch/);
+  assert.equal(returned.batch_no, other);
+});
+
 test('a cart quantity is checked by the stock quantity it converts to, and restored when refused', async () => {
   stock = { [tea]: 4 };
   setUOMConversions(true);
@@ -213,24 +295,38 @@ test('a new cart row needs its item in stock and leaves its price to the server'
   const sale = makeSale();
   await assert.rejects(
     posCart.addToCart(sale, { name: tea }, 1),
-    /^ValidationError: Item Demo - Tea is out of stock/
+    /^ValidationError: Insufficient stock for Demo - Tea in POS Counter\. Available: 0; required: 1\.$/
   );
   assert.equal(sale.items.length, 0);
 
   requests.length = 0;
   await posCart.addToCart(sale, { name: service }, 2);
-  const shortfalls = requests.filter(({ path }) =>
-    path.endsWith('.get_sale_shortfalls')
-  );
+  const shortfalls = requests.filter(isStockCheck);
   assert.deepEqual(shortfalls, []);
   const sent = getSentRow(sale);
   assert.deepEqual([sent.item_code, sent.qty], [service, 2]);
   const row = sale.items[0].name;
-  assert.deepEqual(sale.getChanged(), [
+  assert.deepEqual(getLastChanged(), [
     'items',
     `items.${row}.item_code`,
     `items.${row}.qty`,
   ]);
+});
+
+test('a cart edit needs stock for the free rows pricing adds with it', async () => {
+  stock = { [tea]: 2 };
+  setUOMConversions(false);
+  freeRow = { item_code: tea, qty: 1, stock_qty: 1 };
+  const sale = makeSale();
+  try {
+    await assert.rejects(
+      posCart.addToCart(sale, { name: tea }, 2),
+      /Available: 2; required: 3\./
+    );
+    assert.equal(sale.items.length, 0);
+  } finally {
+    freeRow = undefined;
+  }
 });
 
 test('fast taps add to one cart row, within the stock', async () => {
@@ -279,16 +375,15 @@ test('the item badge and the cart total count what the cart shows', () => {
   assert.equal(posCart.getTotalQuantity(returned.items), 2);
 });
 
-test('a cart row needs a serial number for each unit, blank lines aside', () => {
-  const [row] = makeSale([
-    { item_code: flour, stock_qty: 2, serial_no: 'S1\n' },
-  ]).items;
-  assert.throws(
-    () => posCart.validateSerialNumberCount(row),
+test('a cart row needs a serial number for each unit, blank lines aside', async () => {
+  const [row] = makeSale([{ item_code: flour, stock_qty: 2 }]).items;
+  await assert.rejects(
+    posCart.setCartSerialNumbers(row, 'S1\n'),
     /^ValidationError: Need 2 Serial Numbers for Item Demo - Flour. You have provided 1$/
   );
-  row.serial_no = 'S1\nS2';
-  posCart.validateSerialNumberCount(row);
+  assert.equal(row.serial_no, null);
+  await posCart.setCartSerialNumbers(row, 'S1\nS2\n');
+  assert.equal(row.serial_no, 'S1\nS2\n');
 });
 
 test('a cart discount edit goes to the server, which keeps a percentage or an amount per unit', async () => {
@@ -300,47 +395,308 @@ test('a cart discount edit goes to the server, which keeps a percentage or an am
     [row.discount_percentage, row.discount_amount.float],
     [10, 5]
   );
-  assert.deepEqual(sale.getChanged(), [
+  assert.deepEqual(getLastChanged(), [
     'items',
     `items.${row.name}.discount_amount`,
   ]);
 });
 
-test('a cart discount amount cannot exceed the rate, as the server checks', async () => {
+test('a rate or discount the server price check refuses is undone', async (t) => {
   const [row] = makeSale([
     { item_code: tea, stock_qty: 1, price_list_rate: 40 },
   ]).items;
+  priceRefusal = 'Item discount amount cannot exceed the row rate.';
+  t.after(() => (priceRefusal = undefined));
+
   await assert.rejects(
     posCart.setPOSRowValue(row, 'discount_amount', fyo.pesa(50)),
     /cannot exceed the row rate/
   );
-  await posCart.setPOSRowValue(row, 'discount_amount', fyo.pesa(40));
-  assert.equal(row.discount_amount.float, 40);
+  assert.equal(row.discount_amount.float, 0);
+  // The server previews the sale as edited before it checks the row.
+  const check = requests.findLast(({ body }) => body.method === 'check_prices');
+  assert.equal(check.body.kwargs.row, row.name);
+  assert.ok(
+    check.body.kwargs.changed.includes(`items.${row.name}.discount_amount`)
+  );
 });
 
-test('a cart rate or discount the server refuses at save is refused as typed', async () => {
-  const [row] = makeSale([
-    { item_code: tea, stock_qty: 1, price_list_rate: 40 },
-  ]).items;
-  for (const [field, value, message] of [
-    ['price_list_rate', fyo.pesa(-1), /rate cannot be negative/],
-    ['discount_percentage', 101, /between 0 and 100/],
-    ['discount_percentage', -1, /between 0 and 100/],
-    ['discount_amount', fyo.pesa(-1), /cannot exceed the row rate/],
-  ]) {
-    await assert.rejects(
-      posCart.setPOSRowValue(row, field, value),
-      message,
+test('every cashier edit waits for the server, and a refused one leaves the row as it was', async () => {
+  stock = { [flour]: 10 };
+  setUOMConversions(false);
+  const edits = [
+    ['uom', (row) => posCart.setCartUnit(row, 'Kg')],
+    [
+      'price_list_rate',
+      (row) => posCart.setPOSRowValue(row, 'price_list_rate', fyo.pesa(30)),
+    ],
+    [
+      'discount_amount',
+      (row) => posCart.setPOSRowValue(row, 'discount_amount', fyo.pesa(5)),
+    ],
+    [
+      'discount_percentage',
+      (row) => posCart.setPOSRowValue(row, 'discount_percentage', 10),
+    ],
+    ['serial_no', (row) => posCart.setCartSerialNumbers(row, 'S3\nS4')],
+    ['stock_qty', (row) => posCart.setCartQuantity(row, 3)],
+  ];
+  for (const [field, edit] of edits) {
+    const sale = makeSale([
+      {
+        item_code: flour,
+        stock_uom: 'Kg',
+        uom: 'Gram',
+        stock_qty: 2,
+        price_list_rate: 40,
+        serial_no: 'S1\nS2',
+      },
+    ]);
+    const [row] = sale.items;
+    const before = row[field];
+    refusal = 'Not now';
+    await assert.rejects(edit(row), /Not now/, field);
+    assert.deepEqual(row[field], before, field);
+
+    requests.length = 0;
+    await edit(row);
+    assert.ok(getLastChanged().includes(`items.${row.name}.${field}`), field);
+  }
+});
+
+test('an undone edit is not sent as an edit, so a refused rate does not become a typed one', async () => {
+  stock = { [flour]: 10 };
+  setUOMConversions(false);
+  const edits = [
+    [
+      'price_list_rate',
+      (row) => posCart.setPOSRowValue(row, 'price_list_rate', fyo.pesa(30)),
+    ],
+    ['uom', (row) => posCart.setCartUnit(row, 'Kg')],
+  ];
+  for (const [field, edit] of edits) {
+    const sale = makeSale([
+      {
+        item_code: flour,
+        stock_uom: 'Kg',
+        uom: 'Gram',
+        stock_qty: 2,
+        price_list_rate: 40,
+      },
+    ]);
+    refusal = 'Not now';
+    await assert.rejects(edit(sale.items[0]), /Not now/, field);
+
+    requests.length = 0;
+    await sale.whenFilled();
+    assert.ok(
+      !getLastChanged().some((changed) => changed.endsWith(`.${field}`)),
       field
     );
   }
+});
+
+test('a refused edit is undone without the server, which may be gone', async (t) => {
+  stock = { [flour]: 10 };
+  setUOMConversions(false);
+  const [row] = makeSale([
+    { item_code: flour, stock_uom: 'Kg', uom: 'Gram', stock_qty: 2 },
+  ]).items;
+  t.after(() => (isGoingOffline = isOffline = false));
+  isGoingOffline = true;
+  refusal = 'Not now';
+
+  await assert.rejects(posCart.setCartUnit(row, 'Kg'), /Not now/);
+  assert.equal(row.uom, 'Gram');
+});
+
+test('a quantity refused for stock gives back serial numbers a preview picked for it meanwhile', async () => {
+  stock = { [flour]: 3 };
+  setUOMConversions(false);
+  const [row] = makeSale([
+    { item_code: flour, stock_uom: 'Kg', stock_qty: 1, serial_no: 'S1' },
+  ]).items;
+  onStockCheck = () => (row.serial_no = 'S1\nS2\nS3');
+
+  await assert.rejects(posCart.setCartQuantity(row, 4));
+  assert.deepEqual([row.stock_qty, row.serial_no], [1, 'S1']);
+});
+
+test('no preview applies a quantity while its item and stock are checked', async (t) => {
+  stock = { [sugar]: 3 };
+  setUOMConversions(false);
+  // Sugar is in no earlier test, so the check loads the item first.
+  const sale = makeSale([{ item_code: sugar, stock_qty: 1 }]);
+  let scheduled;
+  setPreviewScheduler((preview) => {
+    scheduled = preview;
+    return () => (scheduled = undefined);
+  });
+  // Each answer lets a scheduled preview run, as a slow one would.
+  onRequest = () => {
+    const preview = scheduled;
+    scheduled = undefined;
+    preview?.();
+  };
+  t.after(() => {
+    onRequest = undefined;
+    setPreviewScheduler(manualScheduler);
+  });
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
+  assert.ok(requests.every((request) => getSentQuantity(request) !== 4));
+});
+
+test('a preview the sale asks for during a stock check waits for the refused edit to be undone', async () => {
+  stock = { [tea]: 3 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  let previewing;
+  // Like a price list change or loyalty points redeemed meanwhile.
+  onStockCheck = () => (previewing = sale.preview());
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
+  await previewing;
+  assert.equal(getLastSentRow().stock_qty, 1);
+});
+
+test('an edit fills its row even when another preview fails while its stock is checked', async () => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  let previewing;
+  // Like a coupon applied meanwhile that the server refuses.
+  onStockCheck = () => {
+    refusal = 'Coupon is not valid';
+    previewing = sale.preview({ check_coupons: true }).catch(() => undefined);
+  };
+
+  await posCart.setCartQuantity(sale.items[0], 2);
+  await previewing;
   assert.deepEqual(
+    [getLastSentRow().stock_qty, getLastPreview().kwargs.check_coupons],
+    [2, undefined]
+  );
+});
+
+test('a preview timer that goes off during a stock check previews once, after it', async (t) => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  let scheduled;
+  setPreviewScheduler((preview) => {
+    scheduled = preview;
+    return () => (scheduled = undefined);
+  });
+  t.after(() => setPreviewScheduler(manualScheduler));
+  onStockCheck = () => {
+    refusal = 'Not now';
+    scheduled?.();
+  };
+  const previews = countPreviews();
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 2), /Not now/);
+  assert.equal(countPreviews() - previews, 1);
+});
+
+test('a new row the server refuses is taken off the cart again', async () => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: flour, stock_qty: 1 }]);
+  refusal = 'Not now';
+  await assert.rejects(posCart.addToCart(sale, { name: tea }, 1), /Not now/);
+  assert.deepEqual(
+    sale.items.map((row) => row.item_code),
+    [flour]
+  );
+
+  await assert.rejects(
+    posCart.addToCart(sale, { name: tea }, 0.5),
+    /whole number of Unit/
+  );
+  assert.equal(sale.items.length, 1);
+});
+
+test('a removed row goes where it is when its turn comes, and comes back if refused', async () => {
+  const sale = makeSale([
+    { item_code: tea, stock_qty: 1 },
+    { item_code: flour, stock_qty: 1 },
+    { item_code: rice, stock_qty: 1 },
+  ]);
+  const [first, second, third] = sale.items;
+  await Promise.all([
+    posCart.removeFromCart(first),
+    posCart.removeFromCart(third),
+    posCart.removeFromCart(first),
+  ]);
+  assert.deepEqual(sale.items, [second]);
+  assert.equal(second.idx, 0);
+
+  sale.items = [second, third];
+  third.idx = 1;
+  refusal = 'Not now';
+  await assert.rejects(posCart.removeFromCart(second), /Not now/);
+  assert.deepEqual(
+    sale.items.map((row) => [row.item_code, row.idx]),
     [
-      row.price_list_rate.float,
-      row.discount_percentage,
-      row.discount_amount.float,
-    ],
-    [40, 0, 0]
+      [flour, 0],
+      [rice, 1],
+    ]
+  );
+});
+
+test('a submitted sale takes no cart change, and a return no new item', async () => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const submitted = makeSale([{ item_code: tea, stock_qty: 1 }], {
+    docstatus: 1,
+  });
+  const [row] = submitted.items;
+  await assert.rejects(
+    posCart.addToCart(submitted, { name: tea }, 1),
+    /Cannot add an item to a submitted invoice/
+  );
+  for (const edit of [
+    () => posCart.setCartQuantity(row, 2),
+    () => posCart.setPOSRowValue(row, 'discount_percentage', 10),
+    () => posCart.removeFromCart(row),
+  ]) {
+    await assert.rejects(edit(), /Cannot change the items of a submitted/);
+  }
+  assert.deepEqual(
+    [submitted.items.length, row.stock_qty, row.discount_percentage],
+    [1, 1, 0]
+  );
+
+  const returned = makeSale([{ item_code: tea, stock_qty: -1 }], {
+    return_against: 'SINV-1001',
+  });
+  await assert.rejects(
+    posCart.addToCart(returned, { name: tea }, 1),
+    /Unable to add an item to the return invoice/
+  );
+  assert.equal(returned.items.length, 1);
+});
+
+test('the cart settles once its queued changes, and those queued meanwhile, are done', async () => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const sale = makeSale();
+  const taps = [posCart.addToCart(sale, { name: tea }, 1)];
+  const settled = posCart
+    .whenCartSettled(sale)
+    .then(() => sale.items.map((row) => [row.item_code, row.stock_qty]));
+  taps.push(posCart.addToCart(sale, { name: tea }, 1));
+  taps.push(posCart.addToCart(sale, { name: tea }, 0.5));
+  taps.push(posCart.addToCart(sale, { name: service }, 1));
+
+  assert.deepEqual(await settled, [
+    [tea, 2],
+    [service, 1],
+  ]);
+  assert.deepEqual(
+    (await Promise.allSettled(taps)).map(({ status }) => status),
+    ['fulfilled', 'fulfilled', 'rejected', 'fulfilled']
   );
 });
 
@@ -375,16 +731,47 @@ function getLastSentRow() {
   return getLastPreview().document.items[0];
 }
 
+/** The quantity a preview sent for the sale's first row. */
+function getSentQuantity({ path, body }) {
+  return path.endsWith('run_doc_method') && !isStockCheck({ body })
+    ? body.document.items[0]?.stock_qty
+    : undefined;
+}
+
+/** The previews the server has answered, besides stock and price checks. */
+function countPreviews() {
+  return requests.filter(
+    ({ path, body }) =>
+      path.endsWith('run_doc_method') &&
+      !isStockCheck({ body }) &&
+      body.method !== 'check_prices'
+  ).length;
+}
+
 function getLastPreview() {
-  return requests.filter(({ path }) => path.endsWith('run_doc_method')).at(-1)
-    .body;
+  return requests
+    .filter(({ path }) => path.endsWith('run_doc_method'))
+    .filter((request) => !isStockCheck(request))
+    .at(-1).body;
+}
+
+function isStockCheck({ body }) {
+  return body.method === 'get_stock_shortfalls';
 }
 
 /**
  * The server's preview: it derives the quantity a row was not sent, signs a
- * return's quantities, and refuses part of a tea, as its unit is whole.
+ * return's quantities, and refuses part of a tea, as its unit is whole, or
+ * with the `refusal` set.
  */
 function previewSale(document) {
+  if (refusal) {
+    const message = refusal;
+    refusal = undefined;
+    isOffline = isGoingOffline;
+    return refuse(message);
+  }
+
   const sign = document.return_against ? -1 : 1;
   const items = document.items.map((row) => {
     const factor = row.conversion_factor || 1;
@@ -404,20 +791,27 @@ function previewSale(document) {
     return { docs: [{ ...document, ...filled, items }] };
   }
 
-  const message = `Quantity of ${tea} must be a whole number of Unit.`;
+  return refuse(`Quantity of ${tea} must be a whole number of Unit.`);
+}
+
+/** The server's answer to a request it refuses with `message`. */
+function refuse(message) {
   return {
     status: 417,
     body: { errors: [{ type: 'ValidationError', message }] },
   };
 }
 
-/** What the rows lack of each tracked item, or batch, at the POS location. */
+/** The server's stock shortfalls of the rows at the POS location, with its message. */
 function getShortfalls(rows) {
   const required = {};
-  for (const { item_code, batch_no, stock_qty } of rows) {
-    if (items[item_code].is_stock_item) {
-      const key = batch_no ? `${item_code}|${batch_no}` : item_code;
-      required[key] = (required[key] ?? 0) + stock_qty;
+  for (const row of rows) {
+    if (items[row.item_code]?.is_stock_item) {
+      const key = row.batch_no
+        ? `${row.item_code}|${row.batch_no}`
+        : row.item_code;
+      const quantity = row.stock_qty ?? row.qty * (row.conversion_factor || 1);
+      required[key] = (required[key] ?? 0) + quantity;
     }
   }
 
@@ -425,10 +819,15 @@ function getShortfalls(rows) {
     .filter(([key, quantity]) => quantity > (stock[key] ?? 0))
     .map(([key, quantity]) => {
       const [item, batch = null] = key.split('|');
+      const available = stock[key] ?? 0;
+      const batchText = batch ? ` for batch ${batch}` : '';
       return {
         item_code: item,
         batch_no: batch,
-        stock_qty: quantity - (stock[key] ?? 0),
+        required: quantity,
+        available,
+        shortfall: quantity - available,
+        message: `Insufficient stock for ${item} in POS Counter${batchText}. Available: ${available}; required: ${quantity}.`,
       };
     });
 }

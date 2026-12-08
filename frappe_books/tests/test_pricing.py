@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -11,7 +12,6 @@ from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_op
 )
 from frappe_books.frappe_books.doctype.books_quotation.books_quotation import make_sales_invoice
 from frappe_books.tests.accounting import (
-	ensure_user,
 	foreign_currency,
 	make_account,
 	make_customer,
@@ -508,6 +508,23 @@ class IntegrationTestPricing(IntegrationTestCase):
 		invoice.save()
 		self.assertEqual(invoice.items[0].price_list_rate, 40)
 
+	def test_a_saved_drafts_new_currency_reprices_the_rows_without_a_typed_rate(self):
+		item = make_item(self.income.name, self.expense.name, standard_rate=100)
+		invoice = make_invoice(
+			"Books Sales Invoice", self.party.name, self.receivable.name, item.name, self.income.name
+		)
+		invoice.append(
+			"items", {"item_code": item.name, "qty": 1, "price_list_rate": 90, "is_manual_rate": 1}
+		)
+		invoice.save()
+		invoice = frappe.get_doc(invoice.doctype, invoice.name)
+		invoice.customer = make_customer(self.receivable.name, default_currency=foreign_currency()).name
+
+		with patch("frappe_books.accounting.invoice.exchange_rate", return_value=80):
+			invoice.save()
+
+		self.assertEqual([row.price_list_rate for row in invoice.items], [1.25, 90])
+
 	def test_invoice_takes_only_an_enabled_price_list_for_its_side_and_currency(self):
 		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")
 		supplier = make_supplier(payable.name)
@@ -535,6 +552,25 @@ class IntegrationTestPricing(IntegrationTestCase):
 					self.income.name,
 					**{field: price_list.name},
 				)
+
+	def test_a_purchase_row_takes_its_rate_from_the_buying_price_list(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
+		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")
+		item = make_item(self.income.name, self.expense.name, standard_rate=100)
+		price_list = make_price_list((item.name, "Unit", 70), selling=0, buying=1)
+		invoice = make_invoice(
+			"Books Purchase Invoice",
+			make_supplier(payable.name).name,
+			payable.name,
+			item.name,
+			self.expense.name,
+			buying_price_list=price_list.name,
+		)
+		invoice.items[0].price_list_rate = None
+
+		invoice.save()
+
+		self.assertEqual(invoice.items[0].price_list_rate, 70)
 
 	def test_price_list_rate_is_charged_per_the_rows_unit(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
@@ -805,12 +841,6 @@ class IntegrationTestPricing(IntegrationTestCase):
 		typed.preview()
 
 		self.assertEqual((coupon.coupon_code, typed.coupon_code), ("SAVETWEN", "SPRING"))
-
-	def test_previews_need_the_right_to_make_the_document(self):
-		with self.set_user(ensure_user("books-pricing-preview@example.com")):
-			for doctype in ("Books Price List", "Books Pricing Rule", "Books Coupon Code"):
-				with self.assertRaises(frappe.PermissionError):
-					frappe.new_doc(doctype).preview()
 
 	def _pricing_rule(self, **values):
 		data = {

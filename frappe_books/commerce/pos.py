@@ -7,7 +7,6 @@ from frappe import _
 from frappe.query_builder import Order
 from frappe.utils import get_datetime, getdate
 
-from frappe_books.accounting import settlement
 from frappe_books.accounting.money import as_decimal, rounded
 
 
@@ -74,33 +73,6 @@ def takes_counter_cash(invoices, payment_method, user=None):
 		and is_cash_method(payment_method)
 		and bool(open_shift_name(user))
 	)
-
-
-def counter_payment_amounts(rows, due, is_return=False, is_cash=is_cash_method):
-	"""Return each tendered row with the amount it pays, non-cash rows first. Cash beyond what a sale owes is change."""
-	amounts = []
-	for row in sorted(rows, key=lambda row: is_cash(row.mode_of_payment)):
-		tendered = as_decimal(row.amount)
-		if tendered <= 0:
-			frappe.throw(_("Please enter an amount greater than zero."))
-		if tendered > due and is_return:
-			frappe.throw(_("Refund amount cannot exceed the outstanding amount."))
-		if tendered > due and not is_cash(row.mode_of_payment):
-			frappe.throw(_("Non-cash payment amount cannot exceed the outstanding amount."))
-		paid = min(tendered, due)
-		due -= paid
-		amounts.append((row, paid))
-	return [(row, paid) for row, paid in amounts if paid]
-
-
-def validate_partial_payment(invoice, amount):
-	"""A sale's tenders together may pay less than it owes only with partial payments on."""
-	if amount < settlement.due(invoice) and not frappe.db.get_single_value(
-		"Books Accounting Settings", "enable_partial_payment"
-	):
-		frappe.throw(
-			_("Enable partial payments to pay less than the outstanding amount of {0}.").format(invoice.name)
-		)
 
 
 def lock_pos_settings():

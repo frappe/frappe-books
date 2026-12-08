@@ -11,7 +11,6 @@ from frappe.utils import set_request
 
 from frappe_books.accounting.invoice import get_payments_to_cancel
 from frappe_books.accounting.payment import map_invoice_payment
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.books_delivery_note import (
 	make_sales_invoice as make_delivery_note_invoice,
 )
@@ -23,6 +22,7 @@ from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchas
 	set_inventory_accounts,
 )
 from frappe_books.frappe_books.doctype.books_quotation.books_quotation import make_sales_invoice
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,
@@ -144,7 +144,7 @@ class IntegrationTestDocumentActions(IntegrationTestCase):
 	def test_documents_map_only_through_whitelisted_mappers(self):
 		quote = self._submitted_quote()
 		with self.assertRaises(frappe.PermissionError):
-			make_mapped_doc("frappe_books.accounting.returns.map_return", quote.name)
+			make_mapped_doc("frappe_books.returns.map_return", quote.name)
 
 	def test_return_limits_quantity_and_updates_original_status(self):
 		invoice = make_invoice(

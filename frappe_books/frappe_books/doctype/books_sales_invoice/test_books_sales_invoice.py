@@ -11,12 +11,12 @@ from frappe.utils import add_days, nowdate
 
 from frappe_books.accounting.invoice import item_discount
 from frappe_books.accounting.money import company_currency
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import seed_stock
 from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_opening_entry import (
 	open_shift,
 	set_pos_accounts,
 )
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	enable_features,
 	foreign_currency,

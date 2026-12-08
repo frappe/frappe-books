@@ -55,7 +55,12 @@
             :width="pageSize.width"
             :height="pageSize.height"
           />
-          <FrappeAlert v-else class="m-4" theme="red" :title="t`Template error`">
+          <FrappeAlert
+            v-else
+            class="m-4"
+            theme="red"
+            :title="t`Template error`"
+          >
             <template #description>
               <p class="whitespace-pre-wrap">{{ error }}</p>
             </template>
@@ -179,9 +184,7 @@
       <div class="overflow-hidden p-4">
         <Skeleton class="mx-auto aspect-[21/29.7] max-w-md rounded-4" />
       </div>
-      <div
-        class="space-y-3 border-l border-outline-gray-1 bg-surface-base p-4"
-      >
+      <div class="space-y-3 border-l border-outline-gray-1 bg-surface-base p-4">
         <Skeleton
           v-for="width in ['w-48', 'w-64', 'w-40', 'w-56', 'w-32']"
           :key="width"
@@ -224,20 +227,19 @@ import { showDialog, showToast } from 'src/utils/interactive';
 import { docsPathMap } from 'src/utils/misc';
 import { getPrintHints } from 'src/utils/printFormatApi';
 import {
-  PageSize,
   PrintHints,
   PrintHTML,
   baseTemplate,
-  getPageSize,
   getPrintDocument,
   getTemplateNameFromFile,
 } from 'src/utils/printFormats';
+import { getPageSize, PageSize } from 'src/utils/printPage';
 import { docsPathRef, showSidebar } from 'src/utils/refs';
 import { DocRef } from 'src/utils/types';
+import { getActionsForDoc } from 'src/utils/docActions';
 import {
   ShortcutKey,
   focusOrSelectFormControl,
-  getActionsForDoc,
   openSettings,
   selectTextFile,
 } from 'src/utils/ui';
@@ -483,13 +485,25 @@ export default defineComponent({
         return;
       }
 
-      this.shortcuts.ctrl.set(this.context, ['KeyE'], this.toggleEditMode.bind(this));
-      this.shortcuts.ctrl.set(this.context, ['KeyH'], this.toggleShowHints.bind(this));
-      this.shortcuts.ctrl.set(this.context, ['Equal'], () => this.setScale(this.scale + 0.1));
-      this.shortcuts.ctrl.shift.set(this.context, ['Equal'], () =>
-        this.setScale(this.scale + 0.1),
+      this.shortcuts.ctrl.set(
+        this.context,
+        ['KeyE'],
+        this.toggleEditMode.bind(this)
       );
-      this.shortcuts.ctrl.set(this.context, ['Minus'], () => this.setScale(this.scale - 0.1));
+      this.shortcuts.ctrl.set(
+        this.context,
+        ['KeyH'],
+        this.toggleShowHints.bind(this)
+      );
+      this.shortcuts.ctrl.set(this.context, ['Equal'], () =>
+        this.setScale(this.scale + 0.1)
+      );
+      this.shortcuts.ctrl.shift.set(this.context, ['Equal'], () =>
+        this.setScale(this.scale + 0.1)
+      );
+      this.shortcuts.ctrl.set(this.context, ['Minus'], () =>
+        this.setScale(this.scale - 0.1)
+      );
     },
     async initialize() {
       await this.setDoc();
@@ -499,7 +513,11 @@ export default defineComponent({
       }
 
       await this.setHints();
-      focusOrSelectFormControl(this.doc as FrappeDoc, this.$refs.nameField, false);
+      focusOrSelectFormControl(
+        this.doc as FrappeDoc,
+        this.$refs.nameField,
+        false
+      );
       await this.setDisplayInitialDoc();
     },
     async setHints() {
@@ -656,7 +674,8 @@ export default defineComponent({
         const label = getSchema(schemaName)?.label ?? schemaName;
         await showDialog({
           title: this.t`No display entries found`,
-          detail: this.t`Please create a ${label} entry to view Template Preview.`,
+          detail: this
+            .t`Please create a ${label} entry to view Template Preview.`,
           type: 'warning',
         });
 
@@ -697,7 +716,7 @@ export default defineComponent({
 
       this.doc = (await getFrappeDocOrNew(
         ModelNameEnum.PrintFormat,
-        this.name,
+        this.name
       )) as PrintFormat;
       this.replacePathAfterSync();
     },
@@ -760,7 +779,11 @@ export default defineComponent({
         });
       }
 
-      saveExportData(template, `${name}.template.html`, this.t`Template file saved`);
+      saveExportData(
+        template,
+        `${name}.template.html`,
+        this.t`Template file saved`
+      );
     },
   },
 });

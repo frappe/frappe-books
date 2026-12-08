@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  getPageCSS,
-  getPageSize,
   getPrintDocument,
   getTemplateNameFromFile,
-  setPageSize,
 } from '../src/utils/printFormats.ts';
+import {
+  getPageCSS,
+  getPageSize,
+  getPaperSize,
+  orient,
+  paperSizes,
+  setPageSize,
+} from '../src/utils/printPage.ts';
 
 test('a print format page is A4 unless its CSS sets a size', () => {
   assert.deepEqual(getPageSize(undefined), { width: 21, height: 29.7 });
@@ -66,4 +71,14 @@ test('a template file name names the template', () => {
   assert.equal(getTemplateNameFromFile('Invoice.template.html'), 'Invoice');
   assert.equal(getTemplateNameFromFile('Receipt.html'), 'Receipt');
   assert.equal(getTemplateNameFromFile('notes.txt'), null);
+});
+
+test('a page size has its paper name, and turns to either orientation', () => {
+  assert.equal(getPaperSize({ width: 21, height: 29.7 }), 'A4');
+  assert.equal(getPaperSize({ width: 20, height: 29.7 }), undefined);
+  assert.deepEqual(orient(paperSizes.A4, true), { width: 29.7, height: 21 });
+  assert.deepEqual(orient(paperSizes.Ledger, false), {
+    width: 27.9,
+    height: 43.2,
+  });
 });

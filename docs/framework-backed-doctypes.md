@@ -14,6 +14,7 @@ Every /books screen is Frappe-backed: it uses Frappe fieldnames from end to end,
 | `fieldProperties.ts` | A DocField's type, options, default, required and minimum as the field /books renders. |
 | `schema.ts` | Turns the meta and the model's `presentation` into the schema that forms, tables and lists render. Breaks become tabs and sections. Permission levels make fields read only or hidden. |
 | `document.ts` | `FrappeDoc`. It loads, inserts and saves the whole document, with `modified` so that Frappe refuses a stale copy. Submit, cancel and preview run as document methods on the client copy through `run_doc_method`. |
+| `preview.ts` | `PreviewTracker`: what a document sends to its preview, when it previews (`setPreviewScheduler`), and which values of the answer stay the server's. Each document and row has one, which `FrappeDoc` calls. |
 | `documents.ts` | The open documents, so that a form, a quick edit and a link share one. A mapped document (`getMappedDoc`) comes from `frappe.model.mapper.make_mapped_doc`, which runs a mapper of the source DocType. The path of its controller module comes from the meta, as Frappe's `get_module_name` builds it. |
 | `api.ts` | `/api/v2` requests: documents, lists, counts and one field's value (`getValue`). `getAllDocuments` reads every row of a short list, like payment methods, through `frappe.client.get_list`. |
 | `list.ts`, `link.ts` | List pages, counts and documents by name (`getFrappeRows`) over `/api/v2`. Link options from `search_link`, and the text a link shows (`getLinkDisplayValue`). |

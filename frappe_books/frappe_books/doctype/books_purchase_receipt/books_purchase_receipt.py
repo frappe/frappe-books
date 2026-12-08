@@ -4,8 +4,8 @@
 import frappe
 
 from frappe_books.inventory.invoice_transfer import map_transfer_invoice
-from frappe_books.inventory.returns import map_transfer_return
 from frappe_books.inventory.transaction import StockTransferController
+from frappe_books.returns import map_return
 
 
 class BooksPurchaseReceipt(StockTransferController):
@@ -51,4 +51,4 @@ def make_purchase_invoice(source_name: str):
 
 @frappe.whitelist()
 def make_return(source_name: str):
-	return map_transfer_return("Books Purchase Receipt", source_name)
+	return map_return("Books Purchase Receipt", source_name)

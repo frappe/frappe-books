@@ -66,7 +66,6 @@ import {
 } from 'frappe-ui';
 import { t } from 'fyo';
 import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
-import type { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import EmptyState from 'src/components/EmptyState.vue';
 import { fyo } from 'src/initFyo';
 import { getPOSItemGroups } from 'src/utils/pos';
@@ -92,7 +91,6 @@ export default defineComponent({
     searchTerm: { type: String, default: '' },
     itemGroup: { type: String, default: '' },
     tableView: Boolean,
-    profile: { type: Object as PropType<POSProfile | null>, default: null },
   },
   emits: ['search', 'setItemGroup', 'addItem', 'toggleView'],
   data() {

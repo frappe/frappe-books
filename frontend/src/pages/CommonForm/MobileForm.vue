@@ -156,16 +156,16 @@ import PageHeader from 'src/components/PageHeader.vue';
 import StatusPill from 'src/components/StatusPill.vue';
 import MobileFooter from 'src/mobile/MobileFooter.vue';
 import { revealActiveTab } from 'src/mobile/revealActiveTab';
-import { UIGroupedFields } from 'src/utils/types';
-import { getActionsForDoc, getTabOptions } from 'src/utils/ui';
+import { ActionGroup, UIGroupedFields } from 'src/utils/types';
+import {
+  getGroupedActionsForDoc,
+  toDropdownOptions,
+} from 'src/utils/docActions';
+import { getTabOptions } from 'src/utils/ui';
 import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import MobileFormSection from './MobileFormSection.vue';
 import LinkedRecordsSection from './LinkedRecordsSection.vue';
-
-type FormAction = Pick<Action, 'label' | 'group' | 'theme' | 'nextStep'> & {
-  action: (doc: FrappeDoc, router: ReturnType<typeof useRouter>) => unknown;
-};
 
 const props = defineProps<{
   doc: FrappeDoc;
@@ -235,7 +235,7 @@ const errorTabs = computed(() => {
   return tabs;
 });
 
-const actions = computed(() => getActionsForDoc(props.doc) as FormAction[]);
+const actionGroups = computed(() => getGroupedActionsForDoc(props.doc));
 
 const showsSave = computed(() => props.doc.canSave);
 
@@ -243,39 +243,26 @@ const showsSave = computed(() => props.doc.canSave);
 const footerStep = computed(() =>
   showsSave.value || props.doc.canSubmit
     ? undefined
-    : actions.value.find((action) => action.nextStep)
+    : actionGroups.value
+        .flatMap(({ actions }) => actions)
+        .find((action) => action.nextStep)
 );
 
-/** Linked entries, then each action group, then destructive actions. */
+/** Linked entries, then the document's action groups without the footer's step. */
 const menuOptions = computed<DropdownOptions>(() => {
-  const rest = actions.value.filter((action) => action !== footerStep.value);
-  const labels = [...new Set(rest.map((a) => a.group ?? ''))].sort();
-  const links: FormAction[] = props.canShowLinks
-    ? [{ label: t`Linked entries`, action: () => emit('show-links') }]
-    : [];
-  const groups = [
-    { label: '', actions: links },
-    ...labels.map((label) => ({
-      label,
-      actions: rest.filter(
-        (a) => (a.group ?? '') === label && a.theme !== 'red'
-      ),
-    })),
-    { label: '', actions: rest.filter((a) => a.theme === 'red') },
-  ];
-
-  return groups
-    .filter((group) => group.actions.length)
-    .map((group, index) => ({
-      key: index,
-      group: group.label,
-      hideLabel: !group.label,
-      options: group.actions.map((action) => ({
-        label: action.label,
-        theme: action.theme,
-        onClick: () => run(action),
-      })),
-    }));
+  const links: ActionGroup = {
+    group: '',
+    label: '',
+    type: 'secondary',
+    actions: props.canShowLinks
+      ? [{ label: t`Linked entries`, action: () => emit('show-links') }]
+      : [],
+  };
+  const groups = actionGroups.value.map((group) => ({
+    ...group,
+    actions: group.actions.filter((action) => action !== footerStep.value),
+  }));
+  return toDropdownOptions([links, ...groups], run);
 });
 
 /** The section of the table whose edited rows the last preview failed on. */
@@ -322,7 +309,7 @@ async function showFirstError() {
     ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
-async function run(action: FormAction) {
+async function run(action: Action) {
   await action.action(props.doc, router);
 }
 

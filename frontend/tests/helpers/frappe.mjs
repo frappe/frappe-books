@@ -14,7 +14,8 @@ await build({
   absWorkingDir: frontend,
   stdin: {
     contents: `
-      export { FrappeDoc, afterPause, setPreviewScheduler } from './src/frappe/document';
+      export { FrappeDoc } from './src/frappe/document';
+      export { afterPause, setFormShowsPreviewErrors, setPreviewScheduler } from './src/frappe/preview';
       export { registerFrappeModels, isFrappeBacked, getDocType, setDocType } from './src/frappe/doctypes';
       export { getFrappeDoc, getFrappeDocOrNew, getMappedDoc, hasUnsavedEdits, newFrappeDoc } from './src/frappe/documents';
       export { useBooksDoc } from './src/frappe/useBooksDoc';
@@ -55,15 +56,16 @@ await build({
       export * as posDiscounts from './src/utils/posDiscounts';
       export * as posCart from './src/utils/posCart';
       export * as posSetup from './src/utils/posSetup';
+      export * as posSale from './src/utils/posSale';
       export * as posShift from './src/utils/posShift';
       export * as posStock from './models/inventory/posStock';
       export * as posItemSearch from './src/utils/posItemSearch';
-      export { getInsufficientItems } from './models/inventory/insufficientStock';
+      export { getStockShortfalls } from './models/inventory/stockShortfalls';
       export { Search } from './src/utils/search';
       export { useSearch } from './src/utils/useSearch';
       export { searcherKey } from './src/utils/injectionKeys';
       export { createApp, effectScope, shallowRef } from 'vue';
-      export { dialog } from 'frappe-ui';
+      export { dialog, toast } from 'frappe-ui';
       export { GeneralLedger } from './reports/GeneralLedger/GeneralLedger';
       export { ProfitAndLoss } from './reports/ProfitAndLoss/ProfitAndLoss';
       export { StockBalance } from './reports/inventory/StockBalance';
@@ -147,6 +149,7 @@ globalThis.window = {
 export const {
   FrappeDoc,
   afterPause,
+  setFormShowsPreviewErrors,
   setPreviewScheduler,
   registerFrappeModels,
   isFrappeBacked,
@@ -194,6 +197,7 @@ export const {
   getNewDocValues,
   getStockTransferActions,
   dialog,
+  toast,
   getFilterFields,
   getSearchFilters,
   ListFilters,
@@ -202,10 +206,11 @@ export const {
   posDiscounts,
   posCart,
   posSetup,
+  posSale,
   posShift,
   posStock,
   posItemSearch,
-  getInsufficientItems,
+  getStockShortfalls,
   Search,
   useSearch,
   searcherKey,

@@ -106,30 +106,45 @@ const records: Record<string, Row[]> = {
       docstatus: 1,
       is_pos: 1,
     })),
-    {
-      name: 'SINV-2026-HELD',
-      customer: 'Aarav Shah',
-      posting_date: '2026-09-06',
-      posting_time: '11:00:00',
-      grand_total: items[0].standard_rate,
-      outstanding_amount: items[0].standard_rate,
-      docstatus: 0,
-      is_pos: 1,
-      items: [
-        {
-          name: 'held-row',
-          item_code: items[0].name,
-          stock_qty: 1,
-          qty: 1,
-          price_list_rate: items[0].standard_rate,
-          rate: items[0].standard_rate,
-          amount: items[0].standard_rate,
-          stock_uom: 'Unit',
-        },
-      ],
-    },
+    savedSale('SINV-2026-HELD', 0),
+    savedSale('SINV-2026-DUE', 1),
   ],
 };
+
+/** A saved sale of one item, still due, as the server sends it, with every check. */
+function savedSale(name: string, docstatus: number) {
+  const { name: item_code, standard_rate: rate } = items[0];
+  return {
+    name,
+    customer: 'Aarav Shah',
+    posting_date: '2026-09-06',
+    posting_time: '11:00:00',
+    grand_total: rate,
+    outstanding_amount: rate,
+    docstatus,
+    is_pos: 1,
+    is_return: 0,
+    is_fully_returned: 0,
+    redeem_loyalty_points: 0,
+    discount_after_tax: 0,
+    make_auto_payment: 0,
+    make_auto_stock_transfer: 0,
+    items: [
+      {
+        name: `${name}-row`,
+        item_code,
+        stock_qty: 1,
+        qty: 1,
+        price_list_rate: rate,
+        rate,
+        amount: rate,
+        stock_uom: 'Unit',
+        is_free_item: 0,
+        is_manual_rate: 0,
+      },
+    ],
+  };
+}
 
 export async function preparePOSData() {
   await loadFrappeFixture(answer);
@@ -162,11 +177,6 @@ export async function preparePOSData() {
         denomination: fyo.pesa(value),
       })
     ),
-    save_button_colour: '',
-    cancel_button_colour: '',
-    held_button_colour: '',
-    return_button_colour: '',
-    pay_button_colour: '',
   });
   return items.map((item) => ({ ...item, rate: fyo.pesa(item.standard_rate) }));
 }
@@ -186,7 +196,11 @@ function answer(path: string, body: Row, params: Row): unknown {
     get_open_shift: () => (shift.open ? openingShift.name : null),
     get_pos_profile: () => null,
     get_stock_location: () => inventory,
-    get_sale_shortfalls: () => [],
+    get_stock_quantities: () =>
+      getList('Books Stock Ledger Entry', [
+        ['warehouse', '=', body.location],
+        ...(body.items ? [['item_code', 'in', body.items] as Filter] : []),
+      ]),
     get_loyalty_program_details_with_points: () => ({
       loyalty_points:
         getRecord('Books Customer', body.customer)?.loyalty_points ?? 0,
@@ -195,6 +209,10 @@ function answer(path: string, body: Row, params: Row): unknown {
   const answerMethod = methods[method] ?? methods[method.split('.').pop()!];
   if (answerMethod) {
     return { message: answerMethod() };
+  }
+
+  if (body.method === 'get_stock_shortfalls') {
+    return { data: [] };
   }
 
   if (method === 'run_doc_method') {

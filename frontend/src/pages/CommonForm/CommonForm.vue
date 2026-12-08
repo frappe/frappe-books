@@ -70,8 +70,16 @@
             :type="group.type"
             :actions="group.actions"
           >
-            <template v-if="group.group" #default>{{ group.group }}</template>
+            {{ group.group }}
           </DropdownWithActions>
+          <FrappeDropdown :options="menuOptions" align="end">
+            <FrappeButton
+              variant="subtle"
+              icon="lucide-ellipsis"
+              :label="t`Actions`"
+              :tooltip="t`Actions`"
+            />
+          </FrappeDropdown>
           <FrappeButton
             v-if="doc.canSave"
             variant="solid"
@@ -164,15 +172,18 @@
 <script lang="ts">
 import { DocValue } from 'fyo/core/types';
 import { Action, LinkedRecords } from 'fyo/model/types';
-import { FrappeDoc, setFormShowsPreviewErrors } from 'src/frappe/document';
+import { FrappeDoc } from 'src/frappe/document';
+import { setFormShowsPreviewErrors } from 'src/frappe/preview';
 import { DEFAULT_CURRENCY } from 'fyo/utils/consts';
 import { ValidationError } from 'fyo/utils/errors';
 import {
   Alert as FrappeAlert,
   Breadcrumbs as FrappeBreadcrumbs,
   Button as FrappeButton,
+  Dropdown as FrappeDropdown,
   TabButtons as FrappeTabButtons,
   type BreadcrumbsProps,
+  type DropdownOptions,
 } from 'frappe-ui';
 import { ModelNameEnum } from 'models/types';
 import { Field, Schema } from 'schemas/types';
@@ -196,9 +207,12 @@ import { ActionGroup, UIGroupedFields } from 'src/utils/types';
 import {
   commonDocSubmit,
   commonDocSync,
+  getGroupedActionsForDoc,
+  toDropdownOptions,
+} from 'src/utils/docActions';
+import {
   getFieldsGroupedByTabAndSection,
   getFormRoute,
-  getGroupedActionsForDoc,
   getPrintRoute,
   getTabOptions,
   isPrintable,
@@ -222,6 +236,7 @@ export default defineComponent({
     FormSkeleton,
     FrappeBreadcrumbs,
     FrappeButton,
+    FrappeDropdown,
     PageHeader,
     DropdownWithActions,
     Barcode,
@@ -422,22 +437,25 @@ export default defineComponent({
     tabOptions(): { value: string; label: string }[] {
       return getTabOptions(this.groupedFields);
     },
+    actionGroups(): ActionGroup[] {
+      return this.hasDoc ? getGroupedActionsForDoc(this.doc) : [];
+    },
+    /** The named action groups, each a button of its own. */
     groupedActions(): ActionGroup[] {
-      if (!this.hasDoc) {
-        return [];
-      }
-
-      const groups = getGroupedActionsForDoc(this.doc);
-      const more = groups.find(({ group }) => !group)?.actions ?? [];
-      return [
-        ...groups.filter(({ group }) => group),
-        {
-          group: '',
-          label: '',
-          type: 'secondary',
-          actions: [...this.viewActions, ...more],
-        },
-      ];
+      return this.actionGroups.filter(({ group }) => group);
+    },
+    /** The … menu: the view actions, then the other groups, destructive ones last. */
+    menuOptions(): DropdownOptions {
+      const view: ActionGroup = {
+        group: '',
+        label: '',
+        type: 'secondary',
+        actions: this.viewActions,
+      };
+      const rest = this.actionGroups.filter(({ group }) => !group);
+      return toDropdownOptions([view, ...rest], (action) =>
+        action.action(this.doc, this.$router)
+      );
     },
     /** Linked entries and the width toggle lead the … menu, as on phones. */
     viewActions(): Action[] {

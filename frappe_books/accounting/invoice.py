@@ -22,12 +22,13 @@ from frappe_books.accounting.money import (
 	validate_number_sizes,
 )
 from frappe_books.accounting.party import PartyDocumentMixin, party_account
-from frappe_books.accounting.payment import default_payment_account, map_invoice_payment
+from frappe_books.accounting.payment import default_payment_account, submit_invoice_payment
 from frappe_books.accounting.taxes import TaxCalculation, calculate_taxes, set_taxes
 from frappe_books.commerce import pricing
 from frappe_books.commerce.pos import pos_customer
 from frappe_books.company import company_value
 from frappe_books.currency import exchange_rate
+from frappe_books.doctypes import INVOICE_DOCTYPES
 from frappe_books.frappe_books.doctype.books_item.books_item import (
 	company_item_defaults,
 	item_account_root_types,
@@ -35,21 +36,20 @@ from frappe_books.frappe_books.doctype.books_item.books_item import (
 )
 from frappe_books.inventory import invoice_transfer
 from frappe_books.inventory.availability import validate_sale_batch_stock
-from frappe_books.inventory.stock import (
-	validate_batches,
+from frappe_books.inventory.serial_numbers import (
 	validate_listed_serial_numbers,
 	validate_serial_numbers_not_gone,
 )
+from frappe_books.inventory.stock import validate_batches
 from frappe_books.inventory.units import populate_units
 from frappe_books.permissions import check_preview_permission, reset_new_rows_above_permlevel
 from frappe_books.preview import Edits, clear_followers, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
+from frappe_books.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.series import SeriesNamingMixin
-from frappe_books.settings import require_feature, require_features, set_default_terms
+from frappe_books.settings import require_feature, set_default_terms
 from frappe_books.status import StatusMixin
 
-# Besides the party and the date, the fields that standard rates follow.
-RATE_FIELDS = ("selling_price_list", "buying_price_list", "currency", "conversion_rate")
 # The details a row takes from its item.
 ITEM_DETAILS = (
 	"item_name",
@@ -128,9 +128,13 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		"""The discounts the totals take off after tax, so that they add up to the grand total."""
 		return item_discount(self) if self.discount_after_tax else 0
 
+	def billable_total(self):
+		"""What the invoice owes in full, in the company currency: its total less what redeemed points pay."""
+		return abs(as_decimal(self.base_grand_total)) - abs(as_decimal(self.get("loyalty_amount")))
+
 	def calculate(self, drop_invalid_coupons=False):
 		"""Fill defaults, apply pricing and set the taxes and totals, without writing anything."""
-		returns.set_quantity_signs(self.items, bool(self.get("return_against")))
+		set_quantity_signs(self.items, bool(self.get("return_against")))
 		self.set_prices(drop_invalid_coupons)
 		set_taxes(self)
 		calculate_invoice(self)
@@ -138,12 +142,15 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 	def set_prices(self, drop_invalid_coupons=False):
 		"""Fill the defaults, standard rates included; sales and quotes also apply pricing rules and coupons.
 
-		A return keeps its original's prices.
+		A return keeps its original's prices. Rules are undone before the standard rates fill and applied
+		after, and the free rows they add take their item details last.
 		"""
 		if self.is_purchase or self.get("return_against"):
 			self.populate_defaults()
-		else:
-			pricing.price(self, drop_invalid_coupons)
+			return
+		pricing.reset_rules(self)
+		self.populate_defaults()
+		self.populate_rows(pricing.apply_rules(self, drop_invalid_coupons))
 
 	def populate_defaults(self):
 		"""Fill the POS, party and row defaults."""
@@ -166,16 +173,10 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		"""Fill the rows' units, item details, accounts and standard rates."""
 		populate_units(rows)
 		items = _item_details({row.item_code for row in rows if row.item_code}, self.document_date)
-		rates = self.row_rates() if items else {}
+		rows = [row for row in rows if row.item_code in items]
 		for row in rows:
-			if row.item_code in items:
-				_populate_row(self, row, items[row.item_code], rates)
-
-	def row_rates(self):
-		"""The rates rows without one take: a return's are those its original sold at."""
-		if self.get("return_against"):
-			return returns.sold_rates(self)
-		return pricing.standard_rates(self)
+			_populate_row(self, row, items[row.item_code])
+		pricing.fill_rates(self, rows)
 
 	def set_loyalty_amount(self):
 		"""Set what redeemed loyalty points pay; only sales redeem them."""
@@ -206,8 +207,7 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		"""
 		edited = edits.fields
 		clear_followers(self, edited, self.follows)
-		if edited & {self.party_field, self.date_field, *RATE_FIELDS} and not self.get("return_against"):
-			_clear_standard_rates(self.items)
+		pricing.follow_edits(self, edits)
 		if "taxes_and_charges" in edited and self.get("taxes_and_charges"):
 			self.set("taxes", [])
 		for row in self.items:
@@ -224,24 +224,12 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		}
 
 	def follow_row_edits(self, row, edited):
-		"""A typed rate is the row's own; a new item or unit takes the standard rate again, as in ERPNext."""
+		"""Clear the row fields that follow its edits."""
 		follows = {
 			field: tuple(f for f in fields if row.meta.has_field(f))
 			for field, fields in self.row_follows.items()
 		}
 		clear_followers(row, edited, follows)
-		if "price_list_rate" in edited:
-			row.is_manual_rate = 1
-		elif edited & {"item_code", "uom"}:
-			row.is_manual_rate = 0
-
-
-INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
-INVOICE_FEATURES = {
-	"return_against": "enable_invoice_returns",
-	"coupon_code": "enable_coupon_code",
-	"is_pos": "enable_point_of_sale",
-}
 
 
 class PostingInvoiceController(InvoiceController):
@@ -324,22 +312,11 @@ class PostingInvoiceController(InvoiceController):
 		settlement.refresh_party(self.party_type, self.party)
 		invoice_transfer.on_invoice_submit(self)
 		if self.return_against:
-			returns.update_return_status(self, include_current=True)
+			returns.update_return_status(self)
 		# POS invoices are paid at the counter with the tendered payment method.
 		if self.make_auto_payment and self.outstanding_amount and not self.get("is_pos"):
-			self.pay_outstanding_amount()
-
-	def pay_outstanding_amount(self):
-		# The submit makes the payment, so it needs no right to make payments.
-		payment = map_invoice_payment(self.doctype, self.name, ignore_permissions=True)
-		payment.flags.ignore_permissions = True
-		# No one enters a bank reference or clearance for an automatic payment: it refers to
-		# the invoice and clears as it is made.
-		payment.reference_no = self.name
-		payment.clearance_date = payment.posting_date
-		payment.insert()
-		payment.submit()
-		settlement.reload_balance(self)
+			# The submit makes the payment, so it needs no right to make payments.
+			submit_invoice_payment(self)
 
 	@frappe.whitelist()
 	def cancel_with_linked_docs(self, linked_docs: list[dict]):
@@ -360,7 +337,7 @@ class PostingInvoiceController(InvoiceController):
 		settlement.refresh_party(self.party_type, self.party)
 		invoice_transfer.on_invoice_cancel(self)
 		if self.return_against:
-			returns.update_return_status(self, include_current=False)
+			returns.update_return_status(self)
 
 	def on_trash(self):
 		delete_entries(self)
@@ -475,7 +452,7 @@ def item_discount(invoice):
 def validate_invoice(invoice):
 	if not invoice.items:
 		frappe.throw(_("At least one invoice item is required."))
-	returns.validate_quantity_signs(invoice)
+	validate_quantity_signs(invoice)
 	_validate_features(invoice)
 	if invoice.party_account_type:
 		validate_account(invoice, invoice.party_account_field, (invoice.party_account_type,))
@@ -485,9 +462,8 @@ def validate_invoice(invoice):
 			_("Set an exchange rate from {0} to {1} above zero.").format(invoice.currency, company_currency())
 		)
 	for row in invoice.items:
-		_validate_row(invoice, row)
-	if invoice.discount_after_tax:
-		_validate_after_tax_discounts(invoice)
+		_validate_row(row)
+	validate_prices(invoice)
 	_validate_row_accounts(invoice)
 	validate_tax_accounts(invoice.taxes)
 	_validate_total_sign(invoice)
@@ -527,7 +503,6 @@ def _validate_total_sign(invoice):
 
 def _validate_features(invoice):
 	"""Reject what the Books app offers only while its feature is on."""
-	require_features(invoice, INVOICE_FEATURES)
 	if invoice.party_type == "Books Lead":
 		require_feature("enable_lead")
 	if _has_manual_discount(invoice):
@@ -543,32 +518,41 @@ def _has_manual_discount(invoice):
 	)
 
 
-def _validate_row(invoice, row):
+def _validate_row(row):
 	if not row.item_code:
 		frappe.throw(_("Every invoice row requires an item."))
 	if as_decimal(row.qty) == 0:
 		frappe.throw(_("Item quantity cannot be zero."))
-	if as_decimal(row.price_list_rate) < 0:
-		frappe.throw(_("Item rate cannot be negative."))
-	_validate_row_discount(invoice, row)
+
+
+def validate_prices(invoice, rows=None):
+	"""Rates and discounts of the rows, all by default, within what a save keeps."""
+	rows = invoice.items if rows is None else rows
+	for row in rows:
+		if as_decimal(row.price_list_rate) < 0:
+			frappe.throw(_("Item rate cannot be negative."))
+		_validate_row_discount(invoice, row)
+	if invoice.discount_after_tax:
+		_validate_after_tax_discounts(invoice, rows)
 
 
 def _validate_row_discount(invoice, row):
 	if not 0 <= as_decimal(row.discount_percentage) <= 100:
 		frappe.throw(_("Item discount percent must be between 0 and 100."))
 	discount = as_decimal(row.discount_amount)
-	# A discount after tax is a share of the taxed amount, which can be more than the rate.
-	limit = None if invoice.discount_after_tax else as_decimal(row.price_list_rate)
-	if discount < 0 or (limit is not None and discount > limit):
+	# A discount after tax is a share of the taxed amount, which can be more than the rate. A percentage of
+	# up to 100 cannot take more than the rate, though its amount is rounded to the currency.
+	has_limit = not invoice.discount_after_tax and not as_decimal(row.discount_percentage)
+	if discount < 0 or (has_limit and discount > as_decimal(row.price_list_rate)):
 		frappe.throw(_("Item discount amount cannot exceed the row rate."))
 
 
-def _validate_after_tax_discounts(invoice):
+def _validate_after_tax_discounts(invoice, rows):
 	"""A row's discount amount after tax takes at most the row's amount with its taxes; a percentage
 	of up to 100 cannot take more."""
 	calculation = TaxCalculation(invoice)
 	currency = invoice.get("currency")
-	for row in invoice.items:
+	for row in rows:
 		if as_decimal(row.discount_percentage):
 			continue
 		discount = as_decimal(row.discount_amount) * abs(as_decimal(row.qty))
@@ -649,8 +633,7 @@ def _populate_currency(invoice, party_currency):
 	saved = invoice.get_doc_before_save()
 	if saved and saved.currency != invoice.currency:
 		invoice.conversion_rate = None
-		if not invoice.get("return_against"):
-			_clear_standard_rates(invoice.get("items", []))
+		pricing.clear_standard_rates(invoice)
 	if invoice.currency == company:
 		invoice.conversion_rate = 1
 	elif not invoice.get("conversion_rate"):
@@ -659,14 +642,7 @@ def _populate_currency(invoice, party_currency):
 		invoice.conversion_rate = field_rounded(invoice, "conversion_rate", invoice.conversion_rate)
 
 
-def _clear_standard_rates(rows):
-	"""Let rows take the standard rate again, except free rows and rates the user set."""
-	for row in rows:
-		if not (row.is_manual_rate or row.get("is_free_item")):
-			row.price_list_rate = None
-
-
-def _populate_row(invoice, row, item, rates):
+def _populate_row(invoice, row, item):
 	row.item_name = item.item_name
 	for fieldname in ("description", "gst_hsn_code"):
 		if not row.get(fieldname):
@@ -674,8 +650,6 @@ def _populate_row(invoice, row, item, rates):
 	# A template left out follows the item; an empty one sent, as a cleared one, stays empty.
 	if row.get("item_tax_template") is None:
 		row.item_tax_template = item.item_tax_template
-	if not row.price_list_rate and not (row.is_manual_rate or row.get("is_free_item")):
-		row.price_list_rate = pricing.standard_rate(row, rates)
 	account_field = invoice.item_account_field
 	if account_field and not row.get(account_field):
 		row.set(account_field, item.get(account_field))

@@ -129,9 +129,9 @@ test('discarding a sale on leaving empties the cart', async ({ page }) => {
 test('leaving a submitted sale offers only to leave or stay', async ({
   page,
 }) => {
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const fixture = (window as any).posFixture;
-    fixture.openSavedInvoice(1);
+    await fixture.openSavedInvoice(1);
     void fixture.pos.routeToSinvList();
   });
 
@@ -253,10 +253,7 @@ test('a submitted invoice from Held offers only its payment', async ({
   page,
 }) => {
   await page.evaluate(() =>
-    (window as any).posFixture.pos.selectedInvoiceName({
-      name: 'SINV-2026-0002',
-      docstatus: 1,
-    })
+    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-DUE' })
   );
   const dialog = page.getByRole('dialog', { name: 'Payment' });
   await expect(

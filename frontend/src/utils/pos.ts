@@ -1,7 +1,7 @@
 import { t } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Item } from 'models/baseModels/Item/Item';
-import { validatePOSStock } from 'models/inventory/posStock';
+import { getStockShortfalls } from 'models/inventory/stockShortfalls';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { ModelNameEnum } from 'models/types';
@@ -80,9 +80,15 @@ export async function validateSinv(sinvDoc: SalesInvoice) {
     }
   }
 
-  if (!isReturn) {
-    await validatePOSStock(rows);
+  const [shortfall] = isReturn ? [] : await getStockShortfalls(sinvDoc);
+  if (shortfall) {
+    throw new ValidationError(shortfall.message);
   }
+}
+
+/** Whether a sale can be held or paid: it has items and a customer, which the server requires. */
+export function isSaleReady(sale: SalesInvoice): boolean {
+  return !!sale.items?.length && !!sale.customer;
 }
 
 /** Checks a POS checkout. A submitted invoice has shipped, so a payment retry skips the check. */

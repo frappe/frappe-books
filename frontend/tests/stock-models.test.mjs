@@ -151,6 +151,7 @@ test('transfer rows show HSN/SAC only for an Indian company', () => {
 });
 
 test('a submitted transfer hides the references and notes it does not have', () => {
+  fyo.singles.AccountingSettings = { enable_invoice_returns: true };
   const fields = ['terms', 'return_against'];
   const shipment = newFrappeDoc('DeliveryNote');
   const shown = () =>

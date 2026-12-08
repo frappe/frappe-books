@@ -11,6 +11,7 @@ import {
   loadTestDocTypes,
   manualScheduler,
   newFrappeDoc,
+  setFormShowsPreviewErrors,
   setLanguageMapOnTranslationString,
   setPreviewScheduler,
   stubFrappe,
@@ -410,6 +411,22 @@ test('a save waits for the fills of the last edit', async () => {
   assert.equal(requests[1].body.income_account, 'Service');
 });
 
+test('a started preview resolves after it failed, which its form shows', async (t) => {
+  stubDocument(savedPen, ({ path }) =>
+    path.endsWith('run_doc_method')
+      ? { status: 417, body: { errors: [{ message: 'No rate' }] } }
+      : undefined
+  );
+  const item = newFrappeDoc('Item', { name: 'Mocha', income_account: 'Sales' });
+  setFormShowsPreviewErrors(item, true);
+  t.after(() => setFormShowsPreviewErrors(item, false));
+  await item.set('rate', fyo.pesa(4));
+
+  await item.startPreview();
+
+  assert.equal(item.previewError, 'No rate');
+});
+
 test('a save waits for a running preview and takes its fills without another', async () => {
   let release;
   const answered = new Promise((resolve) => (release = resolve));
@@ -576,6 +593,29 @@ test('delete removes the document and tells the lists', async () => {
   assert.deepEqual(deleted, ['Pen']);
   await getFrappeDoc('Item', 'Pen');
   assert.equal(requests.at(-1).method, 'GET');
+});
+
+test('a failing hook after a delete only warns, as the server deleted the document', async (t) => {
+  stubDocument(savedPen, ({ method }) =>
+    method === 'DELETE' ? { data: 'ok' } : undefined
+  );
+  const warnings = [];
+  fyo.onDocumentActionWarning = (warning) => warnings.push(warning);
+  t.after(() => (fyo.onDocumentActionWarning = undefined));
+  const pen = await getFrappeDoc('Item', 'Pen', { refresh: true });
+  pen.afterDelete = async () => {
+    throw new Error('Lead reload failed');
+  };
+  const deleted = [];
+  fyo.observer.once('delete:Item', (name) => deleted.push(name));
+
+  await pen.delete();
+
+  assert.deepEqual(deleted, ['Pen']);
+  assert.deepEqual(
+    warnings.map(({ action }) => action),
+    ['delete']
+  );
 });
 
 test('a duplicate copies unsaved edits but not the no_copy fields', async () => {

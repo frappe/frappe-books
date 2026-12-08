@@ -1,22 +1,16 @@
 <template>
   <div class="flex items-center gap-2">
-    <POSActionButton
-      action="held"
-      :profile="profile"
+    <FrappeButton
       icon-left="lucide-pause"
+      :label="t`Held`"
       @click="$emit('held')"
-    >
-      {{ t`Held` }}
-    </POSActionButton>
-    <POSActionButton
+    />
+    <FrappeButton
       v-if="enableReturns"
-      action="return"
-      :profile="profile"
       icon-left="lucide-undo-2"
+      :label="t`Return`"
       @click="$emit('return')"
-    >
-      {{ t`Return` }}
-    </POSActionButton>
+    />
     <FrappeButton
       icon-left="lucide-receipt-text"
       :label="t`Sales invoices`"
@@ -36,11 +30,9 @@
 <script setup lang="ts">
 import { Button as FrappeButton, Divider as FrappeDivider } from 'frappe-ui';
 import { t } from 'fyo';
-import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import { fyo } from 'src/initFyo';
-import POSActionButton from './POSActionButton.vue';
 
-defineProps<{ profile?: POSProfile | null; enableReturns?: boolean }>();
+defineProps<{ enableReturns?: boolean }>();
 defineEmits<{
   held: [];
   return: [];

@@ -3,20 +3,17 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.model.mapper import get_mapped_doc
-from frappe.utils import flt
+from frappe.utils import cstr, flt
 
-from frappe_books.accounting.money import as_decimal, rounded
-from frappe_books.accounting.returns import RETURN_LINK_FIELDS
+from frappe_books.accounting.money import as_decimal, in_invoice_currency, rounded
 from frappe_books.commerce.pos import pos_profile
-from frappe_books.commerce.pricing import in_invoice_currency
-from frappe_books.inventory.returns import (
-	batch_quantities,
-	remaining_quantities,
-	returned_rows,
-	unreturned_quantities,
-	validate_moved_quantities,
+from frappe_books.inventory.serial_numbers import (
+	format_serial_numbers,
+	parse_serial_numbers,
+	serial_numbers_in,
 )
-from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
+from frappe_books.inventory.stock import format_quantity, remaining_quantities, validate_moved_quantities
+from frappe_books.returns import RETURN_LINK_FIELDS, kept_quantities, returned_rows, unreturned_quantities
 from frappe_books.status import store_status
 
 # Fields an invoice and its transfer do not share when one is mapped from the other.
@@ -26,7 +23,7 @@ TRANSFER_DOCTYPES = {
 	"Books Sales Invoice": "Books Delivery Note",
 	"Books Purchase Invoice": "Books Purchase Receipt",
 }
-INVOICE_DOCTYPES = {transfer: invoice for invoice, transfer in TRANSFER_DOCTYPES.items()}
+TRANSFER_INVOICES = {transfer: invoice for invoice, transfer in TRANSFER_DOCTYPES.items()}
 ROW_LINK_FIELDS = {
 	"Books Sales Invoice": ("delivery_note", "dn_detail"),
 	"Books Purchase Invoice": ("purchase_receipt", "pr_detail"),
@@ -55,7 +52,7 @@ def validate_invoice(invoice):
 		transfer,
 		_billing_rows(transfer, [*_billed_rows(transfer), *invoice.items]),
 		_("Invoices of {0} exceed the quantity of {1} in {2}."),
-		moved=_kept_quantities(transfer),
+		moved=kept_quantities(transfer),
 	)
 
 
@@ -131,7 +128,7 @@ def map_invoice_transfer(invoice_doctype, invoice_name):
 
 def map_transfer_invoice(transfer_doctype, transfer_name):
 	"""Return an unsaved invoice that bills a submitted shipment or purchase receipt, row by row."""
-	invoice_doctype = INVOICE_DOCTYPES[transfer_doctype]
+	invoice_doctype = TRANSFER_INVOICES[transfer_doctype]
 	link_field, detail_field = ROW_LINK_FIELDS[invoice_doctype]
 	return get_mapped_doc(
 		transfer_doctype,
@@ -177,6 +174,27 @@ def pending_quantities(invoice, exclude=None):
 	return pending
 
 
+def rows_to_move(invoice, as_user=False):
+	"""Return a draft invoice's rows whose stock it moves itself: all but those billing a submitted transfer.
+
+	`as_user` counts only a transfer the user may read.
+	"""
+	billed = invoice.doctype in TRANSFER_DOCTYPES and cstr(
+		_billed_transfer_name(invoice.doctype, invoice.items)
+	)
+	if not billed or not _is_submitted(TRANSFER_DOCTYPES[invoice.doctype], billed, as_user):
+		return list(invoice.items)
+	link_field = ROW_LINK_FIELDS[invoice.doctype][0]
+	return [row for row in invoice.items if row.get(link_field) != billed]
+
+
+def _is_submitted(doctype, name, as_user):
+	"""Whether the transfer is submitted; with `as_user`, only one the user may read is."""
+	if frappe.db.get_value(doctype, name, "docstatus") != 1:
+		return False
+	return not as_user or frappe.has_permission(doctype, "read", name)
+
+
 def billed_transfer(invoice, for_update=False):
 	"""Return the transfer an invoice (not a return) bills, which its rows link to."""
 	if invoice.get("return_against"):
@@ -211,7 +229,7 @@ def source_invoice_name(transfer) -> str | None:
 
 def _source_invoice(transfer):
 	name = source_invoice_name(transfer)
-	return frappe.get_doc(INVOICE_DOCTYPES[transfer.doctype], name) if name else None
+	return frappe.get_doc(TRANSFER_INVOICES[transfer.doctype], name) if name else None
 
 
 def _source_transfers(invoice, **filters):
@@ -268,11 +286,11 @@ def _store_pending_quantities(invoice):
 	"""Store what each row has transferred, in its unit, and what the invoice has left to transfer."""
 	pending = pending_quantities(invoice)
 	sign = -1 if invoice.get("return_against") else 1
-	moved_field = "received_qty" if invoice.doctype == "Books Purchase Invoice" else "delivered_qty"
+	moved_field = "received_qty" if invoice.is_purchase else "delivered_qty"
 	for row in invoice.items:
 		moved = abs(as_decimal(row.stock_qty)) - pending[row.name] if row.name in pending else 0
 		row.db_set(moved_field, sign * moved / as_decimal(row.conversion_factor or 1), update_modified=False)
-	if invoice.doctype == "Books Purchase Invoice":
+	if invoice.is_purchase:
 		invoice.db_set("per_received", _per_received(invoice, pending), update_modified=False)
 	else:
 		invoice.db_set("stock_not_transferred", sum(pending.values()), update_modified=False)
@@ -323,7 +341,7 @@ def _update_billed_status(invoice):
 
 def _store_billed_status(transfer):
 	"""Store the share of the stock the transfer kept, net of its returns, that its invoices bill, and its status."""
-	kept = _kept_quantities(transfer)
+	kept = kept_quantities(transfer)
 	left = _unbilled_quantities(transfer, kept, _billed_rows(transfer))
 	moved = sum(kept.values())
 	unbilled = sum(max(quantity, 0) for quantity in left.values())
@@ -347,8 +365,8 @@ def _bill_transfer(transfer, invoice):
 	transfer's rates and discounts per the row's unit."""
 	_validate_billable(transfer)
 	billed_rows = _billed_rows(transfer)
-	left = _unbilled_quantities(transfer, _kept_quantities(transfer), billed_rows)
-	billed_serials = {serial for row in billed_rows for serial in parse_serial_numbers(row.serial_no)}
+	left = _unbilled_quantities(transfer, kept_quantities(transfer), billed_rows)
+	billed_serials = serial_numbers_in(billed_rows)
 	sources = {row.name: row for row in transfer.items}
 	detail_field = ROW_LINK_FIELDS[invoice.doctype][1]
 	# The party's currency and exchange rate, which the transfer's rates convert to.
@@ -382,12 +400,7 @@ def _bill_row(invoice, row, source, stock_qty):
 def _unbilled_serials(value, billed_serials, stock_qty):
 	"""Return the row's first serial numbers no invoice has billed, one per unit billed, as ERPNext did."""
 	serials = [serial for serial in parse_serial_numbers(value) if serial not in billed_serials]
-	return "\n".join(serials[: int(stock_qty)]) or None
-
-
-def _kept_quantities(transfer):
-	"""Return what the transfer moved less what its returns took back, per item and batch, as ERPNext bills."""
-	return remaining_quantities(batch_quantities(transfer.items), returned_rows(transfer))
+	return format_serial_numbers(serials[: int(stock_qty)])
 
 
 def _unbilled_quantities(transfer, kept, billed_rows):
@@ -403,7 +416,7 @@ def _billing_rows(transfer, rows):
 
 def _billed_rows(transfer):
 	"""Return the item rows of the submitted invoices, not returns, that bill the transfer."""
-	doctype = INVOICE_DOCTYPES[transfer.doctype]
+	doctype = TRANSFER_INVOICES[transfer.doctype]
 	items_doctype = _items_doctype(doctype)
 	link_field = ROW_LINK_FIELDS[doctype][0]
 	# Purchase invoice rows have no is_free_item field.
@@ -472,7 +485,7 @@ def _returnable(original, name):
 	each row moved: the row it was made from, or the row that bills it."""
 	transfer = frappe.get_doc(TRANSFER_DOCTYPES[original.doctype], name)
 	returned = returned_rows(transfer)
-	taken = {serial for row in returned for serial in parse_serial_numbers(row.serial_no)}
+	taken = serial_numbers_in(returned)
 	left = unreturned_quantities(transfer, returned)
 	billing_rows = {row.get(ROW_LINK_FIELDS[original.doctype][1]): row.name for row in original.items}
 	source_field = SOURCE_LINK_FIELDS[transfer.doctype][1]
@@ -528,7 +541,7 @@ def _return_part(row, stock_qty, serials, link):
 		**link,
 		"qty": -stock_qty / as_decimal(row["conversion_factor"]),
 		"stock_qty": -stock_qty,
-		"serial_no": "\n".join(serials) or None,
+		"serial_no": format_serial_numbers(serials),
 	}
 
 

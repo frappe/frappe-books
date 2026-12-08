@@ -1,3 +1,4 @@
+import type { Feature } from 'fyo/utils/features';
 import type { Field } from 'schemas/types';
 import { getIsNullOrUndef, getMapFromList } from 'utils';
 import { computed, reactive, toRaw, type ComputedRef } from 'vue';
@@ -5,6 +6,7 @@ import { evaluateCondition, type EvalDoc } from './dependsOn';
 import { getDocType } from './doctypes';
 import type { FrappeDoc } from './document';
 import type { DocField, DocTypeMeta } from './meta';
+import featureFields from '../../../frappe_books/data/feature_fields.json';
 
 /** Whether a field is hidden, read only or required on a document now. */
 export interface FieldState {
@@ -37,7 +39,8 @@ const evalDocs = new WeakMap<FrappeDoc, ComputedRef<EvalDoc>>();
  *    document, or no right to write it.
  * 2. The field's own property, when set: true from the DocType or the
  *    permission levels, false from the model's presentation.
- * 3. The DocField's depends_on, read_only_depends_on or mandatory_depends_on.
+ * 3. The DocField's depends_on, read_only_depends_on or mandatory_depends_on,
+ *    and, for hidden, a feature that is off for an empty field.
  * 4. The model's `hidden`, `readOnly` or `required` map.
  *
  * `field` may be a copy of the document's field with its own properties,
@@ -107,8 +110,26 @@ function isRuleOn(doc: FrappeDoc, field: Field, rule: FieldRule): boolean {
   return (
     isConditionOn(doc, field.fieldname, rule) ||
     (rule === 'hidden' && isHiddenByBreak(doc, field.fieldname)) ||
+    (rule === 'hidden' && isFeatureOff(doc, field.fieldname)) ||
     !!doc[rule][field.fieldname]?.()
   );
+}
+
+/**
+ * Whether the field's feature is off, as the server refuses it set then. A
+ * field that holds a value stays, for it to be cleared.
+ */
+function isFeatureOff(doc: FrappeDoc, fieldname: string): boolean {
+  const fields = (featureFields as Record<string, Record<string, Feature>>)[
+    getDocType(doc.schemaName).doctype
+  ];
+  const feature = fields?.[fieldname];
+  if (!feature || doc.fyo.isFeatureOn(feature)) {
+    return false;
+  }
+
+  const value = doc.get(fieldname);
+  return Array.isArray(value) ? !value.length : !value;
 }
 
 /** Whether the depends_on of the field's tab, section or column hides it, as Desk hides a break's fields with it. */

@@ -3,11 +3,11 @@ from frappe import _
 from frappe.utils import add_days, add_months, get_first_day, getdate, month_diff
 
 from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.doctypes import INVOICE_DOCTYPES
 from frappe_books.reports.filters import datetime_conditions
 from frappe_books.reports.periods import get_fiscal_year
 
 LEDGER = "Books GL Entry"
-INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 PERIOD_MONTHS = {"This Year": 12, "This Quarter": 3, "This Month": 1}
 MONTH_FIELDS = [{"YEAR": "posting_date", "as": "year"}, {"MONTH": "posting_date", "as": "month"}]
 DEBIT_MINUS_CREDIT = {"SUB": [{"SUM": "debit"}, {"SUM": "credit"}], "as": "balance"}

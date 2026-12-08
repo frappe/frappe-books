@@ -6,7 +6,6 @@ from frappe.desk.query_report import run
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, add_years, getdate, now_datetime, nowdate
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import seed_stock
 from frappe_books.reports import gst
 from frappe_books.reports.filters import get_default_filters
@@ -14,6 +13,7 @@ from frappe_books.reports.financial_statements import TRIAL_BALANCE_KEYS
 from frappe_books.reports.gstr_json import get_gstr_json
 from frappe_books.reports.periods import get_periods
 from frappe_books.reports.stock import VALUE_COLUMNS
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,

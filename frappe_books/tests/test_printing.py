@@ -11,7 +11,6 @@ from frappe.utils.pdf import get_print_format_styles
 from frappe.utils.print_utils import get_print
 
 from frappe_books.accounting.money import company_currency
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_defaults.books_defaults import (
 	PRINT_FORMAT_FIELDS,
 	set_print_formats,
@@ -28,6 +27,7 @@ from frappe_books.printing import (
 	set_default_print_format,
 )
 from frappe_books.reports.gst import place_of_supply
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,

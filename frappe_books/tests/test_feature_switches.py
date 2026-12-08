@@ -2,9 +2,8 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 
-from frappe_books.accounting.returns import map_return
-from frappe_books.inventory.returns import map_transfer_return
-from frappe_books.settings import FEATURES
+from frappe_books.returns import map_return
+from frappe_books.settings import FEATURES, feature_fields
 from frappe_books.tests.accounting import (
 	enable_features,
 	make_account,
@@ -43,6 +42,22 @@ class IntegrationTestFeatureSwitches(IntegrationTestCase):
 			**values,
 		)
 
+	def test_feature_fields_name_real_fields_and_enforced_features(self):
+		for doctype, fields in feature_fields().items():
+			meta = frappe.get_meta(doctype)
+			for fieldname, feature in fields.items():
+				self.assertTrue(meta.has_field(fieldname), f"{doctype}.{fieldname}")
+				self.assertIn(feature, FEATURES, f"{doctype}.{fieldname}")
+
+	def test_every_return_needs_invoice_returns(self):
+		returnable = frappe.get_all(
+			"DocField",
+			filters={"fieldname": "return_against", "parent": ["like", "Books %"]},
+			pluck="parent",
+		)
+		for doctype in returnable:
+			self.assertEqual(feature_fields()[doctype]["return_against"], "enable_invoice_returns", doctype)
+
 	def test_discounts_need_discounting(self):
 		self.switch_off("enable_discounts_and_margin")
 		with self.assertRaisesRegex(frappe.ValidationError, f"Discounts and Margin {OFF}"):
@@ -59,7 +74,7 @@ class IntegrationTestFeatureSwitches(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, f"Invoice Returns {OFF}"):
 			credit_note.insert()
 		with self.assertRaisesRegex(frappe.ValidationError, f"Invoice Returns {OFF}"):
-			map_transfer_return("Books Delivery Note", "any shipment")
+			map_return("Books Delivery Note", "any shipment")
 
 	def test_coupons_need_coupon_codes(self):
 		coupon = self.coupon()

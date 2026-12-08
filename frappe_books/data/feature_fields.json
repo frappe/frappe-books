@@ -1,0 +1,26 @@
+{
+ "Books Customer": {
+  "loyalty_program": "enable_loyalty_point_program"
+ },
+ "Books Delivery Note": {
+  "return_against": "enable_invoice_returns"
+ },
+ "Books Item": {
+  "has_batch_no": "enable_batches",
+  "has_serial_no": "enable_serial_number",
+  "is_stock_item": "enable_inventory",
+  "item_group": "enable_item_group",
+  "uoms": "enable_uom_conversions"
+ },
+ "Books Purchase Invoice": {
+  "return_against": "enable_invoice_returns"
+ },
+ "Books Purchase Receipt": {
+  "return_against": "enable_invoice_returns"
+ },
+ "Books Sales Invoice": {
+  "coupon_code": "enable_coupon_code",
+  "is_pos": "enable_point_of_sale",
+  "return_against": "enable_invoice_returns"
+ }
+}

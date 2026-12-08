@@ -4,7 +4,6 @@ import type { DocValue } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import { ModelNameEnum } from 'models/types';
-import type { Money } from 'pesa';
 import type { InjectionKey, Ref } from 'vue';
 import { ItemVisibility } from 'src/components/POS/types';
 import { getFrappeDoc } from 'src/frappe/documents';
@@ -30,13 +29,6 @@ export function getPOSPreference(fieldname: string): DocValue {
     fyo.singles.Defaults?.[fieldname]) as DocValue;
 }
 
-/** The notes and coins the POS counts cash in. */
-export function getCashDenominations(): Money[] {
-  return (fyo.singles.Defaults?.pos_cash_denominations ?? [])
-    .map(({ denomination }) => denomination)
-    .filter((denomination): denomination is Money => !!denomination);
-}
-
 const GET_POS_PROFILE =
   'frappe_books.frappe_books.doctype.books_pos_opening_entry.books_pos_opening_entry.get_pos_profile';
 
@@ -55,27 +47,42 @@ export async function getPOSProfile(): Promise<POSProfile | undefined> {
   return (await getFrappeDoc(ModelNameEnum.POSProfile, name)) as POSProfile;
 }
 
+/**
+ * A POS setting as the server's `pos_setting` reads it: all from the POS
+ * profile when there is one, else all from POS Settings.
+ */
+export function getPOSSetting(
+  profile: POSProfile | null | undefined,
+  fieldname: string
+): DocValue {
+  return (profile ?? fyo.singles.POSSettings)?.[fieldname] as DocValue;
+}
+
 /** What the POS profile, else POS Settings, lets the cashier change. */
 export function getPOSPermissions(profile?: POSProfile | null): POSPermissions {
-  const source = profile ?? fyo.singles.POSSettings;
   return {
-    canChangeRate: !!source?.allow_rate_change,
-    canEditDiscount: !!source?.allow_discount_change,
-    canUseCoupons: !source?.ignore_pricing_rule,
+    canChangeRate: !!getPOSSetting(profile, 'allow_rate_change'),
+    canEditDiscount: !!getPOSSetting(profile, 'allow_discount_change'),
+    canUseCoupons: !getPOSSetting(profile, 'ignore_pricing_rule'),
   };
 }
 
-/** The items the POS lists: its profile's choice, else the POS preference. */
+/** The items the POS lists. */
 export function getItemVisibility(profile?: POSProfile | null): ItemVisibility {
-  return (profile?.item_visibility ??
-    getPOSPreference('item_visibility')) as ItemVisibility;
+  return getPOSSetting(profile, 'item_visibility') as ItemVisibility;
 }
 
-/** Warns of POS settings that a sale needs; the profile's warehouse stands in for POS Settings', as on the server. */
+/** The warehouse a sale ships from: the profile's, else POS Settings', as on the server. */
+export function getPOSWarehouse(
+  profile?: POSProfile | null
+): string | undefined {
+  return profile?.warehouse || fyo.singles.POSSettings?.warehouse;
+}
+
+/** Warns of POS settings that a sale needs. */
 export function validateIsPosSettingsSet(profile?: POSProfile | null) {
   try {
-    const warehouse = profile?.warehouse || fyo.singles.POSSettings?.warehouse;
-    if (!warehouse) {
+    if (!getPOSWarehouse(profile)) {
       throw new ValidationError(
         t`POS Warehouse is not set. Please set it on POS Settings`
       );

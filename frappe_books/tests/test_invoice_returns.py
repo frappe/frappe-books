@@ -1,12 +1,12 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import (
 	make_batch,
 	seed_stock,
 )
 from frappe_books.patches import link_return_rows_to_original_rows
+from frappe_books.returns import map_return, unreturned_quantities
 from frappe_books.tests.accounting import (
 	make_account,
 	make_customer,
@@ -122,6 +122,23 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 		second.insert().submit()
 		self.assertEqual(invoice.db_get("is_fully_returned"), 1)
 
+	def test_an_invoice_with_nothing_left_to_return_maps_no_return(self):
+		invoice = self._invoice_of_one_item_at_two_rates()
+		for row in invoice.items:
+			credit_note = map_return(invoice.doctype, invoice.name)
+			credit_note.set(
+				"items", [item for item in credit_note.items if item.sales_invoice_item == row.name]
+			)
+			credit_note.insert().submit()
+
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			f"{invoice.name} is already fully returned",
+			map_return,
+			invoice.doctype,
+			invoice.name,
+		)
+
 	def test_a_return_row_takes_back_at_most_its_original_rows_quantity_and_rate(self):
 		invoice = self._invoice_of_one_item_at_two_rates()
 
@@ -134,6 +151,17 @@ class IntegrationTestInvoiceReturns(IntegrationTestCase):
 				credit_note.set("items", credit_note.items[1:])
 				credit_note.items[0].update(changes)
 				self.assertRaisesRegex(frappe.ValidationError, message, credit_note.insert)
+
+	def test_unlinked_returned_rows_take_from_their_items_rows_in_order(self):
+		invoice = self._invoice_of_one_item_at_two_rates()
+		first, second = invoice.items
+		unlinked = frappe._dict(item_code=first.item_code, batch_no=None, stock_qty=-1)
+		linked = frappe._dict(unlinked, sales_invoice_item=first.name)
+
+		for returned, expected in (([unlinked], [0, 1]), ([linked, unlinked], [0, 0])):
+			with self.subTest(returned=returned):
+				left = unreturned_quantities(invoice, returned)
+				self.assertEqual([left[first.name], left[second.name]], expected)
 
 	def test_the_patch_links_old_return_rows_only_to_the_one_row_of_their_item(self):
 		expense = make_account("Return Expense", root_type="Expense", account_type="Expense Account").name

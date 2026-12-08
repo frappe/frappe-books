@@ -147,23 +147,6 @@ test('Defaults hide inventory and POS fields as those features are off', () => {
   }
 });
 
-test('Defaults and POS profiles offer colours for the POS buttons that use them', () => {
-  for (const schemaName of ['Defaults', 'POSProfile']) {
-    const colourFields = getSchema(schemaName).fields.filter(({ fieldname }) =>
-      fieldname.endsWith('_button_colour')
-    );
-    assert.deepEqual(
-      colourFields.map(({ fieldname }) => fieldname),
-      ['save', 'cancel', 'held', 'return', 'pay'].map(
-        (action) => `${action}_button_colour`
-      )
-    );
-    for (const { fieldname, options } of colourFields) {
-      assert.deepEqual(options, previousForms.colors.Buttons, fieldname);
-    }
-  }
-});
-
 test('the General and Company tabs show the fields, placeholders and sections they showed', () => {
   const layout = (schemaName) =>
     getSchema(schemaName)

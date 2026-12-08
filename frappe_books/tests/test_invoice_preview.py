@@ -39,7 +39,6 @@ COMPARED_ROW_FIELDS = (
 	"is_free_item",
 )
 TAX_FIELDS = ("charge_type", "account_head", "rate", "tax_amount", "total")
-NO_ROLE_USER = "books-preview-no-role@example.com"
 CREATOR = "books-preview-creator@example.com"
 
 
@@ -102,12 +101,6 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		self.assertEqual(
 			frappe.db.get_value("Books Sales Invoice", saved["name"], "net_total"), saved["net_total"]
 		)
-
-	def test_preview_requires_create_or_write_permission(self):
-		saved = _insert(self.values)
-		with self.set_user(ensure_user(NO_ROLE_USER)):
-			self.assertRaises(frappe.PermissionError, _preview, self.values)
-			self.assertRaises(frappe.PermissionError, _preview, saved)
 
 	def test_preview_needs_create_for_a_new_invoice_and_write_for_a_saved_one(self):
 		saved = _insert(self.values)
@@ -248,6 +241,33 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		percentage = _preview(values, changed=["items.row-1.discount_percentage"])
 		self.assertEqual(_row(percentage, "discount_percentage", "discount_amount", "rate"), (10, 10, 90))
 
+	def test_a_preview_fills_a_row_whose_discount_its_save_refuses(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
+		row = {"item_code": self.item.name, "qty": 1, "price_list_rate": 100, "discount_amount": 101}
+
+		self.assertEqual(_row(_preview({**self._draft([row]), "is_pos": 1}), "discount_amount"), (101,))
+
+	def test_the_pos_cart_is_told_of_a_rate_or_discount_its_save_refuses(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
+		row = {"item_code": self.item.name, "qty": 1, "price_list_rate": 100}
+		for edit, message in (
+			({"price_list_rate": -1}, "rate cannot be negative"),
+			({"discount_percentage": 101}, "between 0 and 100"),
+			({"discount_amount": 101}, "cannot exceed the row rate"),
+		):
+			with self.subTest(edit=edit), self.assertRaisesRegex(frappe.ValidationError, message):
+				_check_prices(self._draft([{**row, **edit}]))
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed the row amount with taxes"):
+			_check_prices({**self._draft([{**row, "discount_amount": 1000}]), "discount_after_tax": 1})
+
+		# A full percentage's amount, rounded to the currency, is above a sub-cent rate.
+		_check_prices(self._draft([{**row, "price_list_rate": 1.219512195, "discount_percentage": 100}]))
+		# Another row's discount does not block the edit.
+		_check_prices(self._draft([row, {**row, "discount_amount": 101}]))
+		# A percentage taken off leaves no amount, though its rounded amount was above the rate.
+		removed = {**row, "price_list_rate": 1.219512195, "discount_percentage": 0, "discount_amount": 1.22}
+		_check_prices(self._draft([removed]), changed=["items.row-0.discount_percentage"])
+
 	def test_a_tax_row_edit_works_its_amount_out_again(self):
 		tax = make_account("Preview Row Tax", root_type="Liability", account_type="Tax").name
 		row = {
@@ -334,6 +354,13 @@ def _preview(document, **kwargs):
 		document = _new_document(document)
 	run_doc_method("preview", document, kwargs)
 	return frappe.response.docs.pop().as_dict(convert_dates_to_str=True)
+
+
+def _check_prices(values, changed=None):
+	"""Check the prices of the first row of a POS sale, as the cart does after an edit of it."""
+	document = _new_document({**values, "is_pos": 1})
+	document["items"] = [{"name": f"row-{idx}", **row} for idx, row in enumerate(document["items"])]
+	run_doc_method("check_prices", document, {"row": "row-0", "changed": changed})
 
 
 def _new_document(values):

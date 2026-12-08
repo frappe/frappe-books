@@ -51,12 +51,12 @@
 <script lang="ts">
 import { getErrorMessage } from 'src/utils';
 import Modal from 'src/components/POS/POSDialog.vue';
-import { defineComponent, inject } from 'vue';
+import { defineComponent, inject, toRef } from 'vue';
 import { showToast } from 'src/utils/interactive';
 import Link from 'src/components/Controls/Link.vue';
 import { Button as FrappeButton } from 'frappe-ui';
 import { isMobile } from 'src/utils/viewport';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
+import { posSaleKey } from 'src/utils/posSale';
 
 export default defineComponent({
   name: 'PriceListModal',
@@ -72,7 +72,7 @@ export default defineComponent({
   setup() {
     return {
       isMobile,
-      sinvDoc: inject('sinvDoc') as SalesInvoice,
+      sinvDoc: toRef(inject(posSaleKey)!, 'sale'),
     };
   },
   data() {

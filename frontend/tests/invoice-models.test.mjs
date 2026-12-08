@@ -544,7 +544,7 @@ test('a new party, date or price list sends the values shown; the server fills a
     assert.equal(sent.conversion_rate, 80, schemaName);
     assert.equal(Number(sent.items[0].price_list_rate), 5, schemaName);
     assert.deepEqual(
-      [...invoice._changedSincePreview],
+      [...invoice._preview.changed],
       [partyField, dateField, invoice.priceListField],
       schemaName
     );

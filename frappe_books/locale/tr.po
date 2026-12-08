@@ -510,6 +510,10 @@ msgstr "Bir hata oluştu."
 msgid "And"
 msgstr ""
 
+#: frontend/src/utils/posCheckout.ts:191
+msgid "Another sale was opened before this one was checked out. Check it out again."
+msgstr ""
+
 #: frontend/src/components/ShortcutsHelper.vue:42
 msgid "Applicable anywhere in Frappe Books"
 msgstr ""
@@ -820,10 +824,6 @@ msgstr ""
 
 #: frontend/models/inventory/StockMovementItem.ts:202
 msgid "Batch {0} does not belong to Item {1}"
-msgstr ""
-
-#: frontend/models/baseModels/InvoiceItem/InvoiceItem.ts:305
-msgid "Batch {0} only has {1} quantity available but {2} is required"
 msgstr ""
 
 #. Label of a Link in the Books Workspace
@@ -1346,15 +1346,6 @@ msgstr ""
 msgid "Cancel"
 msgstr "İptal etmek"
 
-#. Label of the cancel_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the cancel_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Cancel Button Colour"
-msgstr ""
-
 #: frontend/src/components/ShortcutsHelper.vue:76
 msgid "Cancel or Delete an entry."
 msgstr ""
@@ -1391,6 +1382,10 @@ msgstr ""
 #: frontend/models/helpers.ts:386 frontend/schemas/meta/submittable.json
 msgid "Cancelled"
 msgstr "İptal edildi"
+
+#: frontend/src/utils/posCart.ts:133
+msgid "Cannot change the items of a submitted invoice."
+msgstr ""
 
 #: frontend/src/pages/ChartOfAccounts.vue:349
 #: frontend/src/pages/ChartOfAccounts.vue:364
@@ -1687,13 +1682,6 @@ msgstr ""
 #: frontend/schemas/app/PrintSettings.json
 msgid "Color"
 msgstr "Renk"
-
-#. Label of the colour_section_break_12 (Section Break) field in DocType 'Books
-#. Pos Profile'
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/POSProfile.json
-msgid "Colour"
-msgstr ""
 
 #. Label of a Card Break in the Books Workspace
 #: frappe_books/frappe_books/workspace/books/books.json
@@ -2040,10 +2028,6 @@ msgstr ""
 
 #: frontend/src/components/ShortcutsHelper.vue:97
 msgid "Create a new entry of the same type as the list view"
-msgstr ""
-
-#: frappe_books/accounting/returns.py:42
-msgid "Create a return from the original invoice."
 msgstr ""
 
 #: frappe_books/inventory/returns.py:35
@@ -2613,10 +2597,6 @@ msgstr "Tanım"
 #: frontend/schemas/app/inventory/StockLedgerEntry.json
 msgid "Details"
 msgstr "Detaylar"
-
-#: frontend/src/pages/POS/ClosePOSShiftModal.vue:207
-msgid "Device is offline. Please connect to a network to continue."
-msgstr ""
 
 #. Label of the difference_amount (Currency) field in DocType 'Books Closing
 #. Amounts'
@@ -3831,14 +3811,6 @@ msgstr ""
 msgid "Held"
 msgstr ""
 
-#. Label of the held_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the held_button_colour (Color) field in DocType 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Held Button Colour"
-msgstr ""
-
 #: frontend/src/components/SearchBar.vue:142 frontend/src/utils/appMenu.ts:9
 msgid "Help"
 msgstr ""
@@ -4481,10 +4453,6 @@ msgstr ""
 
 #: frappe_books/accounting/returns.py:90
 msgid "Item {0} is not present in the original invoice."
-msgstr ""
-
-#: frontend/src/utils/pos.ts:289
-msgid "Item {0} is out of stock (quantity is zero)"
 msgstr ""
 
 #: frappe_books/inventory/stock.py:154
@@ -5462,6 +5430,10 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
+#: frappe_books/commerce/pos_checkout.py:24
+msgid "Open a POS shift before checking out a POS invoice."
+msgstr ""
+
 #: frontend/src/components/ShortcutsHelper.vue:58
 msgid "Open documentation"
 msgstr ""
@@ -5501,10 +5473,6 @@ msgstr ""
 
 #: frontend/src/pages/POS/OpenPOSShiftModal.vue:53
 msgid "Open Shift"
-msgstr ""
-
-#: frappe_books/frappe_books/doctype/books_sales_invoice/books_sales_invoice.py:91
-msgid "Open a POS shift before submitting a POS invoice."
 msgstr ""
 
 #: frontend/src/components/Controls/LinkedEntryButton.vue:21
@@ -5882,24 +5850,6 @@ msgstr "Ödemek"
 msgid "Pay & print"
 msgstr ""
 
-#. Label of the pay_and_print_button_colour (Color) field in DocType 'Books
-#. Defaults'
-#. Label of the pay_and_print_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Pay And Print Button Colour"
-msgstr ""
-
-#. Label of the pay_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the pay_button_colour (Color) field in DocType 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Pay Button Colour"
-msgstr ""
-
 #. Option for the 'Account Type' (Select) field in DocType 'Books Account'
 #: frappe_books/frappe_books/doctype/books_account/books_account.json
 msgid "Payable"
@@ -6083,10 +6033,6 @@ msgstr "Arz yeri"
 #: frappe_books/data/charts/standardCOA.json
 msgid "Plants and Machineries"
 msgstr "Tesisler ve Makineler"
-
-#: frontend/src/pages/POS/POS.vue:1039
-msgid "Please add a customer before saving"
-msgstr ""
 
 #: frontend/src/pages/POS/POSQuickActions.vue:98
 msgid "Please add items"
@@ -7084,15 +7030,6 @@ msgstr ""
 msgid "Return Against"
 msgstr ""
 
-#. Label of the return_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the return_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Return Button Colour"
-msgstr ""
-
 #: frontend/models/helpers.ts:396
 msgid "Return Issued"
 msgstr ""
@@ -7118,10 +7055,6 @@ msgstr ""
 
 #: frappe_books/accounting/returns.py:102
 msgid "Returns against {0} cannot exceed its value of {1}."
-msgstr ""
-
-#: frappe_books/accounting/returns.py:78
-msgid "Returns can only reference a submitted original invoice."
 msgstr ""
 
 #: frappe_books/inventory/returns.py:50
@@ -7385,14 +7318,6 @@ msgstr ""
 msgid "Save"
 msgstr "Kaydetmek"
 
-#. Label of the save_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the save_button_colour (Color) field in DocType 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Save Button Colour"
-msgstr ""
-
 #: frontend/src/pages/ImportWizard.vue:22
 #: frontend/src/pages/ImportWizard.vue:23
 msgid "Save template"
@@ -7424,8 +7349,8 @@ msgstr ""
 msgid "Save or Submit an entry."
 msgstr ""
 
-#: frontend/src/pages/POS/POS.vue:1019
-msgid "Save this sale to resume it later, or discard the selected items and continue to the invoice list."
+#: frontend/src/pages/POS/POS.vue:879
+msgid "Save this sale to resume it later, or discard its items and continue."
 msgstr ""
 
 #: frontend/src/utils/ui.ts:636
@@ -7520,27 +7445,6 @@ msgstr "Coa'yı seçin"
 #: frontend/schemas/app/PrintSettings.json
 msgid "Select Color"
 msgstr "Renk Seç"
-
-#. Description of the 'Save Button Colour' (Color) field in DocType 'Books
-#. Defaults'
-#. Description of the 'Cancel Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Submit Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Held Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Return Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Pay Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Pay And Print Button Colour' (Color) field in DocType
-#. 'Books Defaults'
-#. Description of the 'Save Button Colour' (Color) field in DocType 'Books Pos
-#. Profile'
-#. Pos Profile'
-#. Description of the 'Held Button Colour' (Color) field in DocType 'Books Pos
-#. Description of the 'Pay Button Colour' (Color) field in DocType 'Books Pos
-#. 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Select Colour"
-msgstr ""
 
 #. Description of the 'Country' (Link) field in DocType 'Books Setup Wizard'
 #: frappe_books/frappe_books/doctype/books_setup_wizard/books_setup_wizard.json
@@ -8239,15 +8143,6 @@ msgstr ""
 msgid "Submit"
 msgstr "Sunmak"
 
-#. Label of the submit_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the submit_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Submit Button Colour"
-msgstr ""
-
 #: frontend/src/pages/ImportWizard.vue:737
 msgid "Submit entries?"
 msgstr ""
@@ -8629,6 +8524,10 @@ msgstr ""
 msgid "The POS profile does not allow editing the discount of {0}."
 msgstr ""
 
+#: frontend/src/utils/posCheckout.ts:197
+msgid "The amount due changed. Check the payment and try again."
+msgstr ""
+
 #: frappe_books/coa.py:194
 msgid "The chart of accounts has no {0} root account."
 msgstr ""
@@ -8643,6 +8542,10 @@ msgstr ""
 
 #: frappe_books/commerce/pricing.py:148
 msgid "The same coupon cannot be applied more than once."
+msgstr ""
+
+#: frontend/src/utils/posShift.ts:74
+msgid "The shift is already closed."
 msgstr ""
 
 #: frappe_books/commerce/pos.py:78
@@ -8699,10 +8602,6 @@ msgstr "Bu eylem kalıcıdır ve ilişkili defter girdilerini siler."
 #: frontend/src/utils/ui.ts:91
 msgid "This action is permanent."
 msgstr "Bu eylem kalıcıdır."
-
-#: frappe_books/accounting/returns.py:44
-msgid "This invoice is already fully returned."
-msgstr ""
 
 #: frontend/src/utils/amountInWords.ts:55
 #: frontend/src/utils/amountInWords.ts:62
@@ -9613,6 +9512,14 @@ msgstr ""
 
 #: frontend/src/utils/ui.ts:743
 msgid "{0} submitted"
+msgstr ""
+
+#: frontend/fyo/index.ts:85
+msgid "{0} was cancelled, but the view could not be fully updated. Reload the page before continuing."
+msgstr ""
+
+#: frontend/fyo/index.ts:87
+msgid "{0} was deleted, but the view could not be fully updated. Reload the page before continuing."
 msgstr ""
 
 #: frappe_books/inventory/invoice_balance.py:92

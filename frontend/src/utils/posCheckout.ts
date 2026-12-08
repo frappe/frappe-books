@@ -1,4 +1,5 @@
 import { t } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
 import { DateTime } from 'luxon';
 import {
   getPaymentMethodRequirements,
@@ -12,6 +13,7 @@ import { fyo } from 'src/initFyo';
 import { call } from 'src/web/api';
 import {
   computed,
+  nextTick,
   reactive,
   shallowReactive,
   shallowRef,
@@ -23,6 +25,7 @@ import {
   getPaymentShortcuts,
   validatePOSCheckout,
 } from './pos';
+import { whenCartSettled } from './posCart';
 
 const PAY_POS_INVOICE =
   'frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice.pay_pos_invoice';
@@ -171,20 +174,58 @@ export function usePOSCheckout(getSale: () => SalesInvoice): POSCheckout {
       }
     },
     async start() {
+      // A start that fails leaves no method or tender to pay with.
+      methods.value = [];
+      reset();
+      await whenSaleSettled(getSale());
       startTenders(due.value);
       methods.value = await getPaymentMethods();
     },
     reset,
-    checkout: ({ pay }: { pay: boolean }) =>
-      checkOutSale(
-        getSale(),
+    async checkout({ pay }: { pay: boolean }) {
+      const sale = getSale();
+      // Tenders still at what was due follow the last edit's fills.
+      await whenSaleSettled(sale);
+      if (getSale() !== sale) {
+        throw new ValidationError(
+          t`Another sale was opened before this one was checked out. Check it out again.`
+        );
+      }
+
+      if (pay && !posCheckout.canPay) {
+        throw new ValidationError(
+          t`The amount due changed. Check the payment and try again.`
+        );
+      }
+
+      return checkOutSale(
+        sale,
         pay ? tenders.map((tender) => ({ ...tender })) : []
-      ),
+      );
+    },
   });
   return posCheckout as POSCheckout;
 }
 
-/** Submits a draft sale, paid with `tenders`; a submitted sale is only paid. */
+/** Resolves once the sale's cart changes are done and the server filled its last edit, so its due is final. */
+async function whenSaleSettled(sale: SalesInvoice) {
+  await whenCartSettled(sale);
+  await sale.whenFilled();
+  // A preview that failed unseen runs again; a failure after that stops the checkout.
+  if (sale.previewError) {
+    await sale.preview();
+    await sale.whenFilled();
+  }
+
+  if (sale.previewError) {
+    throw new ValidationError(sale.previewError);
+  }
+
+  // Lets the tenders follow the due.
+  await nextTick();
+}
+
+/** Submits a draft sale paid with `tenders`; a submitted sale is only paid. */
 async function checkOutSale(
   sale: SalesInvoice,
   tenders: Tender[]

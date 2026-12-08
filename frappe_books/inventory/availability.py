@@ -2,13 +2,14 @@ from collections import defaultdict
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_datetime
+from frappe.utils import flt, now_datetime
 
-from frappe_books.accounting.money import as_decimal, plain_number
-from frappe_books.inventory.invoice_transfer import default_location
-
-LEDGER = "Books Stock Ledger Entry"
-INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
+from frappe_books.accounting.money import as_decimal
+from frappe_books.dates import posting_datetime
+from frappe_books.doctypes import INVOICE_DOCTYPES
+from frappe_books.inventory.invoice_transfer import default_location, rows_to_move
+from frappe_books.inventory.stock import insufficient_stock_message
+from frappe_books.inventory.stock_levels import shortages, stock_levels
 
 
 @frappe.whitelist()
@@ -22,61 +23,64 @@ def get_stock_location(doctype: str, is_pos: bool = False) -> str | None:
 	return default_location(frappe.new_doc(invoice_doctype, is_pos=is_pos))
 
 
-def get_stock_quantities(
-	location: str | None = None, items: list[str] | None = None, date: str | None = None
-) -> list[dict]:
-	"""Return the stock of each item and batch, at the location and up to the date when given."""
-	filters = {}
-	if location:
-		filters["warehouse"] = location
-	if items:
-		filters["item_code"] = ["in", items]
-	if date:
-		filters["posting_datetime"] = ["<=", get_datetime(date)]
-	return frappe.get_list(
-		LEDGER,
-		filters=filters,
-		fields=["item_code", "batch_no", {"SUM": "actual_qty", "as": "actual_qty"}],
-		group_by="item_code, batch_no",
-		order_by="item_code, batch_no",
-	)
-
-
 @frappe.whitelist()
-def get_sale_shortfalls(items: list[dict], date: str | None = None, is_pos: bool = False) -> list[dict]:
-	"""Return how much of each tracked item, or of its batch, a sale lacks where it ships from, on the date when given.
-
-	`items` are invoice rows' item_code, batch_no and stock_qty.
-	"""
-	required, available = _sale_stock(items, date, is_pos)
+def get_stock_quantities(location: str | None = None, items: list[str] | None = None) -> list[dict]:
+	"""Return the stock of each item, or of the `items`, and of each batch, that the user may read, at the
+	location when given."""
+	# Unrounded: the POS sums the batches into the item's stock.
 	return [
-		{"item_code": item, "batch_no": batch or None, "stock_qty": quantity - available[item, batch]}
-		for (item, batch), quantity in required.items()
-		if quantity > available[item, batch]
+		{"item_code": item, "batch_no": batch or None, "actual_qty": flt(quantity)}
+		for (item, batch), quantity in stock_levels(items, location, as_user=True).items()
+	]
+
+
+def stock_shortfalls(invoice, groups=None, as_user=False) -> list[dict]:
+	"""Return each item, and batch, that the invoice's rows together need more of than where it ships from
+	holds, as its transfer would take them; only the (item, batch) `groups` when given. A sale that ships
+	from nowhere takes no stock.
+
+	`as_user` sees only the items and stock the user may read.
+	"""
+	if invoice.get("return_against"):
+		# A return brings stock back.
+		return []
+	location = default_location(invoice)
+	required = {
+		(item, location, batch): quantity
+		for (item, batch), quantity in _tracked_quantities(rows_to_move(invoice, as_user), as_user).items()
+		if groups is None or (item, batch) in groups
+	}
+	if not required or not location:
+		return []
+	precision = frappe.get_precision("Books Stock Ledger Entry", "actual_qty")
+	return [
+		{
+			"item_code": item,
+			"batch_no": batch or None,
+			"required": flt(needed, precision),
+			"available": flt(held, precision),
+			"shortfall": flt(needed - held, precision),
+			"message": insufficient_stock_message(item, location, batch, held, needed),
+		}
+		for (item, _location, batch), (needed, held) in shortages(
+			required, _stock_date(invoice), as_user=as_user
+		).items()
 	]
 
 
 def validate_sale_batch_stock(invoice):
-	"""Reject a sale's or quote's batch row that needs more than the batch has where the sale ships from.
+	"""Reject a sale or quote whose rows of a batch together need more than the batch holds where it ships from.
 
-	/books checks a row as its batch or quantity is edited, so only new and edited rows are checked.
+	Only batches with a new or edited row are checked: stock that left after a save does not block the draft.
 	"""
 	if invoice.transaction_type not in ("sales", "quote") or invoice.get("return_against"):
 		return
 	if not frappe.db.get_single_value("Books Inventory Settings", "enable_batches"):
 		return
-	rows = _edited_batch_rows(invoice)
-	if not rows:
-		return
-	stock = _batch_stock(rows, default_location(invoice))
-	for row in rows:
-		available, required = stock.get((row.item_code, row.batch_no), 0), as_decimal(row.stock_qty)
-		if required > available:
-			frappe.throw(
-				_("Batch {0} only has {1} quantity available but {2} is required").format(
-					row.batch_no, plain_number(available), plain_number(required)
-				)
-			)
+	groups = {(row.item_code, row.batch_no) for row in _edited_batch_rows(invoice)}
+	# Read as the system: the rule binds every saver.
+	if groups and (shortfalls := stock_shortfalls(invoice, groups)):
+		frappe.throw(shortfalls[0]["message"])
 
 
 def _edited_batch_rows(invoice):
@@ -90,61 +94,34 @@ def _edited_batch_rows(invoice):
 	]
 
 
-def _batch_stock(rows, location):
-	"""Stock of the rows' batches, at the location when given, read as the system: the rule binds every saver."""
-	filters = {
-		"item_code": ["in", sorted({row.item_code for row in rows})],
-		"batch_no": ["in", sorted({row.batch_no for row in rows})],
-	}
-	if location:
-		filters["warehouse"] = location
-	stock = frappe.get_all(
-		LEDGER,
-		filters=filters,
-		fields=["item_code", "batch_no", {"SUM": "actual_qty", "as": "actual_qty"}],
-		group_by="item_code, batch_no",
-	)
-	return {(row.item_code, row.batch_no): as_decimal(row.actual_qty) for row in stock}
+def validate_pos_stock(invoice):
+	"""Reject a POS sale that needs more of an item, or batch, than the POS location holds.
+
+	Read as the system: the rule binds every cashier, whatever stock they may read.
+	"""
+	if shortfalls := stock_shortfalls(invoice):
+		frappe.throw(shortfalls[0]["message"])
 
 
-def validate_pos_stock(rows):
-	"""Reject a POS sale of a tracked item without a batch that the POS location has none of, as the POS does."""
-	required, available = _sale_stock(rows, None, is_pos=True)
-	for item, batch in required:
-		if not batch and available[item, batch] <= 0:
-			frappe.throw(_("Item {0} is out of stock (quantity is zero)").format(item))
+def _stock_date(invoice):
+	"""When a sale's transfer takes its stock: at its posting time. A POS sale is dated at checkout, so until
+	it is submitted it takes stock now, as does a quote, which ships later."""
+	is_pos_draft = invoice.get("is_pos") and getattr(invoice, "_action", None) != "submit"
+	if is_pos_draft or not invoice.get("posting_date"):
+		return now_datetime()
+	return posting_datetime(invoice.posting_date, invoice.posting_time)
 
 
-def _sale_stock(rows, date, is_pos):
-	"""Return what the rows need of each tracked item and batch, and the stock where the sale ships from."""
-	required = _tracked_quantities(rows)
-	if not required:
-		return required, defaultdict(float)
-	location = get_stock_location("Books Sales Invoice", is_pos)
-	stock = get_stock_quantities(location, sorted({item for item, _batch in required}), date)
-	return required, _available(stock)
-
-
-def _tracked_quantities(rows):
-	"""Sum the invoice rows' stock quantities of stock-tracked items by item and batch."""
+def _tracked_quantities(rows, as_user=False):
+	"""Sum the invoice rows' stock quantities of stock-tracked items by item and batch; `as_user` sees only the
+	items the user may read."""
 	names = sorted({row.get("item_code") for row in rows if row.get("item_code")})
 	if not names:
 		return {}
-	tracked = set(
-		frappe.get_list("Books Item", filters={"name": ["in", names], "is_stock_item": 1}, pluck="name")
-	)
-	quantities = defaultdict(float)
+	read = frappe.get_list if as_user else frappe.get_all
+	tracked = set(read("Books Item", filters={"name": ["in", names], "is_stock_item": 1}, pluck="name"))
+	quantities = defaultdict(as_decimal)
 	for row in rows:
 		if row.get("item_code") in tracked:
-			quantities[row.get("item_code"), row.get("batch_no") or ""] += flt(row.get("stock_qty"))
+			quantities[row.get("item_code"), row.get("batch_no") or ""] += as_decimal(row.get("stock_qty"))
 	return quantities
-
-
-def _available(stock):
-	"""Stock by item and batch; a row without a batch takes from all of the item's stock."""
-	available = defaultdict(float)
-	for row in stock:
-		available[row.item_code, ""] += flt(row.actual_qty)
-		if row.batch_no:
-			available[row.item_code, row.batch_no] = flt(row.actual_qty)
-	return available

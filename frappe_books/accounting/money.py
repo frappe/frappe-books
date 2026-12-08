@@ -21,6 +21,11 @@ def sum_decimal(values) -> Decimal:
 	return sum((as_decimal(value) for value in values), Decimal(0))
 
 
+def in_invoice_currency(invoice, amount) -> Decimal:
+	"""Convert a company-currency rate or rule value to the invoice currency, unrounded as a rate per unit."""
+	return as_decimal(amount) / as_decimal(invoice.conversion_rate or 1)
+
+
 def rounded(value, currency=None) -> Decimal:
 	"""Round to the smallest unit of `currency`, or of the company currency."""
 	return as_decimal(value).quantize(currency_unit(currency), rounding=ROUND_HALF_UP)

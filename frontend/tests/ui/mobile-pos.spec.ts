@@ -209,10 +209,7 @@ test('a submitted invoice from Held offers only its payment', async ({
   page,
 }) => {
   await page.evaluate(() =>
-    (window as any).posFixture.pos.selectedInvoiceName({
-      name: 'SINV-2026-0002',
-      docstatus: 1,
-    })
+    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-DUE' })
   );
   await expect(page.getByRole('heading', { name: 'Payment' })).toBeVisible();
   await expect(
@@ -227,10 +224,7 @@ test('a submitted invoice offers nothing that changes its totals', async ({
   page,
 }) => {
   await page.evaluate(() =>
-    (window as any).posFixture.pos.selectedInvoiceName({
-      name: 'SINV-2026-0002',
-      docstatus: 1,
-    })
+    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-DUE' })
   );
   await expect(
     page.getByRole('button', { name: 'Pay', exact: true })
@@ -241,7 +235,7 @@ test('a submitted invoice offers nothing that changes its totals', async ({
   await page.evaluate(() => {
     const { pos, openSavedInvoice } = (window as any).posFixture;
     pos.closeAllModals();
-    openSavedInvoice(1);
+    return openSavedInvoice(1);
   });
   await page.getByRole('button', { name: /1 item/ }).click();
   const cart = page.getByRole('dialog', { name: 'Cart', exact: true });

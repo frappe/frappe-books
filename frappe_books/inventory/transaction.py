@@ -6,16 +6,14 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.party import PartyDocumentMixin
-from frappe_books.accounting.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.company import company_value
 from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_item.books_item import company_item_defaults
 from frappe_books.inventory import entry_costs, invoice_transfer, stock_posting
 from frappe_books.inventory.returns import update_returned_percent, validate_transfer_return
+from frappe_books.inventory.serial_numbers import create_series_serial_numbers, fill_serial_numbers
 from frappe_books.inventory.stock import (
 	create_series_batches,
-	create_series_serial_numbers,
-	fill_serial_numbers,
 	populate_stock_rows,
 	reverse_transfers,
 	start_row_quantities,
@@ -26,8 +24,9 @@ from frappe_books.inventory.stock import (
 from frappe_books.permissions import check_preview_permission
 from frappe_books.preview import Edits, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
+from frappe_books.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.series import SeriesNamingMixin
-from frappe_books.settings import require_feature, require_features, set_default_terms
+from frappe_books.settings import require_feature, set_default_terms
 from frappe_books.status import StatusMixin
 
 # The row warehouse an issue or receipt uses, the default warehouse when empty, and the one it does not use.
@@ -155,7 +154,6 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 
 	def validate(self):
 		require_feature("enable_inventory")
-		require_features(self, {"return_against": "enable_invoice_returns"})
 		validate_quantity_signs(self)
 		if self.transfer_type == "purchase" and not self.return_against:
 			create_series_batches(self.items)

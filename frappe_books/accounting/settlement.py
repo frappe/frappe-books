@@ -10,7 +10,7 @@ def open_balance(invoice):
 
 	A draft shows its total as positive, as the Books app does.
 	"""
-	total = abs(as_decimal(invoice.base_grand_total)) - abs(as_decimal(invoice.get("loyalty_amount")))
+	total = invoice.billable_total()
 	invoice.outstanding_amount = signed(invoice, total) if invoice.docstatus == 1 else total
 
 

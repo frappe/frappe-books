@@ -5,28 +5,17 @@ import frappe
 from frappe import _
 from frappe.utils import nowdate, nowtime
 
-from frappe_books.accounting import settlement
-from frappe_books.accounting.invoice import PostingInvoiceController
-from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
-from frappe_books.accounting.payment import (
-	map_invoice_payment,
-	mode_payment_account,
-	payment_account_field,
-	validate_payment_details,
-)
-from frappe_books.accounting.returns import map_return
-from frappe_books.commerce import loyalty, pricing
-from frappe_books.commerce.pos import (
-	counter_payment_amounts,
-	open_shift_name,
-	pos_profile,
-	validate_partial_payment,
-)
-from frappe_books.inventory.availability import validate_pos_stock
+from frappe_books.accounting.invoice import PostingInvoiceController, validate_prices
+from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.payment import map_invoice_payment
+from frappe_books.commerce import loyalty, pos_checkout, pricing
+from frappe_books.commerce.pos import pos_profile
+from frappe_books.inventory.availability import stock_shortfalls, validate_pos_stock
 from frappe_books.inventory.invoice_transfer import default_location, map_invoice_transfer
-from frappe_books.inventory.stock import fill_serial_numbers, parse_serial_numbers
-from frappe_books.permissions import sells_only_at_pos
+from frappe_books.inventory.serial_numbers import fill_serial_numbers, serial_number_count
+from frappe_books.permissions import check_preview_permission, sells_only_at_pos
 from frappe_books.preview import Edits
+from frappe_books.returns import map_return
 
 # The row fields whose edit changes how many serial numbers a row needs.
 QUANTITY_FIELDS = {"qty", "stock_qty", "uom"}
@@ -153,17 +142,40 @@ class BooksSalesInvoice(PostingInvoiceController):
 		if self.is_pos and not self.return_against:
 			edits = Edits(changed)
 			for row in self.items:
-				if edits.of(row) & QUANTITY_FIELDS and _serial_count(row) != abs(as_decimal(row.stock_qty)):
+				if edits.of(row) & QUANTITY_FIELDS and serial_number_count(row.serial_no) != abs(
+					as_decimal(row.stock_qty)
+				):
 					row.serial_no = None
 			fill_serial_numbers(self.items, default_location(self))
+
+	@frappe.whitelist()
+	def get_stock_shortfalls(self):
+		"""Return what the sale's rows, as edited and priced with their free rows, need beyond the stock where it
+		ships from, of what the user may read."""
+		check_preview_permission(self)
+		if self.is_pos:
+			self.date_at_checkout()
+		self.calculate(drop_invalid_coupons=bool(self.is_pos))
+		return stock_shortfalls(self, as_user=True)
+
+	@frappe.whitelist()
+	def check_prices(self, row: str, changed: list[str] | None = None):
+		"""Refuse a rate or discount of the edited row that the sale's save would, so the POS cart undoes
+		the edit as it is made. The sale is previewed first, following the `changed` fields. Another row's
+		prices do not block it."""
+		self.preview(changed=changed)
+		validate_prices(self, [item for item in self.items if item.name == row])
+
+	def date_at_checkout(self):
+		"""A POS sale is dated, and priced, when it is checked out."""
+		self.posting_date, self.posting_time = nowdate(), nowtime()
 
 	def before_validate(self):
 		if self.return_against:
 			# A return is a POS sale exactly when its original is.
 			self.is_pos = frappe.db.get_value(self.doctype, self.return_against, "is_pos")
 		if self.is_pos and self._action == "submit":
-			# A POS sale is dated when it is checked out.
-			self.posting_date, self.posting_time = nowdate(), nowtime()
+			self.date_at_checkout()
 		super().before_validate()
 
 	def validate(self):
@@ -177,7 +189,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 			self.set_pos_profile()
 		if self.is_held_to_pos_limits():
 			self.validate_pos_permissions()
-		self.validate_payments()
+		pos_checkout.validate_tenders(self)
 
 	def set_pos_profile(self):
 		"""Record the profile a POS sale is held to, so it prints the same for everyone; a return keeps its original's."""
@@ -193,25 +205,18 @@ class BooksSalesInvoice(PostingInvoiceController):
 		pos_enabled = frappe.db.get_single_value("Books Inventory Settings", "enable_point_of_sale")
 		return bool(pos_enabled) and not frappe.has_permission("Books POS Settings", "write")
 
-	def validate_payments(self):
-		if self.payments and not self.is_pos:
-			frappe.throw(_("Only POS invoices take counter payments."))
-		for row in self.payments:
-			validate_payment_details(row.mode_of_payment, row.reference_no, row.clearance_date)
-		counter_payment_amounts(self.payments, settlement.due(self), bool(self.return_against))
-
 	def before_submit(self):
 		super().before_submit()
-		if self.is_pos and not self.return_against:
-			if not open_shift_name():
-				frappe.throw(_("Open a POS shift before submitting a POS invoice."))
-			validate_pos_stock(self.items)
+		if self.is_pos:
+			pos_checkout.require_open_shift(self)
+			if not self.return_against:
+				validate_pos_stock(self)
 
 	def on_submit(self):
 		super().on_submit()
 		self.update_coupon_usage(1)
 		loyalty.process_invoice(self)
-		self.pay_at_counter(self.payments)
+		pos_checkout.pay_tenders(self, self.payments)
 
 	def on_cancel(self):
 		super().on_cancel()
@@ -222,36 +227,6 @@ class BooksSalesInvoice(PostingInvoiceController):
 		"""Count the coupons as used, or unused on cancel; a return uses none."""
 		if not self.return_against:
 			pricing.update_coupon_usage(self, delta)
-
-	def pay_at_counter(self, rows):
-		"""Submit a payment for each tendered row and return their names.
-
-		The tenders together may pay less than is due only with partial payments on.
-		"""
-		amounts = counter_payment_amounts(rows, settlement.due(self), bool(self.return_against))
-		if amounts:
-			validate_partial_payment(self, sum_decimal(amount for _row, amount in amounts))
-		names = [self.make_counter_payment(row, amount) for row, amount in amounts]
-		settlement.reload_balance(self)
-		return names
-
-	def make_counter_payment(self, row, amount):
-		# The sale takes its money, so it needs no right to make payments.
-		payment = map_invoice_payment(self.doctype, self.name, ignore_permissions=True)
-		payment.flags.ignore_permissions = True
-		payment.update(
-			{
-				"mode_of_payment": row.mode_of_payment,
-				payment_account_field(payment.payment_type): mode_payment_account(row.mode_of_payment, self),
-				"paid_amount": amount,
-				"reference_no": row.reference_no,
-				"clearance_date": row.clearance_date,
-			}
-		)
-		payment.references[0].allocated_amount = amount
-		payment.insert()
-		payment.submit()
-		return payment.name
 
 	def validate_pos_permissions(self):
 		"""Hold the rows to the rates and discounts the POS profile allows."""
@@ -290,9 +265,8 @@ def pay_pos_invoice(invoice: str, payments: list[dict]) -> list[str]:
 	doc.check_permission("submit")
 	if not (doc.is_pos and doc.docstatus == 1):
 		frappe.throw(_("Only submitted POS invoices can be paid at the counter."))
-	if not doc.return_against and not open_shift_name():
-		frappe.throw(_("Open a POS shift before taking payment for a POS invoice."))
-	return doc.pay_at_counter([frappe._dict(row) for row in payments])
+	pos_checkout.require_open_shift(doc)
+	return pos_checkout.pay_tenders(doc, [frappe._dict(row) for row in payments])
 
 
 @frappe.whitelist()
@@ -308,7 +282,3 @@ def make_return(source_name: str):
 @frappe.whitelist()
 def make_delivery_note(source_name: str):
 	return map_invoice_transfer("Books Sales Invoice", source_name)
-
-
-def _serial_count(row):
-	return len(parse_serial_numbers(row.serial_no))

@@ -6,10 +6,8 @@ import {
   HiddenMap,
   ValidationMap,
 } from 'fyo/model/types';
-import { ValidationError } from 'fyo/utils/errors';
 import {
   getBatchQuantities,
-  getBatchQuantity,
   getStockLocation,
 } from 'models/inventory/availability';
 import { getTransferUnitFilter } from 'models/inventory/stockRows';
@@ -155,25 +153,13 @@ export class InvoiceItem extends FrappeDoc {
     return this.fyo.isFeatureOn('enable_uom_conversions');
   }
 
-  // The server checks these too; mirrored to show the message at the field.
+  // The server checks this too; mirrored to show the message at the field.
   validations: ValidationMap = {
     uom: async (value: DocValue) =>
       await validateTransferUnit(
         { item: this.item_code, unit: this.stock_uom },
         value as string
       ),
-    qty: async (value: DocValue) => {
-      if (this.batch_no) {
-        // Qty is in the row's unit; the batch holds stock units.
-        const quantity = (value as number) * (this.conversion_factor || 1);
-        await this.validateBatchQuantity(this.batch_no, quantity);
-      }
-    },
-    batch_no: async (value: DocValue) => {
-      if (value) {
-        await this.validateBatchQuantity(value as string, this.stock_qty ?? 0);
-      }
-    },
   };
 
   /** Stock location a sale ships from, as the server picks it. */
@@ -184,26 +170,6 @@ export class InvoiceItem extends FrappeDoc {
     }
 
     return await getStockLocation(invoice.doctype, !!invoice.is_pos);
-  }
-
-  async validateBatchQuantity(batch: string, quantity: number) {
-    if (
-      !this.item_code ||
-      !this.isSales ||
-      this.isReturn ||
-      !this.fyo.isFeatureOn('enable_batches')
-    ) {
-      return;
-    }
-
-    const location = await this.getStockLocation();
-    const available = await getBatchQuantity(this.item_code, batch, location);
-    if (quantity > available) {
-      throw new ValidationError(
-        this.fyo
-          .t`Batch ${batch} only has ${available} quantity available but ${quantity} is required`
-      );
-    }
   }
 
   // Items, batches and units are Frappe-backed and filter by Frappe fieldnames.

@@ -36,12 +36,10 @@ export default defineComponent({
   computed: {
     previewDocument(): string {
       // Use the printed document's styles, isolated from the app's theme.
-      return constructPrintDocument(
-        this.t`Print preview`,
-        '',
-        this.width,
-        this.height
-      );
+      return constructPrintDocument(this.t`Print preview`, '', {
+        width: this.width,
+        height: this.height,
+      });
     },
     innerContainerStyle(): Record<string, string> {
       return {

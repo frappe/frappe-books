@@ -13,9 +13,9 @@ This audit covers `frontend/models`, `frontend/src/utils`, `frontend/src/compone
 
 ## How the client tells the server about an edit
 
-A preview sends `changed`: the fields that the user edited since the server last answered a preview (`src/frappe/document.ts:1225`). A row field goes as `table.row.field`. The server decides what follows from each edit (`frappe_books/preview.py`). Frappe's `/api/v2` `run_doc_method` gives `changed` only to a preview method that takes it.
+A preview sends `changed`: the fields that the user edited since the server last answered a preview (`src/frappe/preview.ts:194`). A row field goes as `table.row.field`. The server decides what follows from each edit (`frappe_books/preview.py`). Frappe's `/api/v2` `run_doc_method` gives `changed` only to a preview method that takes it.
 
-The client keeps one generic fact: a value that it sent empty and that the server filled stays the server's until the user edits it (`src/frappe/document.ts:1283`). Later previews send that value empty, so the server fills it again. The client does not know which fields these are. The server decides it with each answer.
+The client keeps one generic fact: a value that it sent empty and that the server filled stays the server's until the user edits it (`src/frappe/preview.ts:233`). Later previews send that value empty, so the server fills it again. The client does not know which fields these are. The server decides it with each answer.
 
 ## Audit
 
@@ -55,7 +55,7 @@ The client keeps one generic fact: a value that it sent empty and that the serve
 | `src/utils/posCart.ts:151` | A discount amount clears the percentage, and the other way | d | Moved to `ROW_FOLLOWS`, as ERPNext keeps one of the two. 0cc4d652 |
 | `src/utils/posCart.ts:156` | Rate and discount limits | b | Kept. The messages match `invoice.py`. |
 | `src/utils/posCart.ts:335`, `:133` | A changed quantity or unit lets the server pick serial numbers again | d | Moved to the sales invoice preview. 0cc4d652 |
-| `src/utils/posCart.ts:265` | Serial number count, batch required | b | Kept. The messages match `stock.py`. |
+| `src/utils/posCart.ts:265` | Serial number count, batch required | b | Kept. The messages match `serial_numbers.py` and `stock.py`. |
 | `src/utils/posCheckout.ts:112` | Tenders are complete. A refund and non-cash pay at most what is due. | b | Kept. The server checks them in `counter_payment_amounts` and `validate_payment_details`. |
 | `src/utils/posDiscounts.ts:64` | Points available, redemption within the total. The dialog's points set the redeem check. | b | Kept. The messages match `loyalty.py`, which refuses a redeem check without points. |
 | `src/utils/posSetup.ts:75` | Warn of missing POS settings | a | Kept. It only warns. The server refuses a missing cash or write-off account where it uses it. |

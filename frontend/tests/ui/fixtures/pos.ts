@@ -1,5 +1,5 @@
 import { fyo } from 'src/initFyo';
-import { createApp, h, reactive, ref } from 'vue';
+import { KeepAlive, createApp, h, reactive, ref } from 'vue';
 import { FrappeUI, FrappeUIProvider, MobileShell } from 'frappe-ui';
 import { ConfigProvider } from 'reka-ui';
 import { createRouter, createMemoryHistory } from 'vue-router';
@@ -11,7 +11,6 @@ import { provideMobileFooter } from 'src/mobile/provideMobileFooter';
 import { languageDirectionKey, shortcutsKey } from 'src/utils/injectionKeys';
 import { Shortcuts } from 'src/utils/shortcuts';
 import { isMobile } from 'src/utils/viewport';
-import { newFrappeDoc } from 'src/frappe/documents';
 import { preparePOSData, shift } from './pos-data';
 import 'src/styles/index.css';
 
@@ -51,7 +50,9 @@ async function mount() {
       }
       // Desk.vue bounds the page height, so POS scrolls inside its grid.
       // Phones scroll the page in the shell, as MobileDesk.vue does.
-      const pos = () => h(POS, { ref: posRef, class: 'min-w-0 flex-1' });
+      // Both keep the page alive, and POS loads as it activates.
+      const pos = () =>
+        h(KeepAlive, () => h(POS, { ref: posRef, class: 'min-w-0 flex-1' }));
       return h(FrappeUIProvider, {}, {
         default: () =>
           isMobile.value
@@ -107,16 +108,10 @@ async function mount() {
       shift.open = false;
       return pos.shift.refresh();
     },
-    /** Loads a saved invoice, unsubmitted unless `docstatus` says, as the Invoices sheet does. */
+    /** Opens a saved sale, held unless `docstatus` says, as the Invoices sheet does. */
     openSavedInvoice(docstatus = 0) {
-      const invoice = newFrappeDoc('SalesInvoice', {
-        name: 'SINV-SAVED',
-        is_pos: true,
-        docstatus,
-        items: [{ item_code: items[0].name, stock_qty: 1, qty: 1 }],
-      });
-      invoice._notInserted = false;
-      pos.sinvDoc = invoice;
+      const name = docstatus ? 'SINV-2026-DUE' : 'SINV-2026-HELD';
+      return pos.posSale.resume(name);
     },
     fillCart() {
       state.invoice.items = [];

@@ -4,7 +4,6 @@ from frappe.client import get_list
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, now_datetime, set_request
 
-from frappe_books.accounting.returns import map_return
 from frappe_books.commerce.pos import open_shift_name, transacted_amounts
 from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_pos_closing_entry.test_books_pos_closing_entry import (
@@ -20,6 +19,7 @@ from frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice i
 	make_payment,
 	pay_pos_invoice,
 )
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,
@@ -283,6 +283,20 @@ class IntegrationTestPosPayments(IntegrationTestCase):
 
 		payment = frappe.get_doc("Books Payment Entry", counter_payments(refund)[0])
 		self.assertEqual((payment.payment_type, payment.paid_from), ("Pay", drawer))
+
+	def test_a_refund_by_a_bank_tender_needs_no_shift_or_default_payment_account(self):
+		invoice = self.make_pos_invoice(payments=[{"mode_of_payment": "Cash", "amount": 180}])
+		invoice.submit()
+		self.close_the_shift(180)
+		set_mode_of_payment_account("Cash", None)
+		refund = map_return(invoice.doctype, invoice.name)
+		refund.append("payments", {"mode_of_payment": "Bank", "amount": 180, "reference_no": "R1"})
+
+		refund.insert().submit()
+
+		payment = frappe.get_doc("Books Payment Entry", counter_payments(refund)[0])
+		self.assertEqual((payment.mode_of_payment, payment.paid_amount), ("Bank", 180))
+		self.assertEqual(refund.reload().outstanding_amount, 0)
 
 	def test_paying_a_sale_at_the_counter_needs_an_open_shift(self):
 		invoice = self.make_pos_invoice()

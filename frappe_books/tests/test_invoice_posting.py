@@ -4,7 +4,7 @@ from decimal import Decimal
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from frappe_books.accounting.returns import map_return
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ledger_entries,
 	make_account,

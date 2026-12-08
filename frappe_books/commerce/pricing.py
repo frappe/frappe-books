@@ -1,4 +1,4 @@
-"""Pricing-rule and coupon validation and application."""
+"""An invoice row's rate: standard rates, pricing rules and coupons."""
 
 import json
 from collections import defaultdict
@@ -7,20 +7,68 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 import frappe
 from frappe import _
 
-from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
+from frappe_books.accounting import returns
+from frappe_books.accounting.money import as_decimal, company_currency, in_invoice_currency, sum_decimal
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.settings import require_feature
 
+# Besides the party and the date, the fields that standard rates follow.
+RATE_FIELDS = ("selling_price_list", "buying_price_list", "currency", "conversion_rate")
 
-def price(invoice, drop_invalid_coupons=False):
-	"""Fill a sale's or quote's defaults and apply its best pricing rules afresh, free rows included.
+
+def follow_edits(invoice, edits):
+	"""Rows take the standard rates of a new party, date, price list or exchange rate.
+
+	A typed rate is the row's own; a new item or unit takes the standard rate again, as in ERPNext.
+	"""
+	if edits.fields & {invoice.party_field, invoice.date_field, *RATE_FIELDS}:
+		clear_standard_rates(invoice)
+	for row in invoice.items:
+		edited = edits.of(row)
+		if "price_list_rate" in edited:
+			row.is_manual_rate = 1
+		elif edited & {"item_code", "uom"}:
+			row.is_manual_rate = 0
+
+
+def clear_standard_rates(invoice):
+	"""Let rows take the standard rate again, except free rows, rates the user set and a return's rates."""
+	if invoice.get("return_against"):
+		return
+	for row in invoice.items:
+		if not (row.is_manual_rate or row.get("is_free_item")):
+			row.price_list_rate = None
+
+
+def reset_rules(invoice):
+	"""Undo what pricing rules set on a sale or quote, free rows included, so they apply afresh."""
+	invoice.set("items", [row for row in invoice.items if not row.is_free_item])
+	invoice.set("pricing_rules", [])
+	for row in invoice.items:
+		if row.pricing_rules:
+			_reset_row(row)
+
+
+def apply_rules(invoice, drop_invalid_coupons=False):
+	"""Apply a sale's or quote's best pricing rules and return the free rows they add.
 
 	`drop_invalid_coupons` takes off coupons that cannot apply instead of refusing them.
 	"""
-	_reset_pricing(invoice)
-	invoice.populate_defaults()
 	_apply_pricing(invoice, drop_invalid_coupons)
-	invoice.populate_rows([row for row in invoice.items if row.is_free_item])
+	return [row for row in invoice.items if row.is_free_item]
+
+
+def fill_rates(invoice, rows):
+	"""Give rows without a rate their standard rate, except free rows and rates the user set.
+
+	A return's rows take the rates its original sold at.
+	"""
+	rows = [row for row in rows if not (row.price_list_rate or row.is_manual_rate or row.get("is_free_item"))]
+	if not rows:
+		return
+	rates = returns.sold_rates(invoice) if invoice.get("return_against") else standard_rates(invoice)
+	for row in rows:
+		row.price_list_rate = standard_rate(row, rates)
 
 
 def row_pricing_rule(row):
@@ -38,15 +86,6 @@ def is_rule_priced(row, field):
 	if field == "rate":
 		return price_type == "Rate"
 	return price_type in ("Discount Percentage", "Discount Amount")
-
-
-def _reset_pricing(invoice):
-	"""Undo what pricing rules set on an invoice so they can be evaluated afresh."""
-	invoice.set("items", [row for row in invoice.items if not row.is_free_item])
-	invoice.set("pricing_rules", [])
-	for row in invoice.items:
-		if row.pricing_rules:
-			_reset_row(row)
 
 
 def _rate_or_discount(rule_name):
@@ -68,7 +107,7 @@ def standard_rates(invoice):
 	unit None is the item rate."""
 	items = list({row.item_code for row in invoice.items})
 	rates = {
-		(item.name, None): _from_company_currency(invoice, item.standard_rate)
+		(item.name, None): in_invoice_currency(invoice, item.standard_rate)
 		for item in frappe.get_all(
 			"Books Item", filters={"name": ["in", items]}, fields=["name", "standard_rate"]
 		)
@@ -85,7 +124,7 @@ def _price_list_rates(invoice, items):
 	return {
 		(price.item_code, price.uom): as_decimal(price.price_list_rate)
 		if is_literal
-		else _from_company_currency(invoice, price.price_list_rate)
+		else in_invoice_currency(invoice, price.price_list_rate)
 		for price in _item_prices(name, items, invoice.document_date)
 	}
 
@@ -142,15 +181,6 @@ def standard_rate(row, rates):
 	return _unit_rate(row, rates) or None
 
 
-def in_invoice_currency(invoice, amount):
-	"""Convert a company-currency rate or rule value to the invoice currency, unrounded as a rate per unit."""
-	return _from_company_currency(invoice, amount)
-
-
-def _from_company_currency(invoice, amount):
-	return as_decimal(amount) / as_decimal(invoice.conversion_rate or 1)
-
-
 def _unit_rate(row, rates):
 	"""Prefer the price of the row's unit, then the stock unit's or the item rate times the conversion factor."""
 	if row.uom and row.uom != row.stock_uom and (rate := rates.get((row.item_code, row.uom))):
@@ -193,11 +223,11 @@ def _apply_pricing(invoice, drop_invalid_coupons):
 		return
 	order_value = sum_decimal(_row_value(row) for row in rows)
 	coupons = _validated_coupon(invoice, order_value, drop_invalid_coupons)
-	applied = _apply_rules(invoice, rows, coupons)
+	applied = _apply_best_rules(invoice, rows, coupons)
 	_validate_coupon_application(invoice, coupons, {name for _item, name in applied}, drop_invalid_coupons)
 
 
-def _apply_rules(invoice, rows, coupons):
+def _apply_best_rules(invoice, rows, coupons):
 	"""Apply each row's best rule, and each item's free row once; return the (item, rule name)s applied."""
 	candidates = _candidate_rules(rows)
 	totals = _rule_totals(rows, candidates)

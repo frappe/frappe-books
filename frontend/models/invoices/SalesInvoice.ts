@@ -8,7 +8,7 @@ import {
   ListViewSettings,
 } from 'fyo/model/types';
 import { getDocStatusListColumn, getInvoiceActions } from 'models/helpers';
-import { getInsufficientItems } from 'models/inventory/insufficientStock';
+import { getStockShortfalls } from 'models/inventory/stockShortfalls';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import type { SubmitWarning } from 'src/frappe/document';
@@ -91,7 +91,6 @@ export class SalesInvoice extends Invoice {
     ...this.salesHidden,
     ...this.postingHidden,
     stock_not_transferred: () => this.isInventoryOff,
-    coupon_code: () => !this.fyo.isFeatureOn('enable_coupon_code'),
     redeem_loyalty_points: () =>
       !this.redeem_loyalty_points && this.availableLoyaltyPoints <= 0,
   };
@@ -135,17 +134,18 @@ export class SalesInvoice extends Invoice {
 
   /** The server ships no short stock, so a Yes submits without the shipment. */
   override async getSubmitWarning(): Promise<SubmitWarning | undefined> {
-    if (!this.make_auto_stock_transfer) {
+    // A return brings stock back.
+    if (!this.make_auto_stock_transfer || this.return_against) {
       return undefined;
     }
 
-    const insufficient = await getInsufficientItems(this);
-    if (!insufficient.length) {
+    const shortfalls = await getStockShortfalls(this);
+    if (!shortfalls.length) {
       return undefined;
     }
 
-    const list = insufficient
-      .map(({ item_code, stock_qty }) => `${item_code} (${stock_qty})`)
+    const list = shortfalls
+      .map(({ item_code, shortfall }) => `${item_code} (${shortfall})`)
       .join(', ');
     return {
       title: this.fyo.t`Insufficient quantity`,

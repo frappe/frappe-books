@@ -3,6 +3,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { getList } from 'src/frappe/api';
 import { fyo } from 'src/initFyo';
+import { isSaleReady } from './pos';
 import type { POSPermissions } from './posSetup';
 
 /** Whether the POS offers coupons on the sale: the feature is on, the profile allows them, and its totals can still change; a return keeps its original's prices. */
@@ -38,7 +39,7 @@ export function canApplyCoupon(
   sale: SalesInvoice,
   permissions: POSPermissions
 ): boolean {
-  return isCouponOffered(sale, permissions) && hasItemsAndCustomer(sale);
+  return isCouponOffered(sale, permissions) && isSaleReady(sale);
 }
 
 /** The coupon a typed code is for, as ERPNext looks codes up; else `code` names the coupon. */
@@ -55,7 +56,7 @@ export async function getCouponName(code: string): Promise<string> {
 export function canRedeemLoyalty(sale: SalesInvoice): boolean {
   return (
     isLoyaltyOffered(sale) &&
-    hasItemsAndCustomer(sale) &&
+    isSaleReady(sale) &&
     sale.availableLoyaltyPoints > 0
   );
 }
@@ -77,8 +78,4 @@ export async function redeemLoyaltyPoints(sale: SalesInvoice, points: number) {
       t`Loyalty redemption cannot exceed the invoice total.`
     );
   }
-}
-
-function hasItemsAndCustomer(sale: SalesInvoice): boolean {
-  return !!sale.items?.length && !!sale.customer;
 }

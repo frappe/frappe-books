@@ -7,7 +7,7 @@ from frappe_books.accounting import ledger
 from frappe_books.accounting.money import as_decimal
 from frappe_books.company import company_value
 from frappe_books.inventory import entry_costs, valuation
-from frappe_books.inventory.stock import parse_serial_numbers
+from frappe_books.inventory.serial_numbers import parse_serial_numbers
 
 # The Books Company account each stock document moves its stock value against.
 STOCK_COUNTER_ACCOUNTS = {

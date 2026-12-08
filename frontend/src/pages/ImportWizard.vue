@@ -124,7 +124,7 @@
                   class="min-w-0"
                 >
                   <Data
-                    v-if="!importer.assignedTemplateFields[cidx]"
+                    v-if="!importer.getField(cidx)"
                     class="min-w-0 flex-1"
                     :title="getFieldTitle(val)"
                     :df="{
@@ -136,11 +136,7 @@
                     size="small"
                     :border="true"
                     :value="
-                      val.value != null
-                        ? String(val.value)
-                        : val.rawValue != null
-                          ? String(val.rawValue)
-                          : ''
+                      String(val.value ?? val.editedText ?? val.rawValue ?? '')
                     "
                     :read-only="true"
                   />
@@ -150,18 +146,13 @@
                     class="min-w-0 flex-1"
                     :invalid="!!val.error"
                     :title="getFieldTitle(val)"
-                    :df="importer.templateFieldsMap.get(importer.assignedTemplateFields[cidx]!)"
+                    :df="importer.getField(cidx)"
                     size="small"
                     :rows="1"
                     :border="true"
                     :value="val.error ? null : val.value"
                     :read-only="false"
-                    @change="
-                      (value: DocValue) => {
-                        importer.valueMatrix[ridx][cidx]!.error = false;
-                        importer.valueMatrix[ridx][cidx]!.value = value;
-                      }
-                    "
+                    @change="(value: DocValue) => importer.setCell(ridx, cidx, value)"
                   />
                 </FrappeListCell>
               </FrappeListRow>
@@ -217,7 +208,7 @@
       <template #actions>
         <div class="flex items-center justify-between">
           <p class="text-sm text-ink-gray-6">
-            {{ t`${numColumnsPicked} fields selected` }}
+            {{ t`${importer.numColumnsPicked} fields selected` }}
           </p>
           <FrappeButton variant="solid" @click="showColumnPicker = false">{{
             t`Done`
@@ -445,22 +436,7 @@ export default defineComponent({
       return !this.file;
     },
     columnCount(): number {
-      if (!this.hasImporter) {
-        return 0;
-      }
-
-      if (!this.file) {
-        return this.numColumnsPicked;
-      }
-
-      if (!this.importer.valueMatrix.length) {
-        return this.importer.assignedTemplateFields.length;
-      }
-
-      return Math.min(
-        this.importer.assignedTemplateFields.length,
-        this.importer.valueMatrix[0].length,
-      );
+      return this.hasImporter ? this.importer.assignedTemplateFields.length : 0;
     },
     columnIterator(): number[] {
       return Array(this.columnCount)
@@ -469,9 +445,6 @@ export default defineComponent({
     },
     hasImporter(): boolean {
       return !!this.nullOrImporter;
-    },
-    numColumnsPicked(): number {
-      return [...this.importer.templateFieldsPicked.values()].filter(Boolean).length;
     },
     columnPickerFieldsMap(): Map<string, TemplateField[]> {
       const map: Map<string, TemplateField[]> = new Map();
@@ -561,45 +534,18 @@ export default defineComponent({
       return !!getSchema(this.importer.schemaName)?.isSubmittable;
     },
     gridColumnTitleDf(): OptionField {
-      const options: SelectOption[] = [];
-      for (const field of this.importer.templateFieldsMap.values()) {
-        const value = field.fieldKey;
-        if (!this.importer.templateFieldsPicked.get(value)) {
-          continue;
-        }
-
-        const label = getColumnLabel(field);
-
-        options.push({ value, label });
-      }
-
+      const options: SelectOption[] = this.importer
+        .getPickedFieldKeys()
+        .map((value) => ({
+          value,
+          label: getColumnLabel(this.importer.templateFieldsMap.get(value)!),
+        }));
       options.push({ value: '', label: this.t`None` });
       return {
         fieldname: 'col',
         fieldtype: 'Select',
         options,
       } as OptionField;
-    },
-    pickedArray(): string[] {
-      return [...this.importer.templateFieldsPicked.entries()]
-        .filter(([, picked]) => picked)
-        .map(([key]) => key);
-    },
-  },
-  watch: {
-    columnCount(val) {
-      if (!this.hasImporter) {
-        return;
-      }
-
-      const possiblyAssigned = this.importer.assignedTemplateFields.length;
-      if (val >= this.importer.assignedTemplateFields.length) {
-        return;
-      }
-
-      for (let i = val; i < possiblyAssigned; i++) {
-        this.importer.assignedTemplateFields[i] = null;
-      }
     },
   },
   activated(): void {

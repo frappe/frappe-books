@@ -151,7 +151,6 @@
 
 <script lang="ts">
 import Modal from 'src/components/POS/POSDialog.vue';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import type { Field } from 'schemas/types';
 import Currency from 'src/components/Controls/Currency.vue';
 import Data from 'src/components/Controls/Data.vue';
@@ -160,10 +159,12 @@ import PaymentMethodSelector from 'src/components/POS/PaymentMethodSelector.vue'
 import PaymentSummary from 'src/components/POS/PaymentSummary.vue';
 import { getField } from 'src/frappe/registry';
 import { posCheckoutKey } from 'src/utils/posCheckout';
+import { reportPOSError } from 'src/utils/posErrors';
+import { posSaleKey } from 'src/utils/posSale';
 import { isMobile } from 'src/utils/viewport';
 import MobilePayment from './MobilePayment.vue';
 import { Button as FrappeButton } from 'frappe-ui';
-import { defineComponent, inject } from 'vue';
+import { defineComponent, inject, toRef } from 'vue';
 
 export default defineComponent({
   name: 'PaymentModal',
@@ -186,7 +187,7 @@ export default defineComponent({
     return {
       isMobile,
       posCheckout: inject(posCheckoutKey)!,
-      sinvDoc: inject('sinvDoc') as SalesInvoice,
+      sinvDoc: toRef(inject(posSaleKey)!, 'sale'),
     };
   },
   computed: {
@@ -212,7 +213,7 @@ export default defineComponent({
   watch: {
     openModal(isOpen: boolean) {
       if (isOpen) {
-        void this.posCheckout.start();
+        this.posCheckout.start().catch(reportPOSError);
       }
     },
   },

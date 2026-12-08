@@ -1,9 +1,7 @@
 import { t } from 'fyo';
-import { getReports, type ReportName } from 'reports';
-import { canOpenReport } from 'reports/serverReport';
-import { getImportableSchemaNames } from 'src/importer';
 import { routeFilters } from 'src/utils/filters';
 import { fyo } from '../initFyo';
+import { canEditSettings, isOffered } from './pageAccess';
 import { SidebarConfig, SidebarItem, SidebarRoot } from './types';
 
 export function getSidebarConfig(): SidebarConfig {
@@ -33,33 +31,7 @@ function getFilteredSidebar(sideBar: SidebarConfig): SidebarConfig {
 }
 
 function isVisible(item: SidebarItem | SidebarRoot): boolean {
-  return !item.hidden?.() && canOpen(item.route);
-}
-
-/** Pages that need a right, by their route's first part. */
-const pageRights: Record<string, () => boolean> = {
-  'chart-of-accounts': () => fyo.can('Account', 'read'),
-  settings: canEditSettings,
-};
-
-/** Whether the user can read the list, open the report or use the page the route shows. */
-export function canOpen(route: string): boolean {
-  const [, page, name] = route.split('/');
-  if (page === 'list') {
-    return fyo.can(name, 'read');
-  }
-
-  if (page === 'report') {
-    const report = getReports()[name as ReportName];
-    return !!report && canOpenReport(report.serverReportName);
-  }
-
-  return pageRights[page]?.() ?? true;
-}
-
-/** Whether the user may change the settings, which the Setup group gathers. */
-function canEditSettings(): boolean {
-  return fyo.can('SystemSettings', 'write');
+  return !item.hidden?.() && isOffered(item.route);
 }
 
 /** Books Custom Forms customize forms. */
@@ -69,40 +41,32 @@ function getCustomizeFormItem(): SidebarItem {
     name: 'customize-form',
     icon: 'lucide-layout-template',
     route: `/list/CustomForm/${t`Customize Form`}`,
-    hidden: () =>
-      !fyo.isFeatureOn('enable_form_customization') ||
-      !fyo.can('CustomForm', 'create'),
+    hidden: () => !fyo.can('CustomForm', 'create'),
   };
 }
 
-function getRegionalSidebar(): SidebarRoot[] {
-  const hasGstin = !!fyo.singles?.AccountingSettings?.gstin;
-  if (!hasGstin) {
-    return [];
-  }
-
-  return [
-    {
-      label: t`GST`,
-      name: 'gst',
-      icon: 'lucide-badge-indian-rupee',
-      route: '/report/GSTR1',
-      items: [
-        {
-          label: t`GSTR1`,
-          name: 'gstr1',
-          icon: 'lucide-file-up',
-          route: '/report/GSTR1',
-        },
-        {
-          label: t`GSTR2`,
-          name: 'gstr2',
-          icon: 'lucide-file-down',
-          route: '/report/GSTR2',
-        },
-      ],
-    },
-  ];
+/** GST returns, which show with a GSTIN. */
+function getRegionalSidebar(): SidebarRoot {
+  return {
+    label: t`GST`,
+    name: 'gst',
+    icon: 'lucide-badge-indian-rupee',
+    route: '/report/GSTR1',
+    items: [
+      {
+        label: t`GSTR1`,
+        name: 'gstr1',
+        icon: 'lucide-file-up',
+        route: '/report/GSTR1',
+      },
+      {
+        label: t`GSTR2`,
+        name: 'gstr2',
+        icon: 'lucide-file-down',
+        route: '/report/GSTR2',
+      },
+    ],
+  };
 }
 
 /** Stock records, with inventory on; delivery notes and purchase receipts sit with sales and purchases. */
@@ -112,7 +76,6 @@ function getInventorySidebar(): SidebarRoot {
     name: 'inventory',
     icon: 'lucide-package',
     route: '/list/StockEntry',
-    hidden: isInventoryOff,
     items: [
       {
         label: t`Stock Entry`,
@@ -134,7 +97,6 @@ function getInventorySidebar(): SidebarRoot {
         icon: 'lucide-boxes',
         route: '/list/Batch',
         schemaName: 'Batch',
-        hidden: () => !fyo.isFeatureOn('enable_batches'),
       },
       {
         label: t`Serial No`,
@@ -142,7 +104,6 @@ function getInventorySidebar(): SidebarRoot {
         icon: 'lucide-scan-barcode',
         route: '/list/SerialNo',
         schemaName: 'SerialNo',
-        hidden: () => !fyo.isFeatureOn('enable_serial_number'),
       },
     ],
   };
@@ -155,7 +116,6 @@ function getPOSSidebar(): SidebarRoot {
     name: 'pos',
     route: '/pos',
     icon: 'lucide-store',
-    hidden: () => !fyo.isFeatureOn('enable_point_of_sale'),
     items: [
       {
         label: t`Point of Sale`,
@@ -209,10 +169,6 @@ const REPORT_ICONS: Record<string, string> = {
   StockLedger: 'lucide-list',
 };
 
-function isInventoryOff(): boolean {
-  return !fyo.isFeatureOn('enable_inventory');
-}
-
 function getBooksReportItems(): SidebarItem[] {
   return [
     {
@@ -244,14 +200,12 @@ function getBooksReportItems(): SidebarItem[] {
       name: 'stock-ledger',
       icon: REPORT_ICONS.StockLedger,
       route: '/report/StockLedger',
-      hidden: isInventoryOff,
     },
     {
       label: t`Stock Balance`,
       name: 'stock-balance',
       icon: REPORT_ICONS.StockBalance,
       route: '/report/StockBalance',
-      hidden: isInventoryOff,
     },
   ];
 }
@@ -299,7 +253,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-truck',
           route: '/list/DeliveryNote',
           schemaName: 'DeliveryNote',
-          hidden: isInventoryOff,
         },
         {
           label: t`Sales Payment`,
@@ -322,7 +275,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-gift',
           route: '/list/LoyaltyProgram',
           schemaName: 'LoyaltyProgram',
-          hidden: () => !fyo.isFeatureOn('enable_loyalty_point_program'),
         },
         {
           label: t`Lead`,
@@ -330,7 +282,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-user-plus',
           route: '/list/Lead',
           schemaName: 'Lead',
-          hidden: () => !fyo.isFeatureOn('enable_lead'),
         },
         {
           label: t`Pricing Rule`,
@@ -338,7 +289,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-tag',
           route: '/list/PricingRule',
           schemaName: 'PricingRule',
-          hidden: () => !fyo.isFeatureOn('enable_pricing_rule'),
         },
         {
           label: t`Coupon Code`,
@@ -346,7 +296,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-ticket',
           route: `/list/CouponCode`,
           schemaName: 'CouponCode',
-          hidden: () => !fyo.isFeatureOn('enable_coupon_code'),
         },
       ] as SidebarItem[],
     },
@@ -369,7 +318,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-package-check',
           route: '/list/PurchaseReceipt',
           schemaName: 'PurchaseReceipt',
-          hidden: isInventoryOff,
         },
         {
           label: t`Purchase Payment`,
@@ -416,7 +364,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-folder-tree',
           route: '/list/ItemGroup',
           schemaName: 'ItemGroup',
-          hidden: () => !fyo.isFeatureOn('enable_item_group'),
         },
         {
           label: t`UOM`,
@@ -431,7 +378,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-list',
           route: '/list/PriceList',
           schemaName: 'PriceList',
-          hidden: () => !fyo.isFeatureOn('enable_price_list'),
         },
         {
           label: t`Item Price`,
@@ -439,7 +385,6 @@ function getCompleteSidebar(): SidebarConfig {
           icon: 'lucide-tags',
           route: '/list/ItemPrice',
           schemaName: 'ItemPrice',
-          hidden: () => !fyo.isFeatureOn('enable_price_list'),
         },
       ] as SidebarItem[],
     },
@@ -499,7 +444,6 @@ function getCompleteSidebar(): SidebarConfig {
           name: 'import-wizard',
           icon: 'lucide-upload',
           route: '/import-wizard',
-          hidden: () => !getImportableSchemaNames(fyo).length,
         },
         {
           label: t`Print Template`,
@@ -516,5 +460,5 @@ function getCompleteSidebar(): SidebarConfig {
         },
       ] as SidebarItem[],
     },
-  ].flat();
+  ];
 }

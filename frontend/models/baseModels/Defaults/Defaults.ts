@@ -5,7 +5,6 @@ import { Money } from 'pesa';
 import { getDocType } from 'src/frappe/doctypes';
 import { FrappeDoc } from 'src/frappe/document';
 import { withoutCreate } from 'src/frappe/schema';
-import { BUTTON_COLOUR_FIELDS } from '../POSProfile/PosProfile';
 
 const SET_PRINT_FORMATS =
   'frappe_books.frappe_books.doctype.books_defaults.books_defaults.set_print_formats';
@@ -34,10 +33,7 @@ export class Defaults extends FrappeDoc {
   // Print templates are picked, not created, from the settings.
   static override presentation = {
     label: 'Defaults',
-    fields: {
-      ...withoutCreate(PRINT_TEMPLATE_FIELDS),
-      ...BUTTON_COLOUR_FIELDS,
-    },
+    fields: withoutCreate(PRINT_TEMPLATE_FIELDS),
   };
   static override rowModels = {
     pos_cash_denominations: DefaultCashDenominations,
@@ -108,11 +104,6 @@ export class Defaults extends FrappeDoc {
     pos_print_template: this.getPointOfSaleHidden(),
     pos_cash_denominations: this.getPointOfSaleHidden(),
     pos_customer: this.getPointOfSaleHidden(),
-    save_button_colour: this.getPointOfSaleHidden(),
-    cancel_button_colour: this.getPointOfSaleHidden(),
-    held_button_colour: this.getPointOfSaleHidden(),
-    return_button_colour: this.getPointOfSaleHidden(),
-    pay_button_colour: this.getPointOfSaleHidden(),
   };
 
   /** The virtual print format fields are the doctypes'; a save of the settings sets them after. */

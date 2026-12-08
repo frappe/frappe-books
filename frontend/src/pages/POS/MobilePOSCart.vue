@@ -59,7 +59,7 @@
                 label: t`Quantity of ${row.item_name || row.item_code || ''}`,
               }"
               @change="(quantity: number) => setQuantity(row, quantity)"
-              @remove="row.parentdoc?.remove('items', row.idx as number)"
+              @remove="remove(row)"
             />
             <span v-else class="text-lg tabular-nums text-ink-gray-7">
               {{ getCartRowQuantity(row) }}
@@ -85,27 +85,21 @@
       </dl>
 
       <MobileSheetFooter>
-        <POSActionButton
+        <FrappeButton
           v-if="!sinvDoc.isSubmitted"
-          action="save"
-          :profile="profile"
           class="flex-1"
           size="lg"
+          :label="t`Hold`"
           @click="$emit('hold')"
-        >
-          {{ t`Hold` }}
-        </POSActionButton>
-        <POSActionButton
-          action="pay"
-          :profile="profile"
+        />
+        <FrappeButton
           class="flex-[2]"
           size="lg"
           variant="solid"
           :disabled="disablePay"
+          :label="payLabel"
           @click="$emit('pay')"
-        >
-          {{ payLabel }}
-        </POSActionButton>
+        />
       </MobileSheetFooter>
     </div>
   </FrappeBottomSheet>
@@ -113,23 +107,20 @@
 
 <script setup lang="ts">
 import { t } from 'fyo';
-import { getErrorMessage } from 'src/utils';
-import { BottomSheet as FrappeBottomSheet } from 'frappe-ui';
+import {
+  BottomSheet as FrappeBottomSheet,
+  Button as FrappeButton,
+} from 'frappe-ui';
 import {
   List as FrappeList,
   ListCell as FrappeListCell,
   ListRow as FrappeListRow,
 } from 'frappe-ui/list';
-import type { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
 import NumberStepper from 'src/components/POS/NumberStepper.vue';
-import POSActionButton from 'src/components/POS/POSActionButton.vue';
-import { POS_ITEM_TOAST_ID } from 'src/components/POS/types';
 import { fyo } from 'src/initFyo';
 import MobileSheetFooter from 'src/mobile/MobileSheetFooter.vue';
-import { showToast } from 'src/utils/interactive';
 import {
   CostLine,
   getCostLines,
@@ -137,14 +128,19 @@ import {
   getPayableTotal,
   getRowPricingRule,
 } from 'src/utils/pos';
-import { getCartRowQuantity, setCartQuantity } from 'src/utils/posCart';
-import { computed, inject, type Ref } from 'vue';
+import {
+  getCartRowQuantity,
+  removeFromCart,
+  setCartQuantity,
+} from 'src/utils/posCart';
+import { reportCartError } from 'src/utils/posErrors';
+import { posSaleKey } from 'src/utils/posSale';
+import { computed, inject, toRef } from 'vue';
 
 /** The cart sheet: customer, lines with quantity steppers, totals, Hold and Pay; a submitted sale only pays. */
 defineProps<{
   open: boolean;
   disablePay: boolean;
-  profile: POSProfile | null;
 }>();
 
 defineEmits<{
@@ -155,7 +151,7 @@ defineEmits<{
   pay: [];
 }>();
 
-const sinvDoc = inject('sinvDoc') as Ref<SalesInvoice>;
+const sinvDoc = toRef(inject(posSaleKey)!, 'sale');
 
 const totals = computed<(CostLine & { strong?: boolean })[]>(() => [
   ...getCostLines(sinvDoc.value),
@@ -179,14 +175,10 @@ function getRowMeta(row: SalesInvoiceItem): string {
 }
 
 async function setQuantity(row: SalesInvoiceItem, quantity: number) {
-  try {
-    await setCartQuantity(row, quantity);
-  } catch (error) {
-    showToast({
-      id: POS_ITEM_TOAST_ID,
-      type: 'error',
-      message: getErrorMessage(error as Error),
-    });
-  }
+  await setCartQuantity(row, quantity).catch(reportCartError);
+}
+
+async function remove(row: SalesInvoiceItem) {
+  await removeFromCart(row).catch(reportCartError);
 }
 </script>

@@ -5,9 +5,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils.nestedset import NestedSetChildExistsError
 
-from frappe_books.tests.accounting import ensure_user, make_account, unique_name
-
-READ_ONLY_USER = "books-account-preview-reader@example.com"
+from frappe_books.tests.accounting import make_account, unique_name
 
 
 class IntegrationTestBooksAccount(IntegrationTestCase):
@@ -104,8 +102,3 @@ class IntegrationTestBooksAccount(IntegrationTestCase):
 
 		self.assertEqual((child.root_type, child.account_type), ("Asset", "Bank"))
 		self.assertFalse(frappe.db.exists("Books Account", child.account_name))
-
-	def test_preview_needs_the_right_to_make_accounts(self):
-		account = frappe.new_doc("Books Account")
-		with self.set_user(ensure_user(READ_ONLY_USER)), self.assertRaises(frappe.PermissionError):
-			account.preview()

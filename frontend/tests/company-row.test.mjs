@@ -16,7 +16,7 @@ function makeParty(rows) {
   const makeRow = (values) => ({
     ...values,
     schema: { fields },
-    _serverFilled: new Set(),
+    keepUserValue() {},
   });
   const party = {
     accounts: rows.map(makeRow),

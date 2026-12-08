@@ -216,8 +216,45 @@ test('leaving a column out moves the later picked columns up', async () => {
     second,
     third,
   ]);
-  assert.equal(importer.assignedTemplateFields.at(-1), null);
+  // The grid is as wide as the picked fields.
+  assert.equal(
+    importer.assignedTemplateFields.length,
+    importer.numColumnsPicked
+  );
   assert.equal(importer.templateFieldsPicked.get(first), false);
+});
+
+test('picking a field adds an empty column to a grid without a file; leaving one out frees its column', () => {
+  const importer = new Importer('Item', fyo);
+  importer.pickColumn('Item.description', false);
+  const width = importer.assignedTemplateFields.length;
+  importer.addRow();
+
+  importer.pickColumn('Item.description', true);
+
+  assert.equal(importer.assignedTemplateFields.at(-1), 'Item.description');
+  assert.equal(importer.valueMatrix[0].length, width + 1);
+
+  importer.pickColumn('Item.item_name', false);
+
+  assert.equal(importer.assignedTemplateFields.length, width + 1);
+  assert.ok(!importer.assignedTemplateFields.includes('Item.item_name'));
+});
+
+test('fix failed keeps a file’s columns, which picking a field leaves as they are', () => {
+  const importer = new Importer('Customer', fyo);
+  const [first, second, third] = importer.assignedTemplateFields;
+  importer.selectFile([`${first},${second}`, 'a,b', 'c,d'].join('\n'));
+
+  importer.keepRows([1]);
+  importer.pickColumn(third, false);
+  importer.pickColumn(third, true);
+
+  assert.deepEqual(importer.assignedTemplateFields, [first, second]);
+  assert.deepEqual(
+    importer.valueMatrix.map((row) => row.length),
+    [2]
+  );
 });
 
 function importRows(importer) {
@@ -405,4 +442,79 @@ test('a Check cell reads 1/0, Yes/No and True/False; other text is a cell error'
     assert.deepEqual(read(text), { value: false, rawValue: text }, text);
   }
   assert.equal(read('maybe').error, true);
+});
+
+test('a grid edit stays, as text, when its column gets another field', () => {
+  const importer = new Importer('Item', fyo);
+  importer.selectFile(
+    [
+      'Item.item_code,Item.is_stock_item,UOMConversionDetail.conversion_factor',
+      'Pen,1,10',
+    ].join('\n')
+  );
+  const cells = () =>
+    importer.valueMatrix[0].map(({ value, error }) => [value, !!error]);
+  importer.setCell(0, 0, 'Ink');
+  importer.setCell(0, 1, false);
+  importer.setCell(0, 2, 0);
+
+  importer.setTemplateField(0, 'Item.item_name');
+  importer.setTemplateField(1, 'Item.batch_number_series');
+  importer.setTemplateField(2, 'Item.description');
+  assert.deepEqual(cells(), [
+    ['Ink', false],
+    ['0', false],
+    ['0', false],
+  ]);
+
+  importer.setTemplateField(1, 'Item.is_stock_item');
+  importer.setTemplateField(2, 'UOMConversionDetail.conversion_factor');
+  assert.deepEqual(cells().slice(1), [
+    [false, false],
+    [0, false],
+  ]);
+
+  // A cleared cell is an edit too.
+  importer.setCell(0, 0, '');
+  importer.setTemplateField(0, 'Item.has_batch_no');
+  assert.deepEqual(importer.valueMatrix[0][0], {
+    value: null,
+    rawValue: 'Pen',
+    editedText: '',
+  });
+});
+
+test('a short file row gets empty cells, which a column’s new field reads', () => {
+  const importer = new Importer('Item', fyo);
+  importer.selectFile(
+    [
+      'Item.item_code,Item.item_name,Item.is_stock_item',
+      'Pen,Blue pen,1',
+      'Ink',
+    ].join('\n')
+  );
+  assert.deepEqual(
+    importer.valueMatrix.map((row) => row.length),
+    [3, 3]
+  );
+
+  importer.setTemplateField(2, 'Item.has_batch_no');
+
+  assert.deepEqual(
+    importer.valueMatrix.map((row) => [row[2].value, !!row[2].error]),
+    [
+      [true, false],
+      [null, false],
+    ]
+  );
+});
+
+test('an added row’s Check cell stays valid when its column gets the field again', () => {
+  const importer = new Importer('Item', fyo);
+  importer.addRow();
+  const column = importer.assignedTemplateFields.indexOf('Item.is_stock_item');
+
+  importer.setTemplateField(column, 'Item.is_stock_item');
+
+  assert.equal(importer.valueMatrix[0][column].error, undefined);
 });

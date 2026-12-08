@@ -86,7 +86,6 @@
 
 <script setup lang="ts">
 import { t } from 'fyo';
-import { getErrorMessage } from 'src/utils';
 import {
   BottomSheet as FrappeBottomSheet,
   Button as FrappeButton,
@@ -94,14 +93,14 @@ import {
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import { Money } from 'pesa';
 import FormControl from 'src/components/Controls/FormControl.vue';
-import { POS_ITEM_TOAST_ID } from 'src/components/POS/types';
 import { fyo } from 'src/initFyo';
-import { showToast } from 'src/utils/interactive';
 import {
   isPOSRowFieldReadOnly,
   POSRowField,
+  removeFromCart,
   setPOSRowValue,
 } from 'src/utils/posCart';
+import { reportCartError } from 'src/utils/posErrors';
 import { posPermissionsKey } from 'src/utils/posSetup';
 import { usePOSBatchQuantity } from 'src/utils/usePOSBatchQuantity';
 import { inject, type Ref } from 'vue';
@@ -115,19 +114,11 @@ const isDiscountingEnabled = inject('isDiscountingEnabled') as Ref<boolean>;
 const permissions = inject(posPermissionsKey)!;
 
 async function setValue(field: POSRowField, value: number | Money) {
-  try {
-    await setPOSRowValue(props.row!, field, value);
-  } catch (error) {
-    showToast({
-      id: POS_ITEM_TOAST_ID,
-      type: 'error',
-      message: getErrorMessage(error as Error),
-    });
-  }
+  await setPOSRowValue(props.row!, field, value).catch(reportCartError);
 }
 
 async function remove(row: SalesInvoiceItem) {
   emit('close');
-  await row.parentdoc?.remove('items', row.idx as number);
+  await removeFromCart(row).catch(reportCartError);
 }
 </script>

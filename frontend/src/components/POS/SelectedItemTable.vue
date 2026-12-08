@@ -43,10 +43,10 @@ import {
   ListRow as FrappeListRow,
   ListRows as FrappeListRows,
 } from 'frappe-ui/list';
-import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import EmptyState from 'src/components/EmptyState.vue';
-import { defineComponent, inject, PropType } from 'vue';
+import { posSaleKey } from 'src/utils/posSale';
+import { defineComponent, inject, PropType, toRef } from 'vue';
 import SelectedItemRow from './SelectedItemRow.vue';
 
 /** The cart's rows, or what to do when it is empty. */
@@ -68,7 +68,7 @@ export default defineComponent({
   },
   emits: ['select', 'expand'],
   setup() {
-    return { sinvDoc: inject('sinvDoc') as SalesInvoice };
+    return { sinvDoc: toRef(inject(posSaleKey)!, 'sale') };
   },
   methods: {
     getRowKey(row: SalesInvoiceItem): string {

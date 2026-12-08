@@ -38,12 +38,7 @@
   "pos_print_template",
   "point_of_sale_section_break_31",
   "pos_customer",
-  "pos_cash_denominations",
-  "save_button_colour",
-  "cancel_button_colour",
-  "held_button_colour",
-  "return_button_colour",
-  "pay_button_colour"
+  "pos_cash_denominations"
  ],
  "fields": [
   {
@@ -252,48 +247,13 @@
    "fieldtype": "Table",
    "label": "Cash Denominations",
    "options": "Books Default Cash Denominations"
-  },
-  {
-   "default": "#86efac",
-   "fieldname": "save_button_colour",
-   "fieldtype": "Color",
-   "label": "Save Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#f98080",
-   "fieldname": "cancel_button_colour",
-   "fieldtype": "Color",
-   "label": "Cancel Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#f98080",
-   "fieldname": "held_button_colour",
-   "fieldtype": "Color",
-   "label": "Held Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#f98080",
-   "fieldname": "return_button_colour",
-   "fieldtype": "Color",
-   "label": "Return Button Colour",
-   "placeholder": "Select Colour"
-  },
-  {
-   "default": "#86efac",
-   "fieldname": "pay_button_colour",
-   "fieldtype": "Color",
-   "label": "Pay Button Colour",
-   "placeholder": "Select Colour"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-30 12:00:00.000000",
+ "modified": "2026-12-08 06:08:25.422042",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Defaults",

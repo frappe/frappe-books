@@ -50,7 +50,7 @@ await build({
       export { call, onServerMessages, getServerMessages } from './src/web/api';
       export { getDocuments, insertDocument } from './src/frappe/api';
       export * as errors from './fyo/utils/errors';
-      export { getInsufficientItems } from './models/inventory/insufficientStock';
+      export { getStockShortfalls } from './models/inventory/stockShortfalls';
       export { generateCSV, parseCSV } from './utils/csvParser';
       export { getImportableSchemaNames } from './src/importer';
       export { DataImport } from './src/dataImport';
@@ -128,7 +128,7 @@ export const {
   getDocuments,
   insertDocument,
   errors,
-  getInsufficientItems,
+  getStockShortfalls,
   generateCSV,
   parseCSV,
   getImportableSchemaNames,

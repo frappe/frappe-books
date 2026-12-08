@@ -23,16 +23,16 @@ toast.success = () => {};
  * Submits a saved draft of Pen, short by one where it ships from, answering
  * Yes to every dialog. Returns the dialog titles and the document submitted.
  */
-async function submitShortInvoice(makeDeliveryNote) {
+async function submitShortInvoice(makeDeliveryNote, values = {}) {
   const titles = [];
   dialog.confirm = ({ title, actions }) => {
     titles.push(title);
     void actions[0].onClick();
   };
   let submitted;
-  stubFrappe(({ path, body }) => {
-    if (path.endsWith('get_sale_shortfalls')) {
-      return { message: [{ item_code: 'Pen', stock_qty: 1 }] };
+  stubFrappe(({ body }) => {
+    if (body.method === 'get_stock_shortfalls') {
+      return { data: [{ item_code: 'Pen', shortfall: 1 }] };
     }
     submitted = body.document;
     return { docs: [{ ...body.document, docstatus: 1 }] };
@@ -42,6 +42,7 @@ async function submitShortInvoice(makeDeliveryNote) {
     posting_date: new Date('2026-01-01T00:00:00Z'),
     make_auto_stock_transfer: makeDeliveryNote,
     items: [{ item_code: 'Pen', stock_qty: 2 }],
+    ...values,
   });
   await loadSaved(invoice, { docstatus: 0 });
   assert.equal(await commonDocSubmit(invoice), true);
@@ -60,6 +61,39 @@ test('an invoice that makes no shipment submits without a stock warning', async 
 
   assert.deepEqual(titles, ['Submit SINV-1001?']);
   assert.equal(submitted.make_auto_stock_transfer, 0);
+});
+
+test('a return brings stock back, so it submits without a stock warning', async () => {
+  const { titles } = await submitShortInvoice(true, {
+    return_against: 'SINV-0900',
+  });
+
+  assert.deepEqual(titles, ['Submit SINV-1001?']);
+});
+
+test('a stock check the server refuses shows its error and submits nothing', async () => {
+  const titles = [];
+  dialog.confirm = ({ title, actions }) => {
+    titles.push(title);
+    void actions[0]?.onClick();
+  };
+  const requests = stubFrappe(() => ({
+    status: 417,
+    body: { errors: [{ type: 'ValidationError', message: 'Not now' }] },
+  }));
+  const invoice = newFrappeDoc('SalesInvoice', {
+    name: 'SINV-1001',
+    make_auto_stock_transfer: true,
+    items: [{ item_code: 'Pen', stock_qty: 2 }],
+  });
+  await loadSaved(invoice, { docstatus: 0 });
+
+  assert.equal(await commonDocSubmit(invoice), false);
+  assert.equal(titles.length, 1);
+  assert.deepEqual(
+    requests.map(({ body }) => body.method),
+    ['get_stock_shortfalls']
+  );
 });
 
 test('the submit prompt tells the payment a sale or purchase makes', async () => {
@@ -82,10 +116,20 @@ test('the submit prompt tells the payment a sale or purchase makes', async () =>
       outstanding_amount: fyo.pesa(100),
     });
     clearTimeout(invoice._previewTimer);
-    Object.assign(invoice, { docstatus: 0, _notInserted: false, _dirty: false });
+    Object.assign(invoice, {
+      docstatus: 0,
+      _notInserted: false,
+      _dirty: false,
+    });
     await commonDocSubmit(invoice);
   }
 
-  assert.match(messages[0], /from account "Debtors" to account "Cash" on Submit/);
-  assert.match(messages[1], /from account "Bank" to account "Creditors" on Submit/);
+  assert.match(
+    messages[0],
+    /from account "Debtors" to account "Cash" on Submit/
+  );
+  assert.match(
+    messages[1],
+    /from account "Bank" to account "Creditors" on Submit/
+  );
 });

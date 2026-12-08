@@ -35,6 +35,8 @@ const items = {
 let stock = {};
 /** A message the server's next preview refuses with. */
 let refusal;
+/** A message the server's price check refuses with. */
+let priceRefusal;
 /** The free row a pricing rule adds to each preview, if any. */
 let freeRow;
 /** The network goes down as the server refuses that preview. */
@@ -74,6 +76,10 @@ const requests = await loadFrappeModels(
       // The server prices the sale first, adding its free rows.
       const free = freeRow ? [{ ...freeRow, is_free_item: 1 }] : [];
       return { data: getShortfalls([...body.document.items, ...free]) };
+    }
+
+    if (body.method === 'check_prices') {
+      return priceRefusal ? refuse(priceRefusal) : { data: null };
     }
 
     if (path.endsWith('run_doc_method')) {
@@ -395,6 +401,20 @@ test('a cart discount edit goes to the server, which keeps a percentage or an am
   ]);
 });
 
+test('a rate or discount the server price check refuses is undone', async (t) => {
+  const [row] = makeSale([
+    { item_code: tea, stock_qty: 1, price_list_rate: 40 },
+  ]).items;
+  priceRefusal = 'Item discount amount cannot exceed the row rate.';
+  t.after(() => (priceRefusal = undefined));
+
+  await assert.rejects(
+    posCart.setPOSRowValue(row, 'discount_amount', fyo.pesa(50)),
+    /cannot exceed the row rate/
+  );
+  assert.equal(row.discount_amount.float, 0);
+});
+
 test('every cashier edit waits for the server, and a refused one leaves the row as it was', async () => {
   stock = { [flour]: 10 };
   setUOMConversions(false);
@@ -532,6 +552,25 @@ test('a preview the sale asks for during a stock check waits for the refused edi
   await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
   await previewing;
   assert.equal(getLastSentRow().stock_qty, 1);
+});
+
+test('an edit fills its row even when another preview fails while its stock is checked', async () => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  let previewing;
+  // Like a coupon applied meanwhile that the server refuses.
+  onStockCheck = () => {
+    refusal = 'Coupon is not valid';
+    previewing = sale.preview({ check_coupons: true }).catch(() => undefined);
+  };
+
+  await posCart.setCartQuantity(sale.items[0], 2);
+  await previewing;
+  assert.deepEqual(
+    [getLastSentRow().stock_qty, getLastPreview().kwargs.check_coupons],
+    [2, undefined]
+  );
 });
 
 test('a new row the server refuses is taken off the cart again', async () => {
@@ -694,10 +733,7 @@ function previewSale(document) {
     const message = refusal;
     refusal = undefined;
     isOffline = isGoingOffline;
-    return {
-      status: 417,
-      body: { errors: [{ type: 'ValidationError', message }] },
-    };
+    return refuse(message);
   }
 
   const sign = document.return_against ? -1 : 1;
@@ -719,7 +755,11 @@ function previewSale(document) {
     return { docs: [{ ...document, ...filled, items }] };
   }
 
-  const message = `Quantity of ${tea} must be a whole number of Unit.`;
+  return refuse(`Quantity of ${tea} must be a whole number of Unit.`);
+}
+
+/** The server's answer to a request it refuses with `message`. */
+function refuse(message) {
   return {
     status: 417,
     body: { errors: [{ type: 'ValidationError', message }] },

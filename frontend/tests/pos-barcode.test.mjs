@@ -135,3 +135,24 @@ test('a POS scan keeps the text typed while its item was added', async () => {
   await POS.methods.handleItemSearch.call(pos, '890000000001', true);
   assert.equal(pos.itemSearchTerm, '8900');
 });
+
+test('a scan for a sale left during its lookup adds nothing and clears its code', async () => {
+  fyo.singles.POSSettings = scale;
+  const added = [];
+  const pos = {
+    ...POS.methods,
+    items: [],
+    itemQtyMap: {},
+    itemSearchTerm: '',
+    sinvDoc: { name: 'new-sale' },
+    addItem: async (item) => added.push(item.name),
+  };
+  stubFrappe(() => {
+    pos.sinvDoc = { name: 'SINV-HELD' };
+    return { message: [riceRow] };
+  });
+
+  await pos.handleItemSearch('890000000001', true);
+  assert.deepEqual(added, []);
+  assert.equal(pos.itemSearchTerm, '');
+});

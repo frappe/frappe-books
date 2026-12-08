@@ -204,6 +204,20 @@ test('a required field the server has a default for is not required in a file', 
   );
 });
 
+test('a data row that names a field is a record, not the header', () => {
+  const importer = new Importer('Party', fyo);
+  const [first, second] = importer.assignedTemplateFields;
+  const header = (key) => importer.templateHeadersByFieldKey.get(key);
+
+  importer.selectFile([header(first), 'Acme', header(second), 'Beta'].join('\n'));
+
+  assert.deepEqual(importer.assignedTemplateFields, [first]);
+  assert.deepEqual(
+    importer.valueMatrix.map(([cell]) => cell.value),
+    ['Acme', header(second), 'Beta']
+  );
+});
+
 test('leaving a column out moves the later picked columns up', async () => {
   const importer = new Importer('Party', fyo);
   const [first, second, third] = importer.assignedTemplateFields;

@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.utils import nowdate, nowtime
 
-from frappe_books.accounting.invoice import PostingInvoiceController
+from frappe_books.accounting.invoice import PostingInvoiceController, validate_prices
 from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.accounting.payment import map_invoice_payment
 from frappe_books.commerce import loyalty, pos_checkout, pricing
@@ -157,6 +157,14 @@ class BooksSalesInvoice(PostingInvoiceController):
 			self.date_at_checkout()
 		self.calculate(drop_invalid_coupons=bool(self.is_pos))
 		return stock_shortfalls(self, as_user=True)
+
+	@frappe.whitelist()
+	def check_prices(self):
+		"""Refuse a rate or discount of the edited sale that its save would, so the POS cart undoes the edit
+		as it is made."""
+		check_preview_permission(self)
+		self.calculate(drop_invalid_coupons=bool(self.is_pos))
+		validate_prices(self)
 
 	def date_at_checkout(self):
 		"""A POS sale is dated, and priced, when it is checked out."""

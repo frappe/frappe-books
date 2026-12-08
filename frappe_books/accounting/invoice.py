@@ -190,16 +190,13 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 
 		`changed` names the fields the user edited since the last preview; what follows from them is
 		filled again. A POS sale's cart changes under its coupons, so its preview takes off the
-		ones that no longer apply, unless `check_coupons` asks why one does not. The cart undoes an edit
-		its preview refuses, so the preview refuses a rate or discount a save would.
+		ones that no longer apply, unless `check_coupons` asks why one does not.
 		"""
 		check_preview_permission(self)
 		self.set_number_series()
 		set_default_terms(self)
 		self.follow_edits(Edits(changed))
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
-		if self.get("is_pos"):
-			validate_prices(self)
 
 	def follow_edits(self, edits):
 		"""Clear what follows from the edited fields, so that `calculate` fills it again.

@@ -8,6 +8,7 @@ import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import type { POSItem } from 'src/components/POS/types';
+import { askDocMethod } from 'src/frappe/api';
 import { setChildDocIdx } from 'src/frappe/docValues';
 import { getFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
@@ -108,11 +109,18 @@ export function setPOSRowValue(
     return setCartQuantity(row, value as number);
   }
 
-  // The server keeps a percentage or an amount per unit, as ERPNext does,
-  // and a POS sale's preview refuses a rate or discount a save would.
+  // The server keeps a percentage or an amount per unit, as ERPNext does.
   return editCart(getSale(row), () =>
-    changeRow(row, [field], () => row.set(field, value))
+    changeRow(row, [field], async () => {
+      await row.set(field, value);
+      await validatePrices(getSale(row));
+    })
   );
+}
+
+/** The server refuses a rate or discount the sale's save would. */
+async function validatePrices(sale: SalesInvoice) {
+  await askDocMethod('check_prices', sale.getMethodDocument());
 }
 
 /** Resolves once the sale's cart changes are done, those queued meanwhile too. */

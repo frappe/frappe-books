@@ -148,18 +148,47 @@ def _payment_totals(payment) -> dict[str, Any]:
 
 
 def _payment_taxes(payment) -> list[dict[str, Any]]:
-	"""Each tax of the paid invoices: the amount the payment realised, else the share it settles."""
+	"""Each tax of the paid invoices: what the payment realised of an invoice's tax, else the share it settles."""
 	realised = defaultdict(as_decimal)
 	for row in payment.taxes:
-		realised[row.from_account] += as_decimal(row.amount)
+		realised[row.reference_doctype, row.reference_name, row.from_account] += as_decimal(row.amount)
+	taxes = _invoice_taxes(payment.payment_references)
 	shares = defaultdict(as_decimal)
 	for row in payment.payment_references:
-		invoice = frappe.get_doc(row.reference_type, row.reference_name)
-		if not as_decimal(invoice.base_grand_total):
-			continue
-		for tax in invoice.taxes:
-			shares[tax.account] += tax_share(invoice, tax, as_decimal(row.amount))
-	return [{"account": account, "amount": realised.get(account, share)} for account, share in shares.items()]
+		for tax in taxes[row.reference_type, row.reference_name]:
+			key = (row.reference_type, row.reference_name, tax.account)
+			# Each row carries its invoice's totals.
+			shares[key] += tax_share(tax, tax, as_decimal(row.amount))
+	amounts = defaultdict(as_decimal)
+	for key, share in shares.items():
+		amounts[key[2]] += realised.get(key, share)
+	return [{"account": account, "amount": amount} for account, amount in amounts.items()]
+
+
+def _invoice_taxes(references) -> dict[tuple[str, str], list]:
+	"""The tax rows of the referenced invoices with their invoice's totals, by invoice."""
+	names = defaultdict(set)
+	for row in references:
+		names[row.reference_type].add(row.reference_name)
+	taxes = defaultdict(list)
+	for doctype, invoice_names in names.items():
+		for tax in _taxes_with_totals(doctype, invoice_names):
+			taxes[doctype, tax.name].append(tax)
+	return taxes
+
+
+def _taxes_with_totals(doctype, names):
+	invoice = frappe.qb.DocType(doctype)
+	tax = frappe.qb.DocType("Books Tax Summary")
+	return (
+		frappe.qb.from_(invoice)
+		.join(tax)
+		.on((tax.parent == invoice.name) & (tax.parenttype == doctype) & (tax.parentfield == "taxes"))
+		.select(invoice.name, invoice.base_grand_total, invoice.exchange_rate, tax.account, tax.amount)
+		.where(invoice.name.isin(list(names)) & (invoice.base_grand_total != 0))
+		.orderby(tax.idx)
+		.run(as_dict=True)
+	)
 
 
 def tax_label(tax) -> str:

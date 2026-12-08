@@ -74,7 +74,7 @@ test.describe('on a phone that can share files', () => {
         [expect.stringMatching(/^Trial Balance - .+\.pdf application\/pdf$/)],
       ]);
     expect(body?.orientation).toBe('Portrait');
-    expect(body?.html).toContain('page-width: 210.0mm');
+    expect(body?.html).toContain('page-width: 21cm');
     expect(body?.html).toContain('<table');
     expect(popups).toBe(0);
   });

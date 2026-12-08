@@ -206,6 +206,18 @@ test('a header row with a column of the file’s own maps the columns it names',
   assert.equal(importer.valueMatrix.length, 1);
 });
 
+test('a data row that names a field is a record, not the header', () => {
+  const importer = new Importer('Customer', fyo);
+
+  importer.selectFile(['Customer Name', 'Acme', 'Tax ID', 'Beta'].join('\n'));
+
+  assert.deepEqual(importer.assignedTemplateFields, ['Customer.customer_name']);
+  assert.deepEqual(
+    importer.valueMatrix.map(([cell]) => cell.value),
+    ['Acme', 'Tax ID', 'Beta']
+  );
+});
+
 test('leaving a column out moves the later picked columns up', async () => {
   const importer = new Importer('Customer', fyo);
   const [first, second, third] = importer.assignedTemplateFields;

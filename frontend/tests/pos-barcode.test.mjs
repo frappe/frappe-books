@@ -118,6 +118,7 @@ test('a POS scan adds an item the POS does not list, a weight in the stock unit'
     items: [],
     itemQtyMap: {},
     itemSearchTerm: '',
+    searchEdits: 0,
     addItem: async (item, quantity, addition) =>
       added.push([item.name, quantity, addition]),
   };
@@ -135,11 +136,37 @@ test('a POS scan adds an item the POS does not list, a weight in the stock unit'
 test('a POS scan keeps the text typed while its item was added', async () => {
   fyo.singles.POSSettings = scale;
   stubFrappe(() => ({ message: [riceRow] }));
-  const pos = { items: [], itemQtyMap: {}, itemSearchTerm: '' };
-  pos.addItem = async () => {
-    pos.itemSearchTerm = '8900';
-  };
+  const pos = makeSearchPage();
+  // Typed the same code again, as the page passes on each edit.
+  pos.addItem = () => pos.handleItemSearch('890000000001');
 
-  await POS.methods.handleItemSearch.call(pos, '890000000001', true);
-  assert.equal(pos.itemSearchTerm, '8900');
+  await pos.handleItemSearch('890000000001', true);
+  assert.equal(pos.itemSearchTerm, '890000000001');
 });
+
+test('a scan for a sale left during its lookup adds nothing and clears its code', async () => {
+  fyo.singles.POSSettings = scale;
+  const pos = makeSearchPage();
+  const added = [];
+  pos.addItem = async (item) => added.push(item.name);
+  stubFrappe(() => {
+    pos.sinvDoc = { name: 'SINV-HELD' };
+    return { message: [riceRow] };
+  });
+
+  await pos.handleItemSearch('890000000001', true);
+  assert.deepEqual(added, []);
+  assert.equal(pos.itemSearchTerm, '');
+});
+
+/** The POS page's search, on a new sale, with an empty catalog. */
+function makeSearchPage() {
+  return {
+    ...POS.methods,
+    items: [],
+    itemQtyMap: {},
+    itemSearchTerm: '',
+    searchEdits: 0,
+    sinvDoc: { name: 'new-sale' },
+  };
+}

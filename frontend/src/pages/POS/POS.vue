@@ -478,7 +478,6 @@ export default defineComponent({
     this.setShortcuts();
     this.addQuickQtyListeners();
     await this.loadPOS();
-    validateIsPosSettingsSet(this.posProfile as POSProfile | null);
   },
   async beforeRouteLeave() {
     this.closeAllModals();
@@ -577,6 +576,10 @@ export default defineComponent({
     async loadPOS() {
       await this.shift.refresh();
       await this.loadPOSProfile();
+      // A closed shift's cashier may still pick a profile with the settings.
+      if (this.shift.isOpen) {
+        validateIsPosSettingsSet(this.posProfile as POSProfile | null);
+      }
       await this.setDefaultCustomer();
       await this.setItemQtyMap();
       await this.setItems();

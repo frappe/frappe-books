@@ -155,15 +155,20 @@ class BooksSalesInvoice(PostingInvoiceController):
 		read."""
 		check_preview_permission(self)
 		populate_units(self.items)
+		if self.is_pos:
+			self.date_at_checkout()
 		return stock_shortfalls(self, as_user=True)
+
+	def date_at_checkout(self):
+		"""A POS sale is dated when it is checked out, and its stock taken then."""
+		self.posting_date, self.posting_time = nowdate(), nowtime()
 
 	def before_validate(self):
 		if self.return_against:
 			# A return is a POS sale exactly when its original is.
 			self.is_pos = frappe.db.get_value(self.doctype, self.return_against, "is_pos")
 		if self.is_pos and self._action == "submit":
-			# A POS sale is dated when it is checked out.
-			self.posting_date, self.posting_time = nowdate(), nowtime()
+			self.date_at_checkout()
 		super().before_validate()
 
 	def validate(self):

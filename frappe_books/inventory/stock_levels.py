@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 import frappe
-from frappe.utils import get_datetime
+from frappe.utils import flt, get_datetime
 
 from frappe_books.accounting.money import as_decimal
 
@@ -32,6 +32,19 @@ def stock_levels(items, location=None, date=None, *, as_user=False):
 	for row in rows:
 		levels[row.item_code, row.batch_no or ""] += as_decimal(row.actual_qty)
 	return levels
+
+
+def shortages(required, date, *, as_user=False):
+	"""Map each (item, warehouse, batch) key of `required` that needs more than its stock at the date, as a
+	posting checks it, to its (required, available) quantities, at the ledger's precision."""
+	available = available_quantities(required, date, as_user=as_user)
+	precision = frappe.get_precision(LEDGER, "actual_qty")
+	short = {}
+	for key, quantity in required.items():
+		needed, held = flt(quantity, precision), flt(available[key], precision)
+		if needed > held:
+			short[key] = (needed, held)
+	return short
 
 
 def available_quantities(keys, date, *, as_user=False):

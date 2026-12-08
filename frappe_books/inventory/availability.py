@@ -6,9 +6,9 @@ from frappe.utils import flt, now_datetime
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.dates import posting_datetime
-from frappe_books.inventory.invoice_transfer import default_location
+from frappe_books.inventory.invoice_transfer import default_location, rows_to_move
 from frappe_books.inventory.stock import insufficient_stock_message
-from frappe_books.inventory.stock_levels import available_quantities, stock_levels
+from frappe_books.inventory.stock_levels import shortages, stock_levels
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
 
@@ -42,30 +42,28 @@ def stock_shortfalls(invoice, groups=None, as_user=False) -> list[dict]:
 
 	`as_user` sees only the items and stock the user may read.
 	"""
-	required = _tracked_quantities(invoice.items, as_user)
-	if groups is not None:
-		required = {key: quantity for key, quantity in required.items() if key in groups}
 	location = default_location(invoice)
+	required = {
+		(item, location, batch): quantity
+		for (item, batch), quantity in _tracked_quantities(rows_to_move(invoice), as_user).items()
+		if groups is None or (item, batch) in groups
+	}
 	if not required or not location:
 		return []
-	keys = {(item, location, batch) for item, batch in required}
-	available = available_quantities(keys, _stock_date(invoice), as_user=as_user)
-	precision = frappe.get_precision("Books Sales Invoice Item", "stock_qty")
-	shortfalls = []
-	for (item, batch), quantity in required.items():
-		needed, held = flt(quantity, precision), flt(available[item, location, batch], precision)
-		if needed > held:
-			shortfalls.append(
-				{
-					"item_code": item,
-					"batch_no": batch or None,
-					"required": needed,
-					"available": held,
-					"shortfall": flt(needed - held, precision),
-					"message": insufficient_stock_message(item, location, batch, held, needed),
-				}
-			)
-	return shortfalls
+	precision = frappe.get_precision("Books Stock Ledger Entry", "actual_qty")
+	return [
+		{
+			"item_code": item,
+			"batch_no": batch or None,
+			"required": needed,
+			"available": held,
+			"shortfall": flt(needed - held, precision),
+			"message": insufficient_stock_message(item, location, batch, held, needed),
+		}
+		for (item, _location, batch), (needed, held) in shortages(
+			required, _stock_date(invoice), as_user=as_user
+		).items()
+	]
 
 
 def validate_sale_batch_stock(invoice):
@@ -104,9 +102,8 @@ def validate_pos_stock(invoice):
 
 
 def _stock_date(invoice):
-	"""When a sale's transfer takes its stock: at its posting time, except a POS sale's, dated at checkout, and
-	a quote's, which ships later."""
-	if invoice.doctype != "Books Sales Invoice" or invoice.get("is_pos") or not invoice.get("posting_date"):
+	"""When a sale's transfer takes its stock: at its posting time. A quote ships later, so now."""
+	if not invoice.get("posting_date"):
 		return now_datetime()
 	return posting_datetime(invoice.posting_date, invoice.posting_time)
 

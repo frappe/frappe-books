@@ -62,6 +62,31 @@ test('an invoice that makes no shipment submits without a stock warning', async 
   assert.equal(submitted.make_auto_stock_transfer, 0);
 });
 
+test('a stock check the server refuses shows its error and submits nothing', async () => {
+  const titles = [];
+  dialog.confirm = ({ title, actions }) => {
+    titles.push(title);
+    void actions[0]?.onClick();
+  };
+  const requests = stubFrappe(() => ({
+    status: 417,
+    body: { errors: [{ type: 'ValidationError', message: 'Not now' }] },
+  }));
+  const invoice = newFrappeDoc('SalesInvoice', {
+    name: 'SINV-1001',
+    make_auto_stock_transfer: true,
+    items: [{ item: 'Pen', quantity: 2 }],
+  });
+  await loadSaved(invoice, { docstatus: 0 });
+
+  assert.equal(await commonDocSubmit(invoice), false);
+  assert.equal(titles.length, 1);
+  assert.deepEqual(
+    requests.map(({ path }) => path.split('.').pop()),
+    ['get_sale_shortfalls']
+  );
+});
+
 test('the submit prompt tells the payment a sale or purchase makes', async () => {
   fyo.singles.Defaults = {
     sales_payment_account: 'Cash',

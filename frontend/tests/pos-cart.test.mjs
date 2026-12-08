@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { loadFrappeModels } from './helpers/frappeModels.mjs';
-import { frappeModels, fyo, newFrappeDoc, posCart } from './helpers/frappe.mjs';
+import {
+  frappeModels,
+  fyo,
+  manualScheduler,
+  newFrappeDoc,
+  posCart,
+  setPreviewScheduler,
+} from './helpers/frappe.mjs';
 
 const tea = 'Demo - Tea';
 const flour = 'Demo - Flour';
@@ -522,6 +529,22 @@ test('a quantity refused for stock gives back serial numbers a preview picked fo
   assert.deepEqual([row.stock_qty, row.serial_no], [1, 'S1']);
 });
 
+test('no preview applies a quantity while its stock is checked', async (t) => {
+  stock = { [tea]: 3 };
+  setUOMConversions(false);
+  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  let scheduled;
+  setPreviewScheduler((preview) => {
+    scheduled = preview;
+    return () => (scheduled = undefined);
+  });
+  t.after(() => setPreviewScheduler(manualScheduler));
+  onStockCheck = () => scheduled?.();
+
+  await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
+  assert.ok(requests.every((request) => getSentQuantity(request) !== 4));
+});
+
 test('a new row the server refuses is taken off the cart again', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);
@@ -652,6 +675,13 @@ function getLastChanged() {
 /** The first row the last preview sent. */
 function getLastSentRow() {
   return getLastPreview().document.items[0];
+}
+
+/** The quantity a preview sent for the sale's first row. */
+function getSentQuantity({ path, body }) {
+  return path.endsWith('run_doc_method') && !isStockCheck({ body })
+    ? body.document.items[0]?.stock_qty
+    : undefined;
 }
 
 function getLastPreview() {

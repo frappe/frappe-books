@@ -61,6 +61,8 @@ export class PreviewTracker {
   /** Counts the times the saved values replaced the edited ones; see `stamp`. */
   generation = 0;
   cancelScheduled?: () => void;
+  /** Settles once a change that previews wait for is done; see `hold`. */
+  held?: Promise<void>;
 
   /** The server has not yet worked out the values of the last edit, and no preview failed since. */
   get isCalculating(): boolean {
@@ -134,6 +136,19 @@ export class PreviewTracker {
     this.cancelScheduled = undefined;
   }
 
+  /** See `FrappeDoc.holdPreviews`. */
+  async hold<T>(change: () => Promise<T>): Promise<T> {
+    const outer = this.held;
+    let release!: () => void;
+    this.held = new Promise((resolve) => (release = resolve));
+    try {
+      return await change();
+    } finally {
+      this.held = outer;
+      release();
+    }
+  }
+
   /** Previews now; a failure shows as a toast, unless the document's form shows it or it is stale. Never rejects. */
   async start(doc: FrappeDoc): Promise<void> {
     const stamp = this.stamp(doc);
@@ -169,6 +184,10 @@ export class PreviewTracker {
 
   /** See `FrappeDoc.preview`. */
   async preview(doc: FrappeDoc, kwargs?: Record<string, unknown>) {
+    while (this.held) {
+      await this.held;
+    }
+
     this.unschedule();
     if (!doc.previewMethod || !doc.canEdit) {
       return;

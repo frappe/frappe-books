@@ -1107,9 +1107,12 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     this._preview.schedule(this);
   }
 
-  /** Drops a scheduled preview; `schedulePreview` sets it again. */
-  unschedulePreview() {
-    this._preview.unschedule();
+  /**
+   * Runs `change` with no preview meanwhile; previews asked for wait, then
+   * send the values it leaves. It must not wait for a preview itself.
+   */
+  holdPreviews<T>(change: () => Promise<T>): Promise<T> {
+    return this._preview.hold(change);
   }
 
   /**

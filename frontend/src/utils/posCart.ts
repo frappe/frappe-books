@@ -131,8 +131,7 @@ export async function whenCartSettled(sale: SalesInvoice) {
  */
 const cartChanges = new WeakMap<SalesInvoice, Promise<unknown>>();
 
-/** Runs a change of the sale once its earlier cart changes are done. */
-export function queueCartChange<T>(
+function queueCartChange<T>(
   sale: SalesInvoice,
   change: () => Promise<T>
 ): Promise<T> {
@@ -170,16 +169,25 @@ export function validateCartAddition(sale: SalesInvoice) {
 
 /**
  * Makes `edit`, then waits for the server to fill it. Any failure, of the
- * cart's checks, the server or the network, runs `undo`.
+ * cart's checks, the server or the network, runs `undo`. No preview runs
+ * until the edit and its checks pass or are undone, so none applies, say by
+ * dropping a coupon, an edit they refuse.
  */
 async function applyEdit(
   sale: SalesInvoice,
   edit: () => Promise<unknown>,
   undo: () => Promise<unknown>
 ) {
+  await sale.holdPreviews(() => undoIfFailed(edit, undo));
+  await undoIfFailed(() => sale.whenFilled(), undo);
+}
+
+async function undoIfFailed(
+  step: () => Promise<unknown>,
+  undo: () => Promise<unknown>
+) {
   try {
-    await edit();
-    await sale.whenFilled();
+    await step();
   } catch (error) {
     await undo();
     throw error;
@@ -397,18 +405,6 @@ async function writeQuantity(
  * item's shortfall does not block this edit.
  */
 async function validateStock(
-  sale: SalesInvoice,
-  item: string,
-  batch?: string | null
-) {
-  // A preview meanwhile would apply the edit before stock allows it, and
-  // might drop the sale's coupon; it runs once the edit passes.
-  sale.unschedulePreview();
-  await checkStock(sale, item, batch);
-  sale.schedulePreview();
-}
-
-async function checkStock(
   sale: SalesInvoice,
   item: string,
   batch?: string | null

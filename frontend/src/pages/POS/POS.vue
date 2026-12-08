@@ -677,15 +677,17 @@ export default defineComponent({
         this.toggleModal(modal, true);
       }
     },
-    async saveOrder() {
+    /** Holds the sale; false when it could not be saved. */
+    async saveOrder(): Promise<boolean> {
       try {
         await this.validate();
         await this.sinvDoc.sync();
       } catch (error) {
-        return showToast({
+        showToast({
           type: 'error',
           message: getErrorMessage(error as Error),
         });
+        return false;
       }
 
       showToast({
@@ -700,6 +702,8 @@ export default defineComponent({
       } catch (error) {
         this.fyo.reportDocumentActionWarning(savedDoc, 'save', [error]);
       }
+
+      return true;
     },
     async setItemGroup(itemGroupName: string) {
       this.selectedItemGroup = itemGroupName;
@@ -1023,13 +1027,11 @@ export default defineComponent({
       await this.clearValues();
       await routeTo('/list/SalesInvoice');
     },
+    /** Leaves only once the sale is held, so a refused hold keeps it here. */
     async saveAndContinue() {
-      if (!this.sinvDoc.party) {
-        throw new Error(t`Please add a customer before saving`);
+      if (await this.saveInvoiceAction()) {
+        await routeTo('/list/SalesInvoice');
       }
-
-      await this.saveInvoiceAction();
-      await routeTo('/list/SalesInvoice');
     },
     showValidationToast(method: string) {
       let message = t`Customer has no loyalty points to redeem`;
@@ -1072,12 +1074,12 @@ export default defineComponent({
       this.toggleModal(modal, true);
     },
 
-    async saveInvoiceAction() {
+    async saveInvoiceAction(): Promise<boolean> {
       if (!this.sinvDoc.items?.length || !this.sinvDoc.party) {
         this.showValidationToast('saving');
-        return;
+        return false;
       }
-      await this.saveOrder();
+      return await this.saveOrder();
     },
     cancelPayment() {
       (this.$refs.payment as InstanceType<typeof PaymentModal>).cancelTransaction();

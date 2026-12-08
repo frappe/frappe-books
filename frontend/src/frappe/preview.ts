@@ -161,12 +161,19 @@ export class PreviewTracker {
     }
   }
 
-  /** Resolves once no preview runs or waits, counting those started meanwhile; a scheduled one runs now. */
+  /**
+   * Resolves once no preview runs or waits, counting those started meanwhile;
+   * a scheduled one runs now. A failed one, which may have been another
+   * caller's, runs once more, and rejects if it fails again.
+   */
   async whenFilled(doc: FrappeDoc) {
+    let isRetried = false;
     for (;;) {
       const previewing = this.previewing;
       await previewing;
-      if (this.cancelScheduled) {
+      const isRetry: boolean = !!this.error && !isRetried;
+      if (this.cancelScheduled || isRetry) {
+        isRetried ||= isRetry;
         await doc.preview();
       } else if (previewing === this.previewing) {
         return;

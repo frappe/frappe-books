@@ -49,6 +49,15 @@ class IntegrationTestFeatureSwitches(IntegrationTestCase):
 				self.assertTrue(meta.has_field(fieldname), f"{doctype}.{fieldname}")
 				self.assertIn(feature, FEATURES, f"{doctype}.{fieldname}")
 
+	def test_every_return_needs_invoice_returns(self):
+		returnable = frappe.get_all(
+			"DocField",
+			filters={"fieldname": "return_against", "parent": ["like", "Books %"]},
+			pluck="parent",
+		)
+		for doctype in returnable:
+			self.assertEqual(feature_fields()[doctype]["return_against"], "enable_invoice_returns", doctype)
+
 	def test_discounts_need_discounting(self):
 		self.switch_off("enable_discounts_and_margin")
 		with self.assertRaisesRegex(frappe.ValidationError, f"Discounts and Margin {OFF}"):

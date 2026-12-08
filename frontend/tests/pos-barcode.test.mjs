@@ -137,11 +137,24 @@ test('a POS scan keeps the text typed while its item was added', async () => {
   fyo.singles.POSSettings = scale;
   stubFrappe(() => ({ message: [riceRow] }));
   const pos = makeSearchPage();
-  // Typed the same code again, as the page passes on each edit.
-  pos.addItem = () => pos.handleItemSearch('890000000001');
+  // Cleared and typed the same code again.
+  pos.addItem = async () => {
+    await pos.handleItemSearch('');
+    await pos.handleItemSearch('890000000001');
+  };
 
   await pos.handleItemSearch('890000000001', true);
   assert.equal(pos.itemSearchTerm, '890000000001');
+});
+
+test('a POS scan clears its code when the input repeats it on change', async () => {
+  fyo.singles.POSSettings = scale;
+  stubFrappe(() => ({ message: [riceRow] }));
+  const pos = makeSearchPage();
+  pos.addItem = () => pos.handleItemSearch('890000000001');
+
+  await pos.handleItemSearch('890000000001', true);
+  assert.equal(pos.itemSearchTerm, '');
 });
 
 test('a scan for a sale left during its lookup adds nothing and clears its code', async () => {

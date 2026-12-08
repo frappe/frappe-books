@@ -36,6 +36,10 @@ _Avoid_: base unit, UOM
 **Invoice–transfer link**:
 An invoice and the stock transfer that moves its stock, either the one it bills or the one made automatically when it is submitted.
 
+**Stock shortfall**:
+How much of an item, or of one of its batches, a sale's rows together need beyond the stock where its **Stock transfer** would take them from, at the sale's posting time.
+_Avoid_: insufficient stock, insufficient quantity
+
 **Stock posting**:
 A transfer's stock ledger entries, their FIFO costs and the general ledger entries for them, including the later entries they restate.
 _Avoid_: stock entry

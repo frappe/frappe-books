@@ -23,9 +23,10 @@ def get_stock_location(doctype: str, is_pos: bool = False) -> str | None:
 
 
 def get_stock_quantities(
-	location: str | None = None, items: list[str] | None = None, date: str | None = None
+	location: str | None = None, items: list[str] | None = None, date: str | None = None, as_user: bool = True
 ) -> list[dict]:
-	"""Return the stock of each item and batch, at the location and up to the date when given."""
+	"""Return the stock of each item and batch, at the location and up to the date when given; `as_user` sees
+	only the stock the user may read."""
 	filters = {}
 	if location:
 		filters["location"] = location
@@ -33,7 +34,8 @@ def get_stock_quantities(
 		filters["item"] = ["in", items]
 	if date:
 		filters["date"] = ["<=", get_datetime(date)]
-	return frappe.get_list(
+	read = frappe.get_list if as_user else frappe.get_all
+	return read(
 		LEDGER,
 		filters=filters,
 		fields=["item", "batch", {"SUM": "quantity", "as": "quantity"}],
@@ -104,9 +106,16 @@ def _batch_stock(rows, location):
 	return {(row.item, row.batch): as_decimal(row.quantity) for row in stock}
 
 
-def validate_pos_stock(rows):
-	"""Reject a POS sale of a tracked item without a batch that the POS location has none of, as the POS does."""
-	required, available = _sale_stock(rows, None, is_pos=True)
+def validate_pos_stock(invoice):
+	"""Reject a POS sale of a tracked item without a batch that the POS location has none of, as the POS does.
+
+	Read as the system: the rule binds every cashier, whatever stock they may read.
+	"""
+	required = _tracked_quantities(invoice.items, as_user=False)
+	if not required:
+		return
+	items = sorted({item for item, _batch in required})
+	available = _available(get_stock_quantities(default_location(invoice), items, as_user=False))
 	for item, batch in required:
 		if not batch and available[item, batch] <= 0:
 			frappe.throw(_("Item {0} is out of stock (quantity is zero)").format(item))
@@ -122,14 +131,14 @@ def _sale_stock(rows, date, is_pos):
 	return required, _available(stock)
 
 
-def _tracked_quantities(rows):
-	"""Sum the rows' quantities of stock-tracked items by item and batch."""
+def _tracked_quantities(rows, as_user=True):
+	"""Sum the rows' quantities of stock-tracked items by item and batch; `as_user` sees only the items the user
+	may read."""
 	names = sorted({row.get("item") for row in rows if row.get("item")})
 	if not names:
 		return {}
-	tracked = set(
-		frappe.get_list("Books Item", filters={"name": ["in", names], "track_item": 1}, pluck="name")
-	)
+	read = frappe.get_list if as_user else frappe.get_all
+	tracked = set(read("Books Item", filters={"name": ["in", names], "track_item": 1}, pluck="name"))
 	quantities = defaultdict(float)
 	for row in rows:
 		if row.get("item") in tracked:

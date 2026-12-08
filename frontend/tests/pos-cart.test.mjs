@@ -413,6 +413,12 @@ test('a rate or discount the server price check refuses is undone', async (t) =>
     /cannot exceed the row rate/
   );
   assert.equal(row.discount_amount.float, 0);
+  // The server previews the sale as edited before it checks the row.
+  const check = requests.findLast(({ body }) => body.method === 'check_prices');
+  assert.equal(check.body.kwargs.row, row.name);
+  assert.ok(
+    check.body.kwargs.changed.includes(`items.${row.name}.discount_amount`)
+  );
 });
 
 test('every cashier edit waits for the server, and a refused one leaves the row as it was', async () => {

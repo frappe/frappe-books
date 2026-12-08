@@ -65,6 +65,21 @@ export function setCartUnit(row: SalesInvoiceItem, unit: string) {
   );
 }
 
+/**
+ * Sells a cart row from another batch, if the POS location has what the
+ * item's rows from it then need. The server picks serial numbers again.
+ */
+export function setCartBatch(row: SalesInvoiceItem, batch: string) {
+  return editCart(getSale(row), () =>
+    changeRow(row, ['batch_no', 'serial_no'], async () => {
+      await row.set('batch_no', batch);
+      const sale = getSale(row);
+      const rows = getItemRows(sale, row.item_code, batch);
+      await validateStock(sale, row.item_code as string, batch, rows);
+    })
+  );
+}
+
 /** Sets a cart row's serial numbers, one per line; they must cover its quantity. */
 export function setCartSerialNumbers(
   row: SalesInvoiceItem,

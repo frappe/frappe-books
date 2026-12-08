@@ -73,6 +73,10 @@ export function setCartUnit(row: SalesInvoiceItem, unit: string) {
 export function setCartBatch(row: SalesInvoiceItem, batch: string) {
   return editCart(getSale(row), () =>
     changeRow(row, ['batch_no', 'serial_no'], async () => {
+      if (!batch) {
+        throw new ValidationError(t`Please select a batch first`);
+      }
+
       await row.set('batch_no', batch);
       // A return brings stock back.
       if (!row.isReturn) {

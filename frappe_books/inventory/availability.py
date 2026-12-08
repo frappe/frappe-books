@@ -42,6 +42,9 @@ def stock_shortfalls(invoice, groups=None, as_user=False) -> list[dict]:
 
 	`as_user` sees only the items and stock the user may read.
 	"""
+	if invoice.get("return_against"):
+		# A return brings stock back.
+		return []
 	location = default_location(invoice)
 	required = {
 		(item, location, batch): quantity
@@ -55,8 +58,8 @@ def stock_shortfalls(invoice, groups=None, as_user=False) -> list[dict]:
 		{
 			"item_code": item,
 			"batch_no": batch or None,
-			"required": needed,
-			"available": held,
+			"required": flt(needed, precision),
+			"available": flt(held, precision),
 			"shortfall": flt(needed - held, precision),
 			"message": insufficient_stock_message(item, location, batch, held, needed),
 		}
@@ -102,8 +105,10 @@ def validate_pos_stock(invoice):
 
 
 def _stock_date(invoice):
-	"""When a sale's transfer takes its stock: at its posting time. A quote ships later, so now."""
-	if not invoice.get("posting_date"):
+	"""When a sale's transfer takes its stock: at its posting time. A POS sale is dated at checkout, so until
+	it is submitted it takes stock now, as does a quote, which ships later."""
+	is_pos_draft = invoice.get("is_pos") and getattr(invoice, "_action", None) != "submit"
+	if is_pos_draft or not invoice.get("posting_date"):
 		return now_datetime()
 	return posting_datetime(invoice.posting_date, invoice.posting_time)
 

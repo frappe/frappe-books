@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 import frappe
-from frappe.utils import flt, get_datetime
+from frappe.utils import get_datetime
 
 from frappe_books.accounting.money import as_decimal
 
@@ -27,6 +27,8 @@ def stock_levels(items, location=None, date=None, *, as_user=False):
 		filters=filters,
 		fields=["item_code", "batch_no", {"SUM": "actual_qty", "as": "actual_qty"}],
 		group_by="item_code, batch_no",
+		# A grouped column: the ledger's default order is not one.
+		order_by="item_code",
 	)
 	levels = defaultdict(as_decimal)
 	for row in rows:
@@ -36,15 +38,14 @@ def stock_levels(items, location=None, date=None, *, as_user=False):
 
 def shortages(required, date, *, as_user=False):
 	"""Map each (item, warehouse, batch) key of `required` that needs more than its stock at the date, as a
-	posting checks it, to its (required, available) quantities, at the ledger's precision."""
+	posting checks it, to its (required, available) quantities.
+
+	Both are sums of stored quantities, so they compare exactly: the ledger never goes below zero.
+	"""
 	available = available_quantities(required, date, as_user=as_user)
-	precision = frappe.get_precision(LEDGER, "actual_qty")
-	short = {}
-	for key, quantity in required.items():
-		needed, held = flt(quantity, precision), flt(available[key], precision)
-		if needed > held:
-			short[key] = (needed, held)
-	return short
+	return {
+		key: (quantity, available[key]) for key, quantity in required.items() if quantity > available[key]
+	}
 
 
 def available_quantities(keys, date, *, as_user=False):
@@ -76,5 +77,6 @@ def _key_totals(keys, aggregate, field, posting, as_user):
 		},
 		fields=["item_code", "warehouse", "batch_no", {aggregate: field, "as": "value"}],
 		group_by="item_code, warehouse, batch_no",
+		order_by="item_code",
 	)
 	return (((row.item_code, row.warehouse, row.batch_no or ""), as_decimal(row.value)) for row in rows)

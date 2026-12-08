@@ -1,7 +1,7 @@
 import frappe
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, now_datetime, nowdate
 
 from frappe_books.frappe_books.doctype.books_delivery_note.books_delivery_note import make_sales_invoice
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import (
@@ -78,6 +78,28 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 		sale.update({"is_pos": 1, "posting_date": add_days(now_datetime(), -2).date()})
 
 		self.assertEqual(sale.get_stock_shortfalls(), [])
+
+	def test_a_pos_sale_is_priced_for_its_stock_check_as_at_checkout(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		pen = self.make_item(is_stock_item=1)
+		seed_stock(pen, quantity=5, rate=10, date=add_days(now_datetime(), -3))
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+		frappe.get_doc(
+			{
+				"doctype": "Books Pricing Rule",
+				"title": "Free pen from today",
+				"items": [{"item_code": pen, "uom": "Unit"}],
+				"price_or_product_discount": "Product",
+				"free_item": pen,
+				"free_qty": 1,
+				"free_item_uom": "Unit",
+				"priority": "10",
+				"valid_from": nowdate(),
+			}
+		).insert()
+		sale = self._rows_sale([(pen, None, 5)], posting=add_days(now_datetime(), -2), is_pos=1)
+
+		self.assertEqual([row["required"] for row in sale.get_stock_shortfalls()], [6])
 
 	def test_a_sale_billing_its_delivery_note_needs_no_stock_again(self):
 		ink = self.make_item(is_stock_item=1, has_batch_no=1)

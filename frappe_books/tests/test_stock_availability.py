@@ -3,9 +3,13 @@ from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
+from frappe_books.frappe_books.doctype.books_delivery_note.books_delivery_note import make_sales_invoice
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import (
 	make_batch,
 	seed_stock,
+)
+from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchase_receipt import (
+	set_inventory_accounts,
 )
 from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import (
 	movement_values,
@@ -68,15 +72,29 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 	def test_a_pos_sale_counts_the_stock_there_is_at_checkout(self):
 		pen = self.make_item(is_stock_item=1)
 		seed_stock(pen, quantity=5, rate=10)
-		sale = self._rows_sale([(pen, None, 5)], posting=add_days(now_datetime(), -2), is_pos=1)
 		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+		sale = self._sale(pen, None, quantity=5)
+		sale.update({"is_pos": 1, "posting_date": add_days(now_datetime(), -2).date()})
 
-		self.assertEqual(stock_shortfalls(sale), [])
+		self.assertEqual(sale.get_stock_shortfalls(), [])
+
+	def test_a_sale_billing_its_delivery_note_needs_no_stock_again(self):
+		ink = self.make_item(is_stock_item=1, has_batch_no=1)
+		batch = make_batch(ink)
+		seed_stock(ink, quantity=12, rate=10, batch=batch)
+		stock = make_account("Shipped Stock", account_type="Stock").name
+		set_inventory_accounts(stock, make_account("Shipped", root_type="Liability").name, self.income)
+		row = {"item_code": ink, "batch_no": batch, "warehouse": "Stores", "qty": 6, "rate": 25}
+		customer = make_customer(make_account("Receivable", account_type="Receivable").name).name
+		note = frappe.get_doc({"doctype": "Books Delivery Note", "customer": customer, "items": [row, row]})
+		note.insert().submit()
+
+		make_sales_invoice(note.name).insert()
 
 	def test_a_sale_lacks_stock_by_the_quantities_its_precision_shows(self):
 		pen = self.make_item(is_stock_item=1)
 		seed_stock(pen, quantity=5, rate=10)
-		unit = 10 ** -frappe.get_precision("Books Sales Invoice Item", "stock_qty")
+		unit = 10 ** -frappe.get_precision("Books Stock Ledger Entry", "actual_qty")
 
 		self.assertEqual(stock_shortfalls(self._rows_sale([(pen, None, 5 + unit * 0.4)])), [])
 		shortfalls = stock_shortfalls(self._rows_sale([(pen, None, 5 + unit * 0.6)]))

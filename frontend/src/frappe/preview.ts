@@ -61,8 +61,8 @@ export class PreviewTracker {
   /** Counts the times the saved values replaced the edited ones; see `stamp`. */
   generation = 0;
   cancelScheduled?: () => void;
-  /** Settles once a change that previews wait for is done; see `hold`. */
-  held?: Promise<void>;
+  /** The changes that previews wait for; see `hold`. */
+  holds = new Set<Promise<void>>();
 
   /** The server has not yet worked out the values of the last edit, and no preview failed since. */
   get isCalculating(): boolean {
@@ -128,7 +128,18 @@ export class PreviewTracker {
 
     this.isDue = true;
     this.error = undefined;
-    this.cancelScheduled = previewScheduler(() => doc.startPreview());
+    this.arm(doc);
+  }
+
+  /** Sets the timer; one that goes off during a hold sets it again, as the held change may yet be undone. */
+  arm(doc: FrappeDoc) {
+    this.cancelScheduled = previewScheduler(() => {
+      if (this.holds.size) {
+        this.arm(doc);
+      } else {
+        void doc.startPreview();
+      }
+    });
   }
 
   unschedule() {
@@ -138,13 +149,13 @@ export class PreviewTracker {
 
   /** See `FrappeDoc.holdPreviews`. */
   async hold<T>(change: () => Promise<T>): Promise<T> {
-    const outer = this.held;
     let release!: () => void;
-    this.held = new Promise((resolve) => (release = resolve));
+    const held = new Promise<void>((resolve) => (release = resolve));
+    this.holds.add(held);
     try {
       return await change();
     } finally {
-      this.held = outer;
+      this.holds.delete(held);
       release();
     }
   }
@@ -191,8 +202,8 @@ export class PreviewTracker {
 
   /** See `FrappeDoc.preview`. */
   async preview(doc: FrappeDoc, kwargs?: Record<string, unknown>) {
-    while (this.held) {
-      await this.held;
+    while (this.holds.size) {
+      await Promise.all(this.holds);
     }
 
     this.unschedule();

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadFrappeModels } from './helpers/frappeModels.mjs';
 import {
+  ClosePOSShiftModal,
   frappeModels,
   fyo,
   getSchema,
@@ -19,6 +20,11 @@ const openingShift = {
   opening_amounts: [{ name: 'oa-1', payment_method: 'Cash', amount: 200 }],
 };
 let openShift = null;
+let paymentMethods = [
+  { name: 'Cash', type: 'Cash' },
+  { name: 'Till', type: 'Cash' },
+  { name: 'Card', type: 'Bank' },
+];
 
 const requests = await loadFrappeModels(frappeModels, (request) => {
   const { path, body } = request;
@@ -27,13 +33,7 @@ const requests = await loadFrappeModels(frappeModels, (request) => {
   }
 
   if (path === '/api/method/frappe.client.get_list') {
-    return {
-      message: [
-        { name: 'Cash', type: 'Cash' },
-        { name: 'Till', type: 'Cash' },
-        { name: 'Card', type: 'Bank' },
-      ],
-    };
+    return { message: paymentMethods };
   }
 
   if (path.endsWith('/Books Pos Opening Shift/SHIFT-1')) {
@@ -195,4 +195,18 @@ test('a new shift starts with its cash count, with no edit to ask about on unloa
   );
   // Earlier tests leave edited documents open, so check this one's own edits.
   assert.equal(shift._edits, 0);
+});
+
+test('a shift closing counts the payment methods as they are now', async (t) => {
+  const methods = paymentMethods;
+  t.after(() => (paymentMethods = methods));
+  const shift = posShift.usePOSShift();
+  paymentMethods = methods.filter(({ name }) => name !== 'Till');
+  await shift.refresh();
+  assert.deepEqual(shift.cashMethods, ['Cash']);
+
+  // A cash method added while the POS stays open.
+  paymentMethods = methods;
+  await ClosePOSShiftModal.methods.prepareShift.call({ shift });
+  assert.deepEqual(shift.cashMethods, ['Cash', 'Till']);
 });

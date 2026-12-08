@@ -256,6 +256,12 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed the row amount with taxes"):
 			_preview(after_tax)
 
+	def test_a_row_without_an_item_yet_does_not_stop_the_preview(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_discounts_and_margin", 1)
+		rows = [{"item_code": self.item.name, "qty": 1}, {"qty": 1, "discount_amount": 5}]
+
+		self.assertEqual(_preview(self._draft(rows))["items"][0]["price_list_rate"], 100)
+
 	def test_a_tax_row_edit_works_its_amount_out_again(self):
 		tax = make_account("Preview Row Tax", root_type="Liability", account_type="Tax").name
 		row = {

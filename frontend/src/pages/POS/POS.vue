@@ -338,6 +338,8 @@ export default defineComponent({
       isMenuOpen: false,
 
       itemSearchTerm: '',
+      // Counts the cashier's search edits, so a scan clears only its own code.
+      searchEdits: 0,
       selectedItemGroup: '',
 
       itemQtyMap: {} as ItemQtyMap,
@@ -572,6 +574,7 @@ export default defineComponent({
     async handleItemSearch(searchTerm: string | null, addItem = false) {
       const code = searchTerm ?? '';
       this.itemSearchTerm = code;
+      const edit = ++this.searchEdits;
       const sale = this.sinvDoc;
       const scanned = addItem && (await getScannedItem(code, this.itemQtyMap));
       if (!scanned) {
@@ -585,7 +588,7 @@ export default defineComponent({
       }
 
       // Text typed or scanned meanwhile stays.
-      if (this.itemSearchTerm === code) {
+      if (this.searchEdits === edit) {
         this.itemSearchTerm = '';
       }
     },

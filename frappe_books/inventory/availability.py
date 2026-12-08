@@ -5,7 +5,7 @@ from frappe import _
 from frappe.utils import flt, get_datetime
 
 from frappe_books.accounting.money import as_decimal, plain_number
-from frappe_books.inventory.invoice_transfer import default_location
+from frappe_books.inventory.invoice_transfer import billed_transfer, default_location
 
 LEDGER = "Books Stock Ledger Entry"
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
@@ -63,6 +63,9 @@ def validate_sale_batch_stock(invoice):
 	if invoice.transaction_type not in ("sales", "quote") or invoice.get("return_against"):
 		return
 	if not frappe.db.get_single_value("Books Inventory Settings", "enable_batches"):
+		return
+	# The shipment it bills has already moved its stock.
+	if billed_transfer(invoice):
 		return
 	rows = _edited_batch_rows(invoice)
 	if not rows:

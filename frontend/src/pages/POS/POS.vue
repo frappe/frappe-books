@@ -472,20 +472,13 @@ export default defineComponent({
     },
   },
 
-  async mounted() {
-    await this.loadPOS();
-  },
+  // The page is kept alive, so it activates as it first opens too.
   async activated() {
     toggleSidebar(false);
-    await this.shift.refresh();
-    await this.loadPOSProfile();
-    validateIsPosSettingsSet(this.posProfile as POSProfile | null);
-    await this.setDefaultCustomer();
     this.setShortcuts();
     this.addQuickQtyListeners();
-
-    await this.setItemQtyMap();
-    await this.setItems();
+    await this.loadPOS();
+    validateIsPosSettingsSet(this.posProfile as POSProfile | null);
   },
   async beforeRouteLeave() {
     this.closeAllModals();

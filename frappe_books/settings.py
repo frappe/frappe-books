@@ -1,4 +1,6 @@
+import json
 import re
+from functools import cache
 
 import frappe
 from frappe import _
@@ -49,11 +51,18 @@ def require_feature(fieldname):
 		frappe.throw(_("{0} is turned off in {1}.").format(label, _(settings)))
 
 
-def require_features(doc, features):
-	"""Reject a document that sets a field, as `{fieldname: feature}`, whose feature is off."""
-	for fieldname, feature in features.items():
+def require_features(doc):
+	"""Reject a document that sets a field whose feature is off, as the Books app hides it then."""
+	for fieldname, feature in feature_fields().get(doc.doctype, {}).items():
 		if doc.get(fieldname):
 			require_feature(feature)
+
+
+@cache
+def feature_fields() -> dict:
+	"""The fields each doctype offers only while their feature is on, by fieldname; /books hides them too."""
+	with open(frappe.get_app_path("frappe_books", "data", "feature_fields.json")) as file:
+		return json.load(file)
 
 
 def validate_one_way_switches(doc, fieldnames):

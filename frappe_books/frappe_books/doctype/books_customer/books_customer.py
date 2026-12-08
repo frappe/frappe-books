@@ -48,7 +48,7 @@ class BooksCustomer(PartyController):
 		self.loyalty_points = 0 if self.is_new() else get_available_points(self.name)
 
 	def validate(self):
-		require_features(self, {"loyalty_program": "enable_loyalty_point_program"})
+		require_features(self)
 		super().validate()
 
 	def after_insert(self):

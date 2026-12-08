@@ -229,14 +229,12 @@ export abstract class Invoice extends FrappeDoc {
     };
   }
 
-  /** Rules of the fields invoices have and quotes lack: follow-ups on submit, and returns. */
+  /** Rules of the fields invoices have and quotes lack: follow-ups on submit. */
   get postingHidden(): HiddenMap {
     return {
       make_auto_payment: () => !this.autoPaymentAccount,
       make_auto_stock_transfer: () =>
         this.isInventoryOff || !this.autoStockTransferLocation,
-      return_against: () =>
-        !this.fyo.isFeatureOn('enable_invoice_returns') && !this.return_against,
     };
   }
 

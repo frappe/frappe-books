@@ -232,11 +232,6 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")
-INVOICE_FEATURES = {
-	"return_against": "enable_invoice_returns",
-	"coupon_code": "enable_coupon_code",
-	"is_pos": "enable_point_of_sale",
-}
 
 
 class PostingInvoiceController(InvoiceController):
@@ -511,7 +506,7 @@ def _validate_total_sign(invoice):
 
 def _validate_features(invoice):
 	"""Reject what the Books app offers only while its feature is on."""
-	require_features(invoice, INVOICE_FEATURES)
+	require_features(invoice)
 	if invoice.party_type == "Books Lead":
 		require_feature("enable_lead")
 	if _has_manual_discount(invoice):

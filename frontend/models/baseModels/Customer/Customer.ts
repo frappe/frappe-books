@@ -39,11 +39,9 @@ export class Customer extends Party {
   lead_name?: string;
   declare loyalty_program?: string;
 
-  // Loyalty shows while the program is on.
+  // Points show with a program; feature_fields.json hides the program while it is off.
   hidden: HiddenMap = {
     ...this.hidden,
-    loyalty_program: () =>
-      !this.fyo.isFeatureOn('enable_loyalty_point_program'),
     loyalty_points: () => !this.loyalty_program,
   };
 

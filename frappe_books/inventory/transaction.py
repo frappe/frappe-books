@@ -154,7 +154,7 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 
 	def validate(self):
 		require_feature("enable_inventory")
-		require_features(self, {"return_against": "enable_invoice_returns"})
+		require_features(self)
 		validate_quantity_signs(self)
 		if self.transfer_type == "purchase" and not self.return_against:
 			create_series_batches(self.items)

@@ -16,15 +16,6 @@ from frappe_books.regional import validate_hsn_codes
 from frappe_books.series import INVALID_PREFIX_CHARACTERS, ITEM_SERIES, item_series_pattern, validate_pattern
 from frappe_books.settings import require_features
 
-# Item fields the Books app offers only while their feature is on.
-ITEM_FEATURES = {
-	"is_stock_item": "enable_inventory",
-	"has_batch_no": "enable_batches",
-	"has_serial_no": "enable_serial_number",
-	"uoms": "enable_uom_conversions",
-	"item_group": "enable_item_group",
-}
-
 
 class BooksItem(Document):
 	# begin: auto-generated types
@@ -106,7 +97,7 @@ class BooksItem(Document):
 		self.set_missing_values()
 
 	def validate(self):
-		require_features(self, ITEM_FEATURES)
+		require_features(self)
 		self.validate_stock_settings()
 		self.validate_accounts()
 		validate_hsn_codes([self], "gst_hsn_code")

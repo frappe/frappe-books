@@ -91,7 +91,6 @@ export class SalesInvoice extends Invoice {
     ...this.salesHidden,
     ...this.postingHidden,
     stock_not_transferred: () => this.isInventoryOff,
-    coupon_code: () => !this.fyo.isFeatureOn('enable_coupon_code'),
     redeem_loyalty_points: () =>
       !this.redeem_loyalty_points && this.availableLoyaltyPoints <= 0,
   };

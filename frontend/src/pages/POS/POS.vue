@@ -727,12 +727,19 @@ export default defineComponent({
       await this.leaveSale(() => this.startReturn(invoiceName));
     },
     async startReturn(invoiceName: string) {
-      const invoice = await getFrappeDoc(ModelNameEnum.SalesInvoice, invoiceName);
-      this.sinvDoc = (await getMappedDoc(
-        invoice,
-        ModelNameEnum.SalesInvoice,
-        'make_return'
-      )) as SalesInvoice;
+      try {
+        const invoice = await getFrappeDoc(
+          ModelNameEnum.SalesInvoice,
+          invoiceName
+        );
+        this.sinvDoc = (await getMappedDoc(
+          invoice,
+          ModelNameEnum.SalesInvoice,
+          'make_return'
+        )) as SalesInvoice;
+      } catch (error) {
+        showToast({ type: 'error', message: getErrorMessage(error as Error) });
+      }
     },
     toggleView() {
       this.tableView = !this.tableView;

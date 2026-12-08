@@ -109,7 +109,7 @@ export function setPOSRowValue(
   }
 
   // The server keeps a percentage or an amount per unit, as ERPNext does,
-  // and its preview refuses a rate or discount a save would.
+  // and a POS sale's preview refuses a rate or discount a save would.
   return editCart(getSale(row), () =>
     changeRow(row, [field], () => row.set(field, value))
   );

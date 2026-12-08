@@ -190,14 +190,16 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 
 		`changed` names the fields the user edited since the last preview; what follows from them is
 		filled again. A POS sale's cart changes under its coupons, so its preview takes off the
-		ones that no longer apply, unless `check_coupons` asks why one does not.
+		ones that no longer apply, unless `check_coupons` asks why one does not. The cart undoes an edit
+		its preview refuses, so the preview refuses a rate or discount a save would.
 		"""
 		check_preview_permission(self)
 		self.set_number_series()
 		set_default_terms(self)
 		self.follow_edits(Edits(changed))
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
-		validate_prices(self)
+		if self.get("is_pos"):
+			validate_prices(self)
 
 	def follow_edits(self, edits):
 		"""Clear what follows from the edited fields, so that `calculate` fills it again.
@@ -527,12 +529,8 @@ def _validate_row(row):
 
 
 def validate_prices(invoice):
-	"""Rates and discounts within what a save keeps. The preview checks them too, so an edit is refused as
-	it is typed."""
-	# A row without an item yet has no rate to check against; a save refuses it.
-	for row in invoice.get("items", []):
-		if not row.item_code:
-			continue
+	"""Rates and discounts within what a save keeps."""
+	for row in invoice.items:
 		if as_decimal(row.price_list_rate) < 0:
 			frappe.throw(_("Item rate cannot be negative."))
 		_validate_row_discount(invoice, row)
@@ -544,9 +542,10 @@ def _validate_row_discount(invoice, row):
 	if not 0 <= as_decimal(row.discount_percentage) <= 100:
 		frappe.throw(_("Item discount percent must be between 0 and 100."))
 	discount = as_decimal(row.discount_amount)
-	# A discount after tax is a share of the taxed amount, which can be more than the rate.
-	limit = None if invoice.discount_after_tax else as_decimal(row.price_list_rate)
-	if discount < 0 or (limit is not None and discount > limit):
+	# A discount after tax is a share of the taxed amount, which can be more than the rate. A percentage of
+	# up to 100 cannot take more than the rate, though its amount is rounded to the currency.
+	has_limit = not invoice.discount_after_tax and not as_decimal(row.discount_percentage)
+	if discount < 0 or (has_limit and discount > as_decimal(row.price_list_rate)):
 		frappe.throw(_("Item discount amount cannot exceed the row rate."))
 
 

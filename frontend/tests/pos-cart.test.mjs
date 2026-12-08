@@ -14,6 +14,7 @@ const tea = 'Demo - Tea';
 const flour = 'Demo - Flour';
 const coffee = 'Demo - Coffee Beans';
 const rice = 'Demo - Rice';
+const sugar = 'Demo - Sugar';
 const service = 'Demo - Gift Wrapping';
 const batch = 'DEMO-COFFEE-2026';
 const items = {
@@ -26,6 +27,7 @@ const items = {
   },
   [coffee]: { is_stock_item: 1, has_batch_no: 1, stock_uom: 'Unit' },
   [rice]: { is_stock_item: 1, stock_uom: 'Kg' },
+  [sugar]: { is_stock_item: 1, stock_uom: 'Kg' },
   [service]: { is_stock_item: 0, stock_uom: 'Unit' },
 };
 
@@ -40,6 +42,8 @@ let isGoingOffline = false;
 let isOffline = false;
 /** Runs as the server checks stock, like a preview answered meanwhile. */
 let onStockCheck;
+/** Runs as the server answers any request. */
+let onRequest;
 const sales = [];
 const requests = await loadFrappeModels(
   frappeModels,
@@ -48,6 +52,7 @@ const requests = await loadFrappeModels(
       return { status: 502, body: {} };
     }
 
+    onRequest?.();
     const name = decodeURIComponent(path.split('/Books Item/')[1] ?? '');
     if (name) {
       return { data: { name, ...items[name] } };
@@ -529,17 +534,26 @@ test('a quantity refused for stock gives back serial numbers a preview picked fo
   assert.deepEqual([row.stock_qty, row.serial_no], [1, 'S1']);
 });
 
-test('no preview applies a quantity while its stock is checked', async (t) => {
-  stock = { [tea]: 3 };
+test('no preview applies a quantity while its item and stock are checked', async (t) => {
+  stock = { [sugar]: 3 };
   setUOMConversions(false);
-  const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
+  // Sugar is in no earlier test, so the check loads the item first.
+  const sale = makeSale([{ item_code: sugar, stock_qty: 1 }]);
   let scheduled;
   setPreviewScheduler((preview) => {
     scheduled = preview;
     return () => (scheduled = undefined);
   });
-  t.after(() => setPreviewScheduler(manualScheduler));
-  onStockCheck = () => scheduled?.();
+  // Each answer lets a scheduled preview run, as a slow one would.
+  onRequest = () => {
+    const preview = scheduled;
+    scheduled = undefined;
+    preview?.();
+  };
+  t.after(() => {
+    onRequest = undefined;
+    setPreviewScheduler(manualScheduler);
+  });
 
   await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
   assert.ok(requests.every((request) => getSentQuantity(request) !== 4));

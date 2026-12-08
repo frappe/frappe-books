@@ -1107,6 +1107,11 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     this._preview.schedule(this);
   }
 
+  /** Drops a scheduled preview; `schedulePreview` sets it again. */
+  unschedulePreview() {
+    this._preview.unschedule();
+  }
+
   /**
    * Previews now, e.g. as a form opens. A failure shows as a toast, unless
    * the document's form shows it, so the promise never rejects.

@@ -454,12 +454,17 @@ async function validateStock(
     return;
   }
 
+  // A preview meanwhile would apply the edit before stock allows it, and
+  // might drop the sale's coupon; it runs once the edit passes.
+  sale.unschedulePreview();
   const shortfall = (await getStockShortfalls(sale)).find(
     (row) => row.item_code === item && (row.batch_no ?? '') === (batch ?? '')
   );
   if (shortfall) {
     throw new ValidationError(shortfall.message);
   }
+
+  sale.schedulePreview();
 }
 
 function getSerialNumberCount(row: SalesInvoiceItem): number {

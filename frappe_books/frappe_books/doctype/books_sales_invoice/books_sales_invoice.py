@@ -10,10 +10,11 @@ from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.accounting.payment import map_invoice_payment
 from frappe_books.commerce import loyalty, pos_checkout, pricing
 from frappe_books.commerce.pos import pos_profile
-from frappe_books.inventory.availability import validate_pos_stock
+from frappe_books.inventory.availability import stock_shortfalls, validate_pos_stock
 from frappe_books.inventory.invoice_transfer import default_location, map_invoice_transfer
 from frappe_books.inventory.serial_numbers import fill_serial_numbers, serial_number_count
-from frappe_books.permissions import sells_only_at_pos
+from frappe_books.inventory.units import populate_units
+from frappe_books.permissions import check_preview_permission, sells_only_at_pos
 from frappe_books.preview import Edits
 from frappe_books.returns import map_return
 
@@ -147,6 +148,14 @@ class BooksSalesInvoice(PostingInvoiceController):
 				):
 					row.serial_no = None
 			fill_serial_numbers(self.items, default_location(self))
+
+	@frappe.whitelist()
+	def get_stock_shortfalls(self):
+		"""Return what the sale's rows, as edited, need beyond the stock where it ships from, of what the user may
+		read."""
+		check_preview_permission(self)
+		populate_units(self.items)
+		return stock_shortfalls(self, as_user=True)
 
 	def before_validate(self):
 		if self.return_against:

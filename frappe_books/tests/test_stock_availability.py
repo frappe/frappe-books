@@ -27,6 +27,7 @@ from frappe_books.tests.accounting import (
 	make_customer,
 	make_item,
 	make_warehouse,
+	posting_values,
 )
 
 NO_ROLE_USER = "books-availability-no-role@example.com"
@@ -91,14 +92,33 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 
 		make_sales_invoice(note.name).insert()
 
-	def test_a_sale_lacks_stock_by_the_quantities_its_precision_shows(self):
+	def test_a_backdated_sale_cannot_take_stock_that_left_after_it(self):
 		pen = self.make_item(is_stock_item=1)
-		seed_stock(pen, quantity=5, rate=10)
-		unit = 10 ** -frappe.get_precision("Books Stock Ledger Entry", "actual_qty")
+		seed_stock(pen, quantity=5, rate=10, date=add_days(now_datetime(), -3))
+		row = {"item_code": pen, "s_warehouse": "Stores", "qty": 4, "basic_rate": 10}
+		issue = movement_values("Material Issue", [row])
+		frappe.get_doc({**issue, **posting_values(add_days(now_datetime(), -1))}).insert().submit()
+		sale = self._rows_sale([(pen, None, 3)], posting=add_days(now_datetime(), -2))
 
-		self.assertEqual(stock_shortfalls(self._rows_sale([(pen, None, 5 + unit * 0.4)])), [])
-		shortfalls = stock_shortfalls(self._rows_sale([(pen, None, 5 + unit * 0.6)]))
-		self.assertEqual([row["shortfall"] for row in shortfalls], [unit])
+		# The transfer would leave the later issue short, so the sale gets only the lowest later balance.
+		self.assertEqual([(row["available"], row["shortfall"]) for row in stock_shortfalls(sale)], [(1, 2)])
+
+	def test_a_return_takes_no_stock(self):
+		pen = self.make_item(is_stock_item=1)
+		sale = self._rows_sale([(pen, None, 2)])
+		sale.return_against = "SINV-RETURNED"
+
+		self.assertEqual(stock_shortfalls(sale), [])
+
+	def test_a_pos_draft_saves_with_stock_received_after_it_was_started(self):
+		ink = self.make_item(is_stock_item=1, has_batch_no=1)
+		batch = make_batch(ink)
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+		sale = self._sale(ink, batch, quantity=1)
+		sale.update({"is_pos": 1, **posting_values(add_days(now_datetime(), -1))})
+		seed_stock(ink, quantity=1, rate=10, batch=batch)
+
+		sale.insert()
 
 	def test_sale_shortfalls_are_given_from_the_rows_as_edited_to_its_editors(self):
 		pen = self.make_item(is_stock_item=1)
@@ -195,6 +215,19 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 			validate_pos_stock,
 			self._rows_sale([(pen, None, 2)], is_pos=1),
 		)
+
+	def test_a_cashier_is_told_only_of_stock_they_may_read(self):
+		pen = self.make_item(is_stock_item=1)
+		seed_stock(pen, quantity=1, rate=10)
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+		cashier = ensure_user(CASHIER, "Books Cashier")
+		add_user_permission("Books Warehouse", make_warehouse("Back Room").name, cashier)
+		sale = self._sale(pen, None, quantity=1)
+		sale.is_pos = 1
+
+		self.assertEqual(sale.get_stock_shortfalls(), [])
+		with self.set_user(cashier):
+			self.assertEqual([row["available"] for row in sale.get_stock_shortfalls()], [0])
 
 	def test_the_pos_stock_check_counts_stock_the_cashier_cannot_read(self):
 		pen = self.make_item(is_stock_item=1)

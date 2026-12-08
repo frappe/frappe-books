@@ -26,6 +26,8 @@ const items = {
 let stock = {};
 /** A message the server's next preview refuses with. */
 let refusal;
+/** The free row a pricing rule adds to each preview, if any. */
+let freeRow;
 /** The network goes down as the server refuses that preview. */
 let isGoingOffline = false;
 let isOffline = false;
@@ -289,6 +291,21 @@ test('a new cart row needs its item in stock and leaves its price to the server'
     `items.${row}.item_code`,
     `items.${row}.qty`,
   ]);
+});
+
+test('a cart edit needs stock for the free rows pricing adds with it', async () => {
+  stock = { [tea]: 2 };
+  setUOMConversions(false);
+  freeRow = { item_code: tea, qty: 1, stock_qty: 1 };
+  const sale = makeSale();
+  try {
+    await assert.rejects(
+      posCart.addToCart(sale, { name: tea }, 2),
+      /Available: 2; required: 3\./
+    );
+  } finally {
+    freeRow = undefined;
+  }
 });
 
 test('fast taps add to one cart row, within the stock', async () => {
@@ -677,7 +694,8 @@ function previewSale(document) {
   ) {
     // It also fills the checks a preview sends empty.
     const filled = { make_auto_payment: 0, make_auto_stock_transfer: 1 };
-    return { docs: [{ ...document, ...filled, items }] };
+    const free = freeRow ? [{ ...freeRow, is_free_item: 1 }] : [];
+    return { docs: [{ ...document, ...filled, items: [...items, ...free] }] };
   }
 
   const message = `Quantity of ${tea} must be a whole number of Unit.`;

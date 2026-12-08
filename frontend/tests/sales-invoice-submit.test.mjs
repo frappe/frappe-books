@@ -31,8 +31,8 @@ async function submitShortInvoice(makeDeliveryNote) {
   };
   let submitted;
   stubFrappe(({ path, body }) => {
-    if (path.endsWith('get_sale_shortfalls')) {
-      return { message: [{ item_code: 'Pen', stock_qty: 1 }] };
+    if (body.method === 'get_stock_shortfalls') {
+      return { data: [{ item_code: 'Pen', shortfall: 1 }] };
     }
     submitted = body.document;
     return { docs: [{ ...body.document, docstatus: 1 }] };
@@ -82,10 +82,20 @@ test('the submit prompt tells the payment a sale or purchase makes', async () =>
       outstanding_amount: fyo.pesa(100),
     });
     clearTimeout(invoice._previewTimer);
-    Object.assign(invoice, { docstatus: 0, _notInserted: false, _dirty: false });
+    Object.assign(invoice, {
+      docstatus: 0,
+      _notInserted: false,
+      _dirty: false,
+    });
     await commonDocSubmit(invoice);
   }
 
-  assert.match(messages[0], /from account "Debtors" to account "Cash" on Submit/);
-  assert.match(messages[1], /from account "Bank" to account "Creditors" on Submit/);
+  assert.match(
+    messages[0],
+    /from account "Debtors" to account "Cash" on Submit/
+  );
+  assert.match(
+    messages[1],
+    /from account "Bank" to account "Creditors" on Submit/
+  );
 });

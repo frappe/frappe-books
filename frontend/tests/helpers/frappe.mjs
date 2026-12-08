@@ -60,7 +60,7 @@ await build({
       export * as posShift from './src/utils/posShift';
       export * as posStock from './models/inventory/posStock';
       export * as posItemSearch from './src/utils/posItemSearch';
-      export { getInsufficientItems } from './models/inventory/insufficientStock';
+      export { getStockShortfalls } from './models/inventory/stockShortfalls';
       export { Search } from './src/utils/search';
       export { useSearch } from './src/utils/useSearch';
       export { searcherKey } from './src/utils/injectionKeys';
@@ -210,7 +210,7 @@ export const {
   posShift,
   posStock,
   posItemSearch,
-  getInsufficientItems,
+  getStockShortfalls,
   Search,
   useSearch,
   searcherKey,

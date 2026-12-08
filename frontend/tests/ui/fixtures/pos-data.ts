@@ -201,7 +201,6 @@ function answer(path: string, body: Row, params: Row): unknown {
         ['warehouse', '=', body.location],
         ...(body.items ? [['item_code', 'in', body.items] as Filter] : []),
       ]),
-    get_sale_shortfalls: () => [],
     get_loyalty_program_details_with_points: () => ({
       loyalty_points:
         getRecord('Books Customer', body.customer)?.loyalty_points ?? 0,
@@ -210,6 +209,10 @@ function answer(path: string, body: Row, params: Row): unknown {
   const answerMethod = methods[method] ?? methods[method.split('.').pop()!];
   if (answerMethod) {
     return { message: answerMethod() };
+  }
+
+  if (body.method === 'get_stock_shortfalls') {
+    return { data: [] };
   }
 
   if (method === 'run_doc_method') {

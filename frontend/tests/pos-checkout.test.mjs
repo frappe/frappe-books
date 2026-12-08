@@ -36,8 +36,8 @@ function respond({ path, body }) {
     const isMethods = body.doctype === 'Books Mode of Payment';
     return { message: isMethods ? paymentMethods : [{ parent: 'PAY-1001' }] };
   }
-  if (method === 'get_sale_shortfalls') {
-    return { message: [] };
+  if (body.method === 'get_stock_shortfalls') {
+    return { data: [] };
   }
   if (method === 'pay_pos_invoice') {
     return { message: ['PAY-2001'] };

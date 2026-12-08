@@ -53,11 +53,11 @@ const requests = await loadFrappeModels(
       return { message: 'POS Counter' };
     }
 
-    if (path.endsWith('.get_sale_shortfalls')) {
+    if (body.method === 'get_stock_shortfalls') {
       const hook = onStockCheck;
       onStockCheck = undefined;
       hook?.();
-      return { message: getShortfalls(body.items) };
+      return { data: getShortfalls(body.document.items) };
     }
 
     if (path.endsWith('run_doc_method')) {
@@ -273,15 +273,13 @@ test('a new cart row needs its item in stock and leaves its price to the server'
   const sale = makeSale();
   await assert.rejects(
     posCart.addToCart(sale, { name: tea }, 1),
-    /^ValidationError: Item Demo - Tea is out of stock/
+    /^ValidationError: Insufficient stock for Demo - Tea in POS Counter\. Available: 0; required: 1\.$/
   );
   assert.equal(sale.items.length, 0);
 
   requests.length = 0;
   await posCart.addToCart(sale, { name: service }, 2);
-  const shortfalls = requests.filter(({ path }) =>
-    path.endsWith('.get_sale_shortfalls')
-  );
+  const shortfalls = requests.filter(isStockCheck);
   assert.deepEqual(shortfalls, []);
   const sent = getSentRow(sale);
   assert.deepEqual([sent.item_code, sent.qty], [service, 2]);
@@ -637,8 +635,14 @@ function getLastSentRow() {
 }
 
 function getLastPreview() {
-  return requests.filter(({ path }) => path.endsWith('run_doc_method')).at(-1)
-    .body;
+  return requests
+    .filter(({ path }) => path.endsWith('run_doc_method'))
+    .filter((request) => !isStockCheck(request))
+    .at(-1).body;
+}
+
+function isStockCheck({ body }) {
+  return body.method === 'get_stock_shortfalls';
 }
 
 /**
@@ -683,13 +687,16 @@ function previewSale(document) {
   };
 }
 
-/** What the rows lack of each tracked item, or batch, at the POS location. */
+/** The server's stock shortfalls of the rows at the POS location, with its message. */
 function getShortfalls(rows) {
   const required = {};
-  for (const { item_code, batch_no, stock_qty } of rows) {
-    if (items[item_code].is_stock_item) {
-      const key = batch_no ? `${item_code}|${batch_no}` : item_code;
-      required[key] = (required[key] ?? 0) + stock_qty;
+  for (const row of rows) {
+    if (items[row.item_code]?.is_stock_item) {
+      const key = row.batch_no
+        ? `${row.item_code}|${row.batch_no}`
+        : row.item_code;
+      const quantity = row.stock_qty ?? row.qty * (row.conversion_factor || 1);
+      required[key] = (required[key] ?? 0) + quantity;
     }
   }
 
@@ -697,10 +704,15 @@ function getShortfalls(rows) {
     .filter(([key, quantity]) => quantity > (stock[key] ?? 0))
     .map(([key, quantity]) => {
       const [item, batch = null] = key.split('|');
+      const available = stock[key] ?? 0;
+      const batchText = batch ? ` for batch ${batch}` : '';
       return {
         item_code: item,
         batch_no: batch,
-        stock_qty: quantity - (stock[key] ?? 0),
+        required: quantity,
+        available,
+        shortfall: quantity - available,
+        message: `Insufficient stock for ${item} in POS Counter${batchText}. Available: ${available}; required: ${quantity}.`,
       };
     });
 }

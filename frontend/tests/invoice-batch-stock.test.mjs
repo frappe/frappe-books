@@ -75,38 +75,10 @@ test('a batch created from a sales row is a new batch of its item', async () => 
   });
 });
 
-test('a POS row checks its batch at the POS location', async () => {
-  const row = makeRow({ is_pos: true });
-  await assert.rejects(
-    row.validateBatchQuantity('B1', 3),
-    /Batch B1 only has 2 quantity available but 3 is required/
-  );
-  await row.validateBatchQuantity('B1', 2);
-  assert.deepEqual(getStockLocations(), [
-    ['Counter', ['Pen']],
-    ['Counter', ['Pen']],
-  ]);
-});
-
-test('returns may use any batch of the item and skip the stock check', async () => {
+test('returns may use any batch of the item', async () => {
   const row = makeRow({ return_against: 'SINV-1' });
   assert.deepEqual(await row.constructor.filters.batch_no(row), [
     ['item', '=', 'Pen'],
   ]);
-  await row.validateBatchQuantity('B1', 30);
   assert.deepEqual(requests, []);
-});
-
-test('a Qty in another unit checks its batch in stock units', async () => {
-  const row = makeRow();
-  Object.assign(row, {
-    batch_no: 'B1',
-    uom: 'Box',
-    conversion_factor: 2,
-  });
-  await assert.rejects(
-    row.set('qty', 2),
-    /Batch B1 only has 2 quantity available but 4 is required/
-  );
-  await row.set('qty', 1);
 });

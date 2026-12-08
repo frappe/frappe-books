@@ -4,16 +4,12 @@ import { loadFrappeModels } from './helpers/frappeModels.mjs';
 import { frappeModels, pos, posStock } from './helpers/frappe.mjs';
 
 const item = 'Demo - Coffee Beans';
-const service = 'Demo - Gift Wrapping';
 const flour = 'Demo - Flour';
-const tea = 'Demo - Tea';
 const batch = 'DEMO-COFFEE-2026';
 const inventory = 'POS Counter';
 
 const items = {
   [item]: { is_stock_item: 1, has_batch_no: 1, stock_uom: 'Unit' },
-  [service]: { is_stock_item: 0, has_batch_no: 0, stock_uom: 'Unit' },
-  [tea]: { is_stock_item: 1, has_batch_no: 0, stock_uom: 'Unit' },
   [flour]: {
     is_stock_item: 1,
     has_batch_no: 1,
@@ -34,21 +30,28 @@ beforeEach(() => stubServer());
 
 /**
  * Answers the item and stock availability requests from the ledger, with
- * `location` as where POS sales ship from.
+ * `location` as where POS sales ship from, and a sale's `shortfalls`.
  */
-function stubServer({ location = inventory, stock = ledger } = {}) {
+function stubServer({
+  location = inventory,
+  stock = ledger,
+  shortfalls = [],
+} = {}) {
   const requests = [];
   const methods = {
     get_stock_location: () => location,
     get_stock_quantities: ({ location, items }) =>
       getSums(stock, location, items),
-    get_sale_shortfalls: (args) => getShortfalls(args.items, stock, location),
   };
   server = async ({ path, body }) => {
     requests.push([path.split('/').pop(), body]);
     const name = decodeURIComponent(path.split('/Books Item/')[1] ?? '');
     if (name) {
       return { data: { name, ...items[name] } };
+    }
+
+    if (body.method === 'get_stock_shortfalls') {
+      return { data: shortfalls };
     }
 
     const method = methods[path.split('.').pop()];
@@ -81,100 +84,42 @@ test('stock sums come from the server at the POS location', async () => {
 
 test('checkout asks the server for the whole sale’s shortfalls in one request', async () => {
   const requests = stubServer();
-  const invoice = {
-    items: [{ item_code: item, batch_no: batch, stock_qty: 2 }],
-  };
-  await pos.validateSinv(invoice);
+  const sale = makeSale([{ item_code: item, batch_no: batch, stock_qty: 2 }]);
+  await pos.validateSinv(sale);
   assert.deepEqual(requests, [
     [
-      'frappe_books.inventory.availability.get_sale_shortfalls',
-      {
-        items: [{ item_code: item, batch_no: batch, stock_qty: 2 }],
-        is_pos: true,
-      },
+      'run_doc_method',
+      { method: 'get_stock_shortfalls', document: sale.getMethodDocument() },
     ],
   ]);
 });
 
-test('checkout accepts stocked batches and rejects stock held elsewhere', async () => {
-  const invoice = {
-    items: [{ item_code: item, batch_no: batch, stock_qty: 2 }],
-  };
-  await pos.validateSinv(invoice);
-
-  stubServer({ location: 'Empty Counter' });
-  await assert.rejects(
-    pos.validateSinv(invoice),
-    /Demo - Coffee Beans in Empty Counter.*Available: 0; required: 2/
-  );
-});
-
-test('checkout checks the selected batch instead of just total item stock', async () => {
+test('checkout refuses with the server’s first shortfall', async () => {
+  const message = (batchNo) =>
+    `Insufficient stock for ${item} in ${inventory} for batch ${batchNo}.`;
   stubServer({
-    stock: [
-      { item_code: item, batch_no: batch, warehouse: inventory, actual_qty: 1 },
+    shortfalls: [
+      { item_code: item, batch_no: batch, message: message(batch) },
       {
         item_code: item,
         batch_no: 'DEMO-COFFEE-2027',
-        warehouse: inventory,
-        actual_qty: 131,
+        message: message('DEMO-COFFEE-2027'),
       },
     ],
   });
-  const invoice = {
-    items: [{ item_code: item, batch_no: batch, stock_qty: 2 }],
-  };
-  await assert.rejects(
-    pos.validateSinv(invoice),
-    /POS Counter for batch DEMO-COFFEE-2026.*Available: 1; required: 2/
-  );
+  const sale = makeSale([{ item_code: item, batch_no: batch, stock_qty: 2 }]);
+  await assert.rejects(pos.validateSinv(sale), {
+    name: 'ValidationError',
+    message: message(batch),
+  });
 });
 
-test('checkout combines repeated item rows, including free items', async () => {
-  const invoice = {
-    items: [
-      { item_code: item, batch_no: batch, stock_qty: 3 },
-      { item_code: item, batch_no: batch, stock_qty: 2, is_free_item: true },
-    ],
-  };
-  await assert.rejects(
-    pos.validateSinv(invoice),
-    /batch DEMO-COFFEE-2026.*Available: 4; required: 5/
-  );
-});
-
-test('an item the POS location has none of is out of stock, the error the server gives first', async () => {
-  const invoice = {
-    items: [
-      { item_code: item, batch_no: batch, stock_qty: 5 },
-      { item_code: tea, stock_qty: 1 },
-    ],
-  };
-  await assert.rejects(
-    pos.validateSinv(invoice),
-    /^ValidationError: Item Demo - Tea is out of stock \(quantity is zero\)$/
-  );
-});
-
-test('checkout needs no stock of untracked items', async () => {
-  const invoice = {
-    items: [
-      { item_code: service, stock_qty: 99 },
-      { item_code: item, batch_no: batch, stock_qty: 2 },
-    ],
-  };
-  await pos.validateSinv(invoice);
-});
-
-test('fractional sales and returns do not produce false stock errors', async () => {
-  const invoice = {
-    items: [{ item_code: item, batch_no: batch, stock_qty: 0.5 }],
-  };
-  await pos.validateSinv(invoice);
-  invoice.return_against = 'Original Invoice';
-  invoice.items[0].stock_qty = -2;
-  const requests = stubServer({ stock: [] });
-  await pos.validateSinv(invoice);
+test('a return brings stock back, so checkout asks nothing about it', async () => {
+  const requests = stubServer();
+  const sale = makeSale([{ item_code: item, batch_no: batch, stock_qty: -2 }], {
+    return_against: 'Original Invoice',
+  });
+  await pos.validateSinv(sale);
   assert.deepEqual(requests, []);
 });
 
@@ -187,28 +132,21 @@ test('a row without an item or batch shows no batch stock and asks nothing', asy
 });
 
 test('checkout validates against the stock the server has now', async () => {
-  const invoice = {
-    items: [{ item_code: item, batch_no: batch, stock_qty: 2 }],
-  };
-  await pos.validatePOSCheckout(invoice);
-  stubServer({
-    stock: [
-      { item_code: item, batch_no: batch, warehouse: inventory, actual_qty: 1 },
-    ],
-  });
+  const sale = makeSale([{ item_code: item, batch_no: batch, stock_qty: 2 }]);
+  await pos.validatePOSCheckout(sale);
+  stubServer({ shortfalls: [{ message: 'Available: 1; required: 2.' }] });
   await assert.rejects(
-    pos.validatePOSCheckout(invoice),
+    pos.validatePOSCheckout(sale),
     /Available: 1; required: 2/
   );
 });
 
 test('a payment retry does not require stock that has already shipped', async () => {
   const requests = stubServer();
-  const invoice = {
+  const sale = makeSale([{ item_code: item, batch_no: batch, stock_qty: 2 }], {
     isSubmitted: true,
-    items: [{ item_code: item, batch_no: batch, stock_qty: 2 }],
-  };
-  await pos.validatePOSCheckout(invoice);
+  });
+  await pos.validatePOSCheckout(sale);
   assert.deepEqual(requests, []);
 });
 
@@ -237,28 +175,11 @@ function getSums(stock, location, items) {
     }));
 }
 
-/** What the rows lack of each tracked item, or batch, at the location, as the server sums them. */
-function getShortfalls(rows, stock, location) {
-  const required = new Map();
-  for (const row of rows.filter((row) => items[row.item_code]?.is_stock_item)) {
-    const key = JSON.stringify([row.item_code, row.batch_no ?? '']);
-    required.set(key, (required.get(key) ?? 0) + row.stock_qty);
-  }
-
-  return [...required].flatMap(([key, quantity]) => {
-    const [item, batch] = JSON.parse(key);
-    const available = stock
-      .filter((row) => row.warehouse === location && row.item_code === item)
-      .filter((row) => !batch || row.batch_no === batch)
-      .reduce((total, row) => total + row.actual_qty, 0);
-    return quantity > available
-      ? [
-          {
-            item_code: item,
-            batch_no: batch || null,
-            stock_qty: quantity - available,
-          },
-        ]
-      : [];
-  });
+/** A POS sale of the rows, which sends itself for the server's checks. */
+function makeSale(items, values = {}) {
+  return {
+    items,
+    ...values,
+    getMethodDocument: () => ({ doctype: 'Books Sales Invoice', items }),
+  };
 }

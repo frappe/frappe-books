@@ -54,6 +54,10 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
     return { data: { ...fill(body), name: `SINV-${1000 + inserted}` } };
   }
 
+  if (body.method === 'get_stock_shortfalls') {
+    return { data: [] };
+  }
+
   if (path.endsWith('run_doc_method')) {
     const docstatus = method === 'submit' ? 1 : 0;
     return { docs: [{ ...fill(body.document), docstatus }] };
@@ -68,7 +72,7 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
     return { message: { ...toSavedSale(), return_against: 'SINV-0900' } };
   }
 
-  if (method === 'get_list' || method === 'get_sale_shortfalls') {
+  if (method === 'get_list') {
     return { message: [] };
   }
 

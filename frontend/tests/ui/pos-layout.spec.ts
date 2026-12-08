@@ -253,7 +253,7 @@ test('a submitted invoice from Held offers only its payment', async ({
   page,
 }) => {
   await page.evaluate(() =>
-    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-PAID' })
+    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-DUE' })
   );
   const dialog = page.getByRole('dialog', { name: 'Payment' });
   await expect(

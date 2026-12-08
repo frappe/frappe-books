@@ -110,7 +110,7 @@ async function mount() {
     },
     /** Opens a saved sale, held unless `docstatus` says, as the Invoices sheet does. */
     openSavedInvoice(docstatus = 0) {
-      const name = docstatus ? 'SINV-2026-PAID' : 'SINV-2026-HELD';
+      const name = docstatus ? 'SINV-2026-DUE' : 'SINV-2026-HELD';
       return pos.posSale.resume(name);
     },
     fillCart() {

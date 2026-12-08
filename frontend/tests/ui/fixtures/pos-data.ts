@@ -107,11 +107,11 @@ const records: Record<string, Row[]> = {
       is_pos: 1,
     })),
     savedSale('SINV-2026-HELD', 0),
-    savedSale('SINV-2026-PAID', 1),
+    savedSale('SINV-2026-DUE', 1),
   ],
 };
 
-/** A saved sale of one item, as the server sends it, with every check. */
+/** A saved sale of one item, still due, as the server sends it, with every check. */
 function savedSale(name: string, docstatus: number) {
   const { name: item_code, standard_rate: rate } = items[0];
   return {
@@ -120,7 +120,7 @@ function savedSale(name: string, docstatus: number) {
     posting_date: '2026-09-06',
     posting_time: '11:00:00',
     grand_total: rate,
-    outstanding_amount: docstatus ? 0 : rate,
+    outstanding_amount: rate,
     docstatus,
     is_pos: 1,
     is_return: 0,

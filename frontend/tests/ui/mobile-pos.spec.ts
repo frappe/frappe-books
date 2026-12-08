@@ -209,7 +209,7 @@ test('a submitted invoice from Held offers only its payment', async ({
   page,
 }) => {
   await page.evaluate(() =>
-    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-PAID' })
+    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-DUE' })
   );
   await expect(page.getByRole('heading', { name: 'Payment' })).toBeVisible();
   await expect(
@@ -224,7 +224,7 @@ test('a submitted invoice offers nothing that changes its totals', async ({
   page,
 }) => {
   await page.evaluate(() =>
-    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-PAID' })
+    (window as any).posFixture.pos.resumeSale({ name: 'SINV-2026-DUE' })
   );
   await expect(
     page.getByRole('button', { name: 'Pay', exact: true })

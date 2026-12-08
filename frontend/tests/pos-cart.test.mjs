@@ -192,6 +192,15 @@ test('a batch change needs the stock of its rows and goes back when the POS loca
   await posCart.setCartBatch(row, other);
   assert.equal(row.batch_no, other);
   assert.equal(getLastSentRow().batch_no, other);
+
+  // A return brings stock back, so its batch needs none, even one sold below zero.
+  stock = { [`${coffee}|${other}`]: -5 };
+  const [returned] = makeSale(
+    [{ item_code: coffee, batch_no: batch, stock_qty: -1 }],
+    { return_against: 'SINV-1001' }
+  ).items;
+  await posCart.setCartBatch(returned, other);
+  assert.equal(returned.batch_no, other);
 });
 
 test('a cart quantity is checked by the stock quantity it converts to, and restored when refused', async () => {

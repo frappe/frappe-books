@@ -51,7 +51,7 @@ def require_feature(fieldname):
 		frappe.throw(_("{0} is turned off in {1}.").format(label, _(settings)))
 
 
-def require_features(doc):
+def require_features(doc, method=None):
 	"""Reject a document that sets a field whose feature is off, as the Books app hides it then."""
 	for fieldname, feature in feature_fields().get(doc.doctype, {}).items():
 		if doc.get(fieldname):

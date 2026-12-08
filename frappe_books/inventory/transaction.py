@@ -26,7 +26,7 @@ from frappe_books.preview import Edits, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
 from frappe_books.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.series import SeriesNamingMixin
-from frappe_books.settings import require_feature, require_features, set_default_terms
+from frappe_books.settings import require_feature, set_default_terms
 from frappe_books.status import StatusMixin
 
 # The row warehouse an issue or receipt uses, the default warehouse when empty, and the one it does not use.
@@ -154,7 +154,6 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 
 	def validate(self):
 		require_feature("enable_inventory")
-		require_features(self)
 		validate_quantity_signs(self)
 		if self.transfer_type == "purchase" and not self.return_against:
 			create_series_batches(self.items)

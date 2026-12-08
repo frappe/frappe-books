@@ -61,6 +61,7 @@ before_tests = [
 doc_events = {doctype: {"before_insert": "frappe_books.company.set_company"} for doctype in COMPANY_DOCTYPES}
 # Keeps the palette's index in step with saves while Frappe's update stops at ERPNext's search; see search.py.
 doc_events["*"] = {
+	"before_validate": "frappe_books.settings.require_features",
 	"on_update": "frappe_books.search.update_doc_index",
 	"on_trash": "frappe_books.search.delete_doc_index",
 }

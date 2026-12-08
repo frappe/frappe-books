@@ -47,7 +47,7 @@ from frappe_books.preview import Edits, clear_followers, clear_row_followers
 from frappe_books.regional import validate_hsn_codes
 from frappe_books.returns import set_quantity_signs, validate_quantity_signs
 from frappe_books.series import SeriesNamingMixin
-from frappe_books.settings import require_feature, require_features, set_default_terms
+from frappe_books.settings import require_feature, set_default_terms
 from frappe_books.status import StatusMixin
 
 # The details a row takes from its item.
@@ -504,7 +504,6 @@ def _validate_total_sign(invoice):
 
 def _validate_features(invoice):
 	"""Reject what the Books app offers only while its feature is on."""
-	require_features(invoice)
 	if invoice.party_type == "Books Lead":
 		require_feature("enable_lead")
 	if _has_manual_discount(invoice):

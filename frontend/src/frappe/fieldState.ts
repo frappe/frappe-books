@@ -124,9 +124,12 @@ function isFeatureOff(doc: FrappeDoc, fieldname: string): boolean {
     getDocType(doc.schemaName).doctype
   ];
   const feature = fields?.[fieldname];
+  if (!feature || doc.fyo.isFeatureOn(feature)) {
+    return false;
+  }
+
   const value = doc.get(fieldname);
-  const isSet = Array.isArray(value) ? value.length > 0 : !!value;
-  return !!feature && !doc.fyo.isFeatureOn(feature) && !isSet;
+  return Array.isArray(value) ? !value.length : !value;
 }
 
 /** Whether the depends_on of the field's tab, section or column hides it, as Desk hides a break's fields with it. */

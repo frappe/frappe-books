@@ -134,7 +134,8 @@ export class SalesInvoice extends Invoice {
 
   /** The server ships no short stock, so a Yes submits without the shipment. */
   override async getSubmitWarning(): Promise<SubmitWarning | undefined> {
-    if (!this.make_auto_stock_transfer) {
+    // A return brings stock back.
+    if (!this.make_auto_stock_transfer || this.return_against) {
       return undefined;
     }
 

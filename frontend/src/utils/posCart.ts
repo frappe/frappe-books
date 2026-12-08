@@ -437,7 +437,7 @@ async function writeQuantity(
 
 /**
  * Checks the sale's POS location has the stock its rows of the item, from
- * `batch`, need, free rows included once pricing has added them. Another
+ * `batch`, need, with the free rows the server prices them with. Another
  * item's shortfall does not block this edit.
  */
 async function validateStock(
@@ -454,7 +454,6 @@ async function validateStock(
     return;
   }
 
-  await sale.whenFilled();
   const shortfall = (await getStockShortfalls(sale)).find(
     (row) => row.item_code === item && (row.batch_no ?? '') === (batch ?? '')
   );

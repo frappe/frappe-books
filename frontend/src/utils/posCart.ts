@@ -148,6 +148,8 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
 /**
  * Makes `edit` to the row and waits for the server to fill it. Any failure
  * sets `fields` back; the first as an edit, so the next preview sends it.
+ * No preview runs until the edit passes or is undone, so none applies, say
+ * by dropping a coupon, an edit its checks refuse.
  */
 async function changeRow(
   row: SalesInvoiceItem,
@@ -157,13 +159,24 @@ async function changeRow(
   const previous = Object.fromEntries(
     fields.map((field) => [field, row[field] as DocValue])
   );
-  try {
-    await edit();
-    // The server refuses some values too, such as part of a whole-number unit.
-    await getSale(row).whenFilled();
-  } catch (error) {
+  const undo = async () => {
     await row.set(fields[0], previous[fields[0]] ?? null);
     Object.assign(row, previous);
+  };
+  const sale = getSale(row);
+  await sale.holdPreviews(() => undoIfFailed(edit, undo));
+  // The server refuses some values too, such as part of a whole-number unit.
+  await undoIfFailed(() => sale.whenFilled(), undo);
+}
+
+async function undoIfFailed(
+  step: () => Promise<unknown>,
+  undo: () => Promise<unknown>
+) {
+  try {
+    await step();
+  } catch (error) {
+    await undo();
     throw error;
   }
 }

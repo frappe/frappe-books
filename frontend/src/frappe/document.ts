@@ -152,6 +152,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   _previewing?: Promise<void>;
   /** An edit's fills are not back from the server yet. */
   _isPreviewDue = false;
+  /** Settles once a change that previews wait for is done; see `holdPreviews`. */
+  _heldPreviews?: Promise<void>;
   /** Fields edited since the server last answered a preview; it fills again what follows from them. */
   _changedSincePreview = new Set<string>();
   _edits = 0;
@@ -1061,6 +1063,22 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     this._cancelScheduledPreview = undefined;
   }
 
+  /**
+   * Runs `change` with no preview meanwhile; previews asked for wait, then
+   * send the values it leaves. It must not wait for a preview itself.
+   */
+  async holdPreviews<T>(change: () => Promise<T>): Promise<T> {
+    const outer = this._heldPreviews;
+    let release!: () => void;
+    this._heldPreviews = new Promise((resolve) => (release = resolve));
+    try {
+      return await change();
+    } finally {
+      this._heldPreviews = outer;
+      release();
+    }
+  }
+
   /** Previews now, for no caller to wait on, e.g. as a form opens; shows a failure as a toast. */
   startPreview() {
     this.preview().catch(showPreviewError);
@@ -1095,6 +1113,10 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
   /** Shows what the server would fill for the unsaved values; dropped if they changed meanwhile. */
   async preview(kwargs?: Record<string, unknown>) {
+    while (this._heldPreviews) {
+      await this._heldPreviews;
+    }
+
     this._unschedulePreview();
     if (!this.previewMethod || !this.canEdit) {
       return;

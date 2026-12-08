@@ -386,6 +386,24 @@ class IntegrationTestPrinting(IntegrationTestCase):
 		)
 		self.assertEqual(totals["sub_total"], Decimal("8.72"))
 
+	def test_payment_prints_the_tax_of_an_invoice_it_realised_no_tax_for(self):
+		paid_tax = make_account("Print Tax Paid", root_type="Liability", account_type="Tax")
+		accrual_invoice = self.make_invoice()
+		tax = frappe.get_doc(
+			{
+				"doctype": "Books Tax",
+				"name": unique_name("Print Cash Tax"),
+				"details": [{"account": self.tax_account.name, "rate": 10, "payment_account": paid_tax.name}],
+			}
+		).insert()
+		self.item.db_set("tax", tax.name)
+		payment = self.make_payment({self.make_invoice(): 198, accrual_invoice: 198})
+
+		totals = get_print_totals(payment)
+
+		self.assertEqual([row.amount for row in payment.taxes], [18])
+		self.assertEqual(totals["taxes"], [{"account": self.tax_account.name, "amount": 36}])
+
 	def test_preview_renders_unsaved_html_for_a_document(self):
 		invoice = self.make_invoice()
 

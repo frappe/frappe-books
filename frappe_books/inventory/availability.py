@@ -47,7 +47,7 @@ def stock_shortfalls(invoice, groups=None, as_user=False) -> list[dict]:
 	location = default_location(invoice)
 	required = {
 		(item, location, batch): quantity
-		for (item, batch), quantity in _tracked_quantities(rows_to_move(invoice), as_user).items()
+		for (item, batch), quantity in _tracked_quantities(rows_to_move(invoice, as_user), as_user).items()
 		if groups is None or (item, batch) in groups
 	}
 	if not required or not location:

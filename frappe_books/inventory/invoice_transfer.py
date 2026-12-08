@@ -174,10 +174,15 @@ def pending_quantities(invoice, exclude=None):
 	return pending
 
 
-def rows_to_move(invoice):
-	"""Return a draft invoice's rows whose stock it moves itself: all but those billing a submitted transfer."""
+def rows_to_move(invoice, as_user=False):
+	"""Return a draft invoice's rows whose stock it moves itself: all but those billing a submitted transfer.
+
+	`as_user` counts only a transfer the user may read.
+	"""
 	billed = invoice.doctype in TRANSFER_DOCTYPES and _billed_transfer_name(invoice.doctype, invoice.items)
-	if not billed or frappe.db.get_value(TRANSFER_DOCTYPES[invoice.doctype], billed, "docstatus") != 1:
+	read = frappe.get_list if as_user else frappe.get_all
+	doctype = TRANSFER_DOCTYPES.get(invoice.doctype)
+	if not billed or not read(doctype, filters={"name": billed, "docstatus": 1}, pluck="name"):
 		return list(invoice.items)
 	link_field = ROW_LINK_FIELDS[invoice.doctype][0]
 	return [row for row in invoice.items if row.get(link_field) != billed]

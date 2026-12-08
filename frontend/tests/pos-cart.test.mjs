@@ -172,6 +172,28 @@ test('a batch add merges into its row and restores it when the POS location cann
   assert.equal(empty.items.length, 0);
 });
 
+test('a batch change needs the stock of its rows and goes back when the POS location cannot supply it', async () => {
+  const other = 'DEMO-COFFEE-2027';
+  stock = { [`${coffee}|${batch}`]: 4, [`${coffee}|${other}`]: 1 };
+  setUOMConversions(false);
+  const [row] = makeSale([
+    { item_code: coffee, batch_no: batch, stock_qty: 2 },
+  ]).items;
+
+  await assert.rejects(
+    posCart.setCartBatch(row, other),
+    /batch DEMO-COFFEE-2027.*Available: 1; required: 2/
+  );
+  assert.equal(row.batch_no, batch);
+  await assert.rejects(posCart.setCartBatch(row, ''), /select a batch/);
+  assert.equal(row.batch_no, batch);
+
+  stock[`${coffee}|${other}`] = 2;
+  await posCart.setCartBatch(row, other);
+  assert.equal(row.batch_no, other);
+  assert.equal(getLastSentRow().batch_no, other);
+});
+
 test('a cart quantity is checked by the stock quantity it converts to, and restored when refused', async () => {
   stock = { [tea]: 4 };
   setUOMConversions(true);

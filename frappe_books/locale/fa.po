@@ -1350,15 +1350,6 @@ msgstr ""
 msgid "Cancel"
 msgstr "لغو"
 
-#. Label of the cancel_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the cancel_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Cancel Button Colour"
-msgstr ""
-
 #: frontend/src/components/ShortcutsHelper.vue:76
 msgid "Cancel or Delete an entry."
 msgstr "لغو یا حذف یک ورودی"
@@ -1695,13 +1686,6 @@ msgstr ""
 #: frontend/schemas/app/PrintSettings.json
 msgid "Color"
 msgstr "رنگ"
-
-#. Label of the colour_section_break_12 (Section Break) field in DocType 'Books
-#. Pos Profile'
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/POSProfile.json
-msgid "Colour"
-msgstr ""
 
 #. Label of a Card Break in the Books Workspace
 #: frappe_books/frappe_books/workspace/books/books.json
@@ -3831,14 +3815,6 @@ msgstr "ارتفاع (به سانتی‌متر)"
 msgid "Held"
 msgstr ""
 
-#. Label of the held_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the held_button_colour (Color) field in DocType 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Held Button Colour"
-msgstr ""
-
 #: frontend/src/components/SearchBar.vue:142 frontend/src/utils/appMenu.ts:9
 msgid "Help"
 msgstr "راهنما"
@@ -5892,14 +5868,6 @@ msgstr ""
 msgid "Pay And Print Button Colour"
 msgstr ""
 
-#. Label of the pay_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the pay_button_colour (Color) field in DocType 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Pay Button Colour"
-msgstr ""
-
 #. Option for the 'Account Type' (Select) field in DocType 'Books Account'
 #: frappe_books/frappe_books/doctype/books_account/books_account.json
 msgid "Payable"
@@ -7080,15 +7048,6 @@ msgstr ""
 msgid "Return Against"
 msgstr ""
 
-#. Label of the return_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the return_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Return Button Colour"
-msgstr ""
-
 #: frontend/models/helpers.ts:396
 msgid "Return Issued"
 msgstr ""
@@ -7377,14 +7336,6 @@ msgstr ""
 msgid "Save"
 msgstr "ذخیره"
 
-#. Label of the save_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the save_button_colour (Color) field in DocType 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Save Button Colour"
-msgstr ""
-
 #: frontend/src/pages/ImportWizard.vue:22
 #: frontend/src/pages/ImportWizard.vue:23
 msgid "Save template"
@@ -7416,8 +7367,8 @@ msgstr "آیا تغییرات اعمال شده در {0} ذخیره شود؟"
 msgid "Save or Submit an entry."
 msgstr "ورودی را ذخیره یا ثبت کنید."
 
-#: frontend/src/pages/POS/POS.vue:1019
-msgid "Save this sale to resume it later, or discard the selected items and continue to the invoice list."
+#: frontend/src/pages/POS/POS.vue:879
+msgid "Save this sale to resume it later, or discard its items and continue."
 msgstr ""
 
 #: frontend/src/utils/ui.ts:636
@@ -7512,27 +7463,6 @@ msgstr "انتخاب چارت حساب‌ها"
 #: frontend/schemas/app/PrintSettings.json
 msgid "Select Color"
 msgstr "انتخاب رنگ"
-
-#. Description of the 'Save Button Colour' (Color) field in DocType 'Books
-#. Defaults'
-#. Description of the 'Cancel Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Submit Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Held Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Return Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Pay Button Colour' (Color) field in DocType 'Books
-#. Description of the 'Pay And Print Button Colour' (Color) field in DocType
-#. 'Books Defaults'
-#. Description of the 'Save Button Colour' (Color) field in DocType 'Books Pos
-#. Profile'
-#. Pos Profile'
-#. Description of the 'Held Button Colour' (Color) field in DocType 'Books Pos
-#. Description of the 'Pay Button Colour' (Color) field in DocType 'Books Pos
-#. 'Books Pos Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Select Colour"
-msgstr ""
 
 #. Description of the 'Country' (Link) field in DocType 'Books Setup Wizard'
 #: frappe_books/frappe_books/doctype/books_setup_wizard/books_setup_wizard.json

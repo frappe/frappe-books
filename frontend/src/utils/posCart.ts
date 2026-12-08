@@ -108,12 +108,10 @@ export function setPOSRowValue(
     return setCartQuantity(row, value as number);
   }
 
-  // The server keeps a percentage or an amount per unit, as ERPNext does.
+  // The server keeps a percentage or an amount per unit, as ERPNext does,
+  // and its preview refuses a rate or discount a save would.
   return editCart(getSale(row), () =>
-    changeRow(row, [field], async () => {
-      validateRowValue(row, field, value);
-      await row.set(field, value);
-    })
+    changeRow(row, [field], () => row.set(field, value))
   );
 }
 
@@ -280,49 +278,6 @@ async function removeRow(row: SalesInvoiceItem) {
  */
 export function getCartRowQuantity(row: SalesInvoiceItem): number {
   return Math.abs(row[getQuantityField()] ?? 0);
-}
-
-/** The server's limits on a row's rate and discounts, which it checks only at save. */
-function validateRowValue(
-  row: SalesInvoiceItem,
-  field: POSRowField,
-  value: number | Money
-) {
-  switch (field) {
-    case 'price_list_rate':
-      if ((value as Money).isNegative()) {
-        throw new ValidationError(t`Item rate cannot be negative.`);
-      }
-      return;
-    case 'discount_percentage':
-      if ((value as number) < 0 || (value as number) > 100) {
-        throw new ValidationError(
-          t`Item discount percent must be between 0 and 100.`
-        );
-      }
-      return;
-    case 'discount_amount':
-      if (isOverDiscounted(row, value as Money)) {
-        throw new ValidationError(
-          t`Item discount amount cannot exceed the row rate.`
-        );
-      }
-  }
-}
-
-/** A discount amount is at least zero and, once the rate is known, up to it, unless the sale discounts after tax. */
-function isOverDiscounted(row: SalesInvoiceItem, discount: Money): boolean {
-  const rate = row.price_list_rate;
-  if (discount.isNegative()) {
-    return true;
-  }
-
-  return (
-    !!rate &&
-    !rate.isZero() &&
-    !row.parentdoc?.discount_after_tax &&
-    discount.gt(rate)
-  );
 }
 
 /** A cart row field's label, as the cart and its keypad show it. */

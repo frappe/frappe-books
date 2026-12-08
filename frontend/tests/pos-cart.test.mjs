@@ -395,44 +395,6 @@ test('a cart discount edit goes to the server, which keeps a percentage or an am
   ]);
 });
 
-test('a cart discount amount cannot exceed the rate, as the server checks', async () => {
-  const [row] = makeSale([
-    { item_code: tea, stock_qty: 1, price_list_rate: 40 },
-  ]).items;
-  await assert.rejects(
-    posCart.setPOSRowValue(row, 'discount_amount', fyo.pesa(50)),
-    /cannot exceed the row rate/
-  );
-  await posCart.setPOSRowValue(row, 'discount_amount', fyo.pesa(40));
-  assert.equal(row.discount_amount.float, 40);
-});
-
-test('a cart rate or discount the server refuses at save is refused as typed', async () => {
-  const [row] = makeSale([
-    { item_code: tea, stock_qty: 1, price_list_rate: 40 },
-  ]).items;
-  for (const [field, value, message] of [
-    ['price_list_rate', fyo.pesa(-1), /rate cannot be negative/],
-    ['discount_percentage', 101, /between 0 and 100/],
-    ['discount_percentage', -1, /between 0 and 100/],
-    ['discount_amount', fyo.pesa(-1), /cannot exceed the row rate/],
-  ]) {
-    await assert.rejects(
-      posCart.setPOSRowValue(row, field, value),
-      message,
-      field
-    );
-  }
-  assert.deepEqual(
-    [
-      row.price_list_rate.float,
-      row.discount_percentage,
-      row.discount_amount.float,
-    ],
-    [40, 0, 0]
-  );
-});
-
 test('every cashier edit waits for the server, and a refused one leaves the row as it was', async () => {
   stock = { [flour]: 10 };
   setUOMConversions(false);

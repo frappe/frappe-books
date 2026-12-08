@@ -197,6 +197,7 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		set_default_terms(self)
 		self.follow_edits(Edits(changed))
 		self.calculate(drop_invalid_coupons=bool(self.get("is_pos")) and not check_coupons)
+		validate_prices(self)
 
 	def follow_edits(self, edits):
 		"""Clear what follows from the edited fields, so that `calculate` fills it again.
@@ -462,9 +463,8 @@ def validate_invoice(invoice):
 			_("Set an exchange rate from {0} to {1} above zero.").format(invoice.currency, company_currency())
 		)
 	for row in invoice.items:
-		_validate_row(invoice, row)
-	if invoice.discount_after_tax:
-		_validate_after_tax_discounts(invoice)
+		_validate_row(row)
+	validate_prices(invoice)
 	_validate_row_accounts(invoice)
 	validate_tax_accounts(invoice.taxes)
 	_validate_total_sign(invoice)
@@ -519,14 +519,22 @@ def _has_manual_discount(invoice):
 	)
 
 
-def _validate_row(invoice, row):
+def _validate_row(row):
 	if not row.item_code:
 		frappe.throw(_("Every invoice row requires an item."))
 	if as_decimal(row.qty) == 0:
 		frappe.throw(_("Item quantity cannot be zero."))
-	if as_decimal(row.price_list_rate) < 0:
-		frappe.throw(_("Item rate cannot be negative."))
-	_validate_row_discount(invoice, row)
+
+
+def validate_prices(invoice):
+	"""Rates and discounts within what a save keeps. The preview checks them too, so an edit is refused as
+	it is typed."""
+	for row in invoice.items:
+		if as_decimal(row.price_list_rate) < 0:
+			frappe.throw(_("Item rate cannot be negative."))
+		_validate_row_discount(invoice, row)
+	if invoice.discount_after_tax:
+		_validate_after_tax_discounts(invoice)
 
 
 def _validate_row_discount(invoice, row):

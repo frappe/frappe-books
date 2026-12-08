@@ -529,7 +529,10 @@ def _validate_row(row):
 def validate_prices(invoice):
 	"""Rates and discounts within what a save keeps. The preview checks them too, so an edit is refused as
 	it is typed."""
-	for row in invoice.items:
+	# A row without an item yet has no rate to check against; a save refuses it.
+	for row in invoice.get("items", []):
+		if not row.item_code:
+			continue
 		if as_decimal(row.price_list_rate) < 0:
 			frappe.throw(_("Item rate cannot be negative."))
 		_validate_row_discount(invoice, row)

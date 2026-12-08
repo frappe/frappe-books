@@ -26,9 +26,9 @@ def get_stock_location(doctype: str, is_pos: bool = False) -> str | None:
 def get_stock_quantities(location: str | None = None, items: list[str] | None = None) -> list[dict]:
 	"""Return the stock of each item, or of the `items`, and of each batch, that the user may read, at the
 	location when given."""
-	precision = frappe.get_precision("Books Stock Ledger Entry", "actual_qty")
+	# Unrounded: the POS sums the batches into the item's stock.
 	return [
-		{"item_code": item, "batch_no": batch or None, "actual_qty": flt(quantity, precision)}
+		{"item_code": item, "batch_no": batch or None, "actual_qty": flt(quantity)}
 		for (item, batch), quantity in stock_levels(items, location, as_user=True).items()
 	]
 

@@ -1,5 +1,5 @@
 import { fyo } from 'src/initFyo';
-import { createApp, h, reactive, ref } from 'vue';
+import { KeepAlive, createApp, h, reactive, ref } from 'vue';
 import { FrappeUI, FrappeUIProvider, MobileShell } from 'frappe-ui';
 import { ConfigProvider } from 'reka-ui';
 import { createRouter, createMemoryHistory } from 'vue-router';
@@ -51,7 +51,9 @@ async function mount() {
       }
       // Desk.vue bounds the page height, so POS scrolls inside its grid.
       // Phones scroll the page in the shell, as MobileDesk.vue does.
-      const pos = () => h(POS, { ref: posRef, class: 'min-w-0 flex-1' });
+      // Both keep the page alive, and POS loads as it activates.
+      const pos = () =>
+        h(KeepAlive, () => h(POS, { ref: posRef, class: 'min-w-0 flex-1' }));
       return h(FrappeUIProvider, {}, {
         default: () =>
           isMobile.value

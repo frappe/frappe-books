@@ -6,6 +6,7 @@ import {
   PaymentModal,
   dialog,
   frappeModels,
+  fyo,
   toast,
 } from './helpers/frappe.mjs';
 
@@ -79,3 +80,33 @@ test('a payment that fails to start says why', async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(errors, ['Payment methods could not load']);
 });
+
+test('the POS loads once as it first opens, and again each time it comes back', async () => {
+  fyo.singles.POSSettings = { cash_account: 'Cash', write_off_account: 'Off' };
+  const pos = makeLoadingPage();
+
+  // A kept-alive page mounts, then activates.
+  await POS.mounted?.call(pos);
+  await POS.activated.call(pos);
+  assert.deepEqual(pos.loads, ['load']);
+
+  await POS.activated.call(pos);
+  assert.deepEqual(pos.loads, ['load', 'load']);
+});
+
+/** The POS page with its loading steps stubbed; each load refreshes the shift once. */
+function makeLoadingPage() {
+  const loads = [];
+  return {
+    ...POS.methods,
+    loads,
+    shift: { isOpen: true, refresh: async () => loads.push('load') },
+    posProfile: { inventory: 'Stores' },
+    loadPOSProfile: async () => undefined,
+    setDefaultCustomer: async () => undefined,
+    setItemQtyMap: async () => undefined,
+    setItems: async () => undefined,
+    setShortcuts() {},
+    addQuickQtyListeners() {},
+  };
+}

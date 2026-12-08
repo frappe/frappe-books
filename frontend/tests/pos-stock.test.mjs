@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { loadFrappeModels } from './helpers/frappeModels.mjs';
-import { frappeModels, pos, posStock } from './helpers/frappe.mjs';
+import {
+  effectScope,
+  frappeModels,
+  pos,
+  posStock,
+  shallowRef,
+  usePOSBatchQuantity,
+} from './helpers/frappe.mjs';
 
 const item = 'Demo - Coffee Beans';
 const service = 'Demo - Gift Wrapping';
@@ -180,6 +187,38 @@ test('a row without an item or batch shows no batch stock and asks nothing', asy
   assert.deepEqual(requests, []);
 });
 
+test('a cart row shows the stock of its latest batch, whichever read comes back last', async () => {
+  const other = 'DEMO-COFFEE-2027';
+  stubServer({
+    stock: [
+      ...ledger,
+      { item, batch: other, location: inventory, quantity: 1 },
+    ],
+  });
+  // The first stock read answers only once released.
+  const answer = server;
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  let reads = 0;
+  server = async (request) => {
+    if (request.path.endsWith('.get_list') && ++reads === 1) {
+      await released;
+    }
+    return answer(request);
+  };
+
+  const row = shallowRef({ item, batch });
+  const scope = effectScope();
+  const quantity = scope.run(() => usePOSBatchQuantity(() => row.value));
+  row.value = { item, batch: other };
+  await waitUntil(() => reads === 2);
+  await waitUntil(() => quantity.value === 1);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(quantity.value, 1);
+  scope.stop();
+});
+
 test('checkout validates against the stock the server has now', async () => {
   const invoice = { items: [{ item, batch, quantity: 2 }] };
   await pos.validatePOSCheckout(invoice);
@@ -237,4 +276,10 @@ function getShortfalls(rows, stock, location) {
       ? [{ item, batch: batch || null, quantity: quantity - available }]
       : [];
   });
+}
+
+async function waitUntil(isDone) {
+  while (!isDone()) {
+    await new Promise((resolve) => setTimeout(resolve));
+  }
 }

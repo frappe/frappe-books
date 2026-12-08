@@ -445,6 +445,18 @@ async function validateStock(
   item: string,
   batch?: string | null
 ) {
+  // A preview meanwhile would apply the edit before stock allows it, and
+  // might drop the sale's coupon; it runs once the edit passes.
+  sale.unschedulePreview();
+  await checkStock(sale, item, batch);
+  sale.schedulePreview();
+}
+
+async function checkStock(
+  sale: SalesInvoice,
+  item: string,
+  batch?: string | null
+) {
   const doc = (await getFrappeDoc(ModelNameEnum.Item, item)) as Item;
   if (doc.has_batch_no && !batch) {
     throw new ValidationError(t`Please select a batch first`);
@@ -454,17 +466,12 @@ async function validateStock(
     return;
   }
 
-  // A preview meanwhile would apply the edit before stock allows it, and
-  // might drop the sale's coupon; it runs once the edit passes.
-  sale.unschedulePreview();
   const shortfall = (await getStockShortfalls(sale)).find(
     (row) => row.item_code === item && (row.batch_no ?? '') === (batch ?? '')
   );
   if (shortfall) {
     throw new ValidationError(shortfall.message);
   }
-
-  sale.schedulePreview();
 }
 
 function getSerialNumberCount(row: SalesInvoiceItem): number {

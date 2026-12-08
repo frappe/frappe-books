@@ -28,6 +28,22 @@ test('an untouched open shift dialog asks nothing before unload', async ({
   await page.route('**/*.get_open_shift', (route) =>
     route.fulfill({ json: { message: null } })
   );
+  // The opening's preview lists the denominations the site counts cash in.
+  await page.route('**/run_doc_method', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const opening = body.docs?.[0];
+    if (opening?.doctype === 'Books POS Opening Entry') {
+      opening.opening_cash = [100, 500].map((denomination, idx) => ({
+        doctype: 'Books Opening Cash',
+        idx: idx + 1,
+        denomination,
+        count: 0,
+      }));
+    }
+
+    await route.fulfill({ response, json: body });
+  });
   await page.evaluate(() => {
     const app = (document.querySelector('#app') as any).__vue_app__;
     const fyo = app._context.mixins
@@ -36,9 +52,6 @@ test('an untouched open shift dialog asks nothing before unload', async ({
     fyo.singles.POSSettings.warehouse = 'Stores';
     fyo.singles.POSSettings.cash_account = 'Fixture Cash';
     fyo.singles.POSSettings.write_off_account = 'Fixture Write Off';
-    fyo.singles.Defaults.pos_cash_denominations = [100, 500].map((amount) => ({
-      denomination: fyo.pesa(amount),
-    }));
     return app.config.globalProperties.$router.push('/pos');
   });
 

@@ -5858,16 +5858,6 @@ msgstr "Payer"
 msgid "Pay & print"
 msgstr ""
 
-#. Label of the pay_and_print_button_colour (Color) field in DocType 'Books
-#. Defaults'
-#. Label of the pay_and_print_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Pay And Print Button Colour"
-msgstr ""
-
 #. Option for the 'Account Type' (Select) field in DocType 'Books Account'
 #: frappe_books/frappe_books/doctype/books_account/books_account.json
 msgid "Payable"
@@ -8160,15 +8150,6 @@ msgstr ""
 #: frontend/src/pages/SetupWizard/SetupWizard.vue:80
 msgid "Submit"
 msgstr "Soumettre"
-
-#. Label of the submit_button_colour (Color) field in DocType 'Books Defaults'
-#. Label of the submit_button_colour (Color) field in DocType 'Books Pos
-#. Profile'
-#: frappe_books/frappe_books/doctype/books_defaults/books_defaults.json
-#: frappe_books/frappe_books/doctype/books_pos_profile/books_pos_profile.json
-#: frontend/schemas/app/Defaults.json frontend/schemas/app/POSProfile.json
-msgid "Submit Button Colour"
-msgstr ""
 
 #: frontend/src/pages/ImportWizard.vue:737
 msgid "Submit entries?"

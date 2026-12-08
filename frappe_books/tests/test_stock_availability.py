@@ -13,6 +13,7 @@ from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry 
 from frappe_books.inventory.availability import (
 	get_sale_shortfalls,
 	get_stock_location,
+	get_stock_quantities,
 	validate_pos_stock,
 )
 from frappe_books.inventory.stock_levels import stock_levels
@@ -96,6 +97,26 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 		levels = stock_levels([ink], "Stores")
 
 		self.assertEqual(dict(levels), {(ink, batch): 4})
+
+	def test_stock_quantities_are_given_per_item_and_batch_to_ledger_readers(self):
+		pen, ink = self.make_item(is_stock_item=1), self.make_item(is_stock_item=1, has_batch_no=1)
+		batch = make_batch(ink)
+		seed_stock(pen, quantity=5, rate=10)
+		seed_stock(ink, quantity=4, rate=10, batch=batch)
+
+		quantities = get_stock_quantities("Stores", [pen, ink])
+
+		self.assertCountEqual(
+			quantities,
+			[
+				{"item_code": pen, "batch_no": None, "actual_qty": 5},
+				{"item_code": ink, "batch_no": batch, "actual_qty": 4},
+			],
+		)
+		self.assertIn({"item_code": pen, "batch_no": None, "actual_qty": 5}, get_stock_quantities("Stores"))
+		self.assertEqual(get_stock_quantities(make_warehouse("Empty Shelf").name, [pen]), [])
+		with self.set_user(ensure_user(NO_ROLE_USER)), self.assertRaises(frappe.PermissionError):
+			get_stock_quantities("Stores", [pen])
 
 	def test_locations_are_given_for_invoices_to_their_readers(self):
 		self.assertRaises(frappe.ValidationError, get_stock_location, "Books Payment Entry")

@@ -251,6 +251,7 @@ import {
   getTotalQuantity,
   setCartQuantity,
   validateCartAddition,
+  whenCartSettled,
   type CartAddition,
 } from 'src/utils/posCart';
 import { posSaleKey, usePOSSale } from 'src/utils/posSale';
@@ -867,6 +868,8 @@ export default defineComponent({
     },
     /** Runs `next` once the sale is left; one with items is first held or discarded, as the cashier picks. */
     async leaveSale(next: () => Promise<unknown>) {
+      // An item still being added counts.
+      await whenCartSettled(this.sinvDoc);
       if (!this.sinvDoc.items?.length) {
         return await next();
       }

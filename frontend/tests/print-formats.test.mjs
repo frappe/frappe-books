@@ -72,3 +72,13 @@ test('a template file name names the template', () => {
   assert.equal(getTemplateNameFromFile('Receipt.html'), 'Receipt');
   assert.equal(getTemplateNameFromFile('notes.txt'), null);
 });
+
+test('a page size has its paper name, and turns to either orientation', () => {
+  assert.equal(getPaperSize({ width: 21, height: 29.7 }), 'A4');
+  assert.equal(getPaperSize({ width: 20, height: 29.7 }), undefined);
+  assert.deepEqual(orient(paperSizes.A4, true), { width: 29.7, height: 21 });
+  assert.deepEqual(orient(paperSizes.Ledger, false), {
+    width: 27.9,
+    height: 43.2,
+  });
+});

@@ -264,6 +264,9 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		_check_prices(self._draft([{**row, "price_list_rate": 1.219512195, "discount_percentage": 100}]))
 		# Another row's discount does not block the edit.
 		_check_prices(self._draft([row, {**row, "discount_amount": 101}]))
+		# A percentage taken off leaves no amount, though its rounded amount was above the rate.
+		removed = {**row, "price_list_rate": 1.219512195, "discount_percentage": 0, "discount_amount": 1.22}
+		_check_prices(self._draft([removed]), changed=["items.row-0.discount_percentage"])
 
 	def test_a_tax_row_edit_works_its_amount_out_again(self):
 		tax = make_account("Preview Row Tax", root_type="Liability", account_type="Tax").name
@@ -353,11 +356,11 @@ def _preview(document, **kwargs):
 	return frappe.response.docs.pop().as_dict(convert_dates_to_str=True)
 
 
-def _check_prices(values):
+def _check_prices(values, changed=None):
 	"""Check the prices of the first row of a POS sale, as the cart does after an edit of it."""
 	document = _new_document({**values, "is_pos": 1})
 	document["items"] = [{"name": f"row-{idx}", **row} for idx, row in enumerate(document["items"])]
-	run_doc_method("check_prices", document, {"row": "row-0"})
+	run_doc_method("check_prices", document, {"row": "row-0", "changed": changed})
 
 
 def _new_document(values):

@@ -55,6 +55,28 @@ export function stepCartQuantity(row: SalesInvoiceItem, step: number) {
   return queueCartChange(getSale(row), () => stepQuantity(row, step));
 }
 
+/**
+ * Sells a cart row from another batch, if the POS location has what the
+ * item's rows from it then need. A preview meanwhile may pick serial
+ * numbers, so a refused change gives them back too.
+ */
+export function setCartBatch(row: SalesInvoiceItem, batch: string) {
+  return queueCartChange(getSale(row), () =>
+    changeRow(row, ['batch', 'serial_number'], async () => {
+      if (!batch) {
+        throw new ValidationError(t`Please select a batch first`);
+      }
+
+      await row.set('batch', batch);
+      // A return brings stock back.
+      if (!row.isReturn) {
+        const rows = getItemRows(getSale(row), row.item, batch);
+        await validateStock(row.item as string, batch, rows);
+      }
+    })
+  );
+}
+
 /** Sets a cart row's serial numbers, one per line; they must cover its quantity. */
 export function setCartSerialNumbers(
   row: SalesInvoiceItem,

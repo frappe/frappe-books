@@ -194,7 +194,7 @@
         :border="true"
         :show-label="true"
         :read-only="isSaleSubmitted"
-        @change="(value: string) => row.set('batch', value)"
+        @change="setBatch"
       />
     </div>
 
@@ -260,6 +260,7 @@ import {
   getPOSRowFieldLabel,
   isPOSRowFieldReadOnly,
   POSRowField,
+  setCartBatch,
   setCartSerialNumbers,
   setCartUnit,
   setPOSRowValue,
@@ -426,6 +427,9 @@ export default defineComponent({
       }
 
       await this.changeRow(() => setCartSerialNumbers(this.row, serialNumber));
+    },
+    async setBatch(batch: string) {
+      await this.changeRow(() => setCartBatch(this.row, batch));
     },
     async removeRow() {
       await this.row.parentdoc?.remove('items', this.row.idx as number);

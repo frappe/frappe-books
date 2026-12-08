@@ -79,15 +79,6 @@ export function getPOSWarehouse(
   return profile?.warehouse || fyo.singles.POSSettings?.warehouse;
 }
 
-/** A POS button's colour, shown only: the profile's, else the POS preference. */
-export function getPOSButtonColour(
-  profile: POSProfile | null | undefined,
-  action: string
-): string {
-  const fieldname = `${action}_button_colour`;
-  return String(profile?.[fieldname] || getPOSPreference(fieldname) || '');
-}
-
 /** Warns of POS settings that a sale needs. */
 export function validateIsPosSettingsSet(profile?: POSProfile | null) {
   try {

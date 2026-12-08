@@ -1,38 +1,30 @@
 <template>
   <div class="grid grid-cols-[1fr_2fr] gap-2">
-    <POSActionButton
+    <FrappeButton
       v-if="!isSubmitted"
-      action="save"
-      :profile="profile"
       size="lg"
+      :label="t`Hold`"
       @click="$emit('save')"
-    >
-      {{ t`Hold` }}
-    </POSActionButton>
-    <POSActionButton
-      action="pay"
-      :profile="profile"
+    />
+    <FrappeButton
       size="lg"
       variant="solid"
       :class="{ 'col-span-full': isSubmitted }"
       :disabled="disablePay"
+      :label="payLabel"
       @click="$emit('pay')"
-    >
-      {{ payLabel }}
-    </POSActionButton>
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+import { Button as FrappeButton } from 'frappe-ui';
 import { t } from 'fyo';
-import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import { Money } from 'pesa';
 import { fyo } from 'src/initFyo';
 import { computed } from 'vue';
-import POSActionButton from './POSActionButton.vue';
 
 const props = defineProps<{
-  profile?: POSProfile | null;
   disablePay?: boolean;
   isReturn?: boolean;
   isSubmitted?: boolean;

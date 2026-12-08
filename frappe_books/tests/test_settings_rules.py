@@ -188,7 +188,6 @@ class IntegrationTestSettingsRules(IntegrationTestCase):
 			("Books Print Settings", {"email": "bad"}, "not a valid Email"),
 			("Books Print Settings", {"phone": "abc!!"}, "not a valid Phone"),
 			("Books Print Settings", {"color": "notacolor"}, "must be a colour"),
-			("Books Defaults", {"pay_button_colour": "red"}, "must be a colour"),
 			("Books POS Settings", {**weighted, "check_digits": -5}, "cannot be negative"),
 			("Books POS Settings", {**weighted, "item_code_digits": 0, "item_weight_digits": 5}, "needs"),
 			("Books POS Settings", {**weighted, "item_code_digits": 5, "item_weight_digits": 100}, "at most"),

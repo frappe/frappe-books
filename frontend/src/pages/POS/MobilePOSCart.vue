@@ -85,27 +85,21 @@
       </dl>
 
       <MobileSheetFooter>
-        <POSActionButton
+        <FrappeButton
           v-if="!sinvDoc.isSubmitted"
-          action="save"
-          :profile="profile"
           class="flex-1"
           size="lg"
+          :label="t`Hold`"
           @click="$emit('hold')"
-        >
-          {{ t`Hold` }}
-        </POSActionButton>
-        <POSActionButton
-          action="pay"
-          :profile="profile"
+        />
+        <FrappeButton
           class="flex-[2]"
           size="lg"
           variant="solid"
           :disabled="disablePay"
+          :label="payLabel"
           @click="$emit('pay')"
-        >
-          {{ payLabel }}
-        </POSActionButton>
+        />
       </MobileSheetFooter>
     </div>
   </FrappeBottomSheet>
@@ -113,17 +107,18 @@
 
 <script setup lang="ts">
 import { t } from 'fyo';
-import { BottomSheet as FrappeBottomSheet } from 'frappe-ui';
+import {
+  BottomSheet as FrappeBottomSheet,
+  Button as FrappeButton,
+} from 'frappe-ui';
 import {
   List as FrappeList,
   ListCell as FrappeListCell,
   ListRow as FrappeListRow,
 } from 'frappe-ui/list';
-import type { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
 import NumberStepper from 'src/components/POS/NumberStepper.vue';
-import POSActionButton from 'src/components/POS/POSActionButton.vue';
 import { fyo } from 'src/initFyo';
 import MobileSheetFooter from 'src/mobile/MobileSheetFooter.vue';
 import {
@@ -146,7 +141,6 @@ import { computed, inject, toRef } from 'vue';
 defineProps<{
   open: boolean;
   disablePay: boolean;
-  profile: POSProfile | null;
 }>();
 
 defineEmits<{

@@ -177,11 +177,6 @@ export async function preparePOSData() {
         denomination: fyo.pesa(value),
       })
     ),
-    save_button_colour: '',
-    cancel_button_colour: '',
-    held_button_colour: '',
-    return_button_colour: '',
-    pay_button_colour: '',
   });
   return items.map((item) => ({ ...item, rate: fyo.pesa(item.standard_rate) }));
 }

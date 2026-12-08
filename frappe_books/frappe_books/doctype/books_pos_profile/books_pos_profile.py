@@ -18,17 +18,12 @@ class BooksPOSProfile(Document):
 
 		allow_discount_change: DF.Check
 		allow_rate_change: DF.Check
-		cancel_button_colour: DF.Color | None
 		company: DF.Link | None
 		customer: DF.Link | None
-		held_button_colour: DF.Color | None
 		hide_unavailable_items: DF.Check
 		ignore_pricing_rule: DF.Check
 		item_visibility: DF.Literal["Inventory Items", "Non-Inventory Items", "All Items"]
-		pay_button_colour: DF.Color | None
 		print_format: DF.Link | None
-		return_button_colour: DF.Color | None
-		save_button_colour: DF.Color | None
 		warehouse: DF.Link
 	# end: auto-generated types
 

@@ -44,11 +44,8 @@ class BooksDefaults(Document):
 			BooksDefaultCashDenominations,
 		)
 
-		cancel_button_colour: DF.Color | None
-		held_button_colour: DF.Color | None
 		journal_entry_number_series: DF.Link | None
 		journal_entry_print_template: DF.Link | None
-		pay_button_colour: DF.Color | None
 		payment_number_series: DF.Link | None
 		payment_print_template: DF.Link | None
 		pos_cash_denominations: DF.Table[BooksDefaultCashDenominations]
@@ -62,14 +59,12 @@ class BooksDefaults(Document):
 		purchase_receipt_number_series: DF.Link | None
 		purchase_receipt_print_template: DF.Link | None
 		purchase_receipt_terms: DF.Text | None
-		return_button_colour: DF.Color | None
 		sales_invoice_number_series: DF.Link | None
 		sales_invoice_print_template: DF.Link | None
 		sales_invoice_terms: DF.Text | None
 		sales_payment_account: DF.Link | None
 		quotation_number_series: DF.Link | None
 		quotation_print_template: DF.Link | None
-		save_button_colour: DF.Color | None
 		delivery_note_location: DF.Link | None
 		delivery_note_number_series: DF.Link | None
 		delivery_note_print_template: DF.Link | None

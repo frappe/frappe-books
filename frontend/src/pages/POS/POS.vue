@@ -29,7 +29,6 @@
         />
       </template>
       <POSHeaderActions
-        :profile="posProfile as POSProfile"
         :enable-returns="enableReturns"
         @held="toggleModal('SavedInvoice', true)"
         @return="toggleModal('ReturnSalesInvoice', true)"
@@ -50,7 +49,6 @@
       :search-term="itemSearchTerm"
       :total-quantity="totalQuantity"
       :disable-pay="disablePayButton"
-      :profile="posProfile as POSProfile"
       @search="handleItemSearch"
       @add-item="addItem"
       @set-customer="setCustomer"
@@ -65,7 +63,6 @@
           :search-term="itemSearchTerm"
           :item-group="selectedItemGroup"
           :table-view="tableView"
-          :profile="posProfile as POSProfile"
           @search="handleItemSearch"
           @set-item-group="setItemGroup"
           @add-item="addItem"
@@ -84,17 +81,14 @@
             <span class="truncate text-sm text-ink-gray-5">{{
               cartLabel
             }}</span>
-            <POSActionButton
+            <FrappeButton
               v-if="sinvDoc.items?.length"
-              action="cancel"
-              :profile="posProfile as POSProfile"
               size="xs"
               variant="ghost"
               icon-left="lucide-trash-2"
+              :label="t`Clear cart`"
               @click="clearCart"
-            >
-              {{ t`Clear cart` }}
-            </POSActionButton>
+            />
           </div>
           <MultiLabelLink
             v-if="sinvDoc.fieldMap"
@@ -129,7 +123,6 @@
             :total-quantity="totalQuantity"
           />
           <POSInvoiceActions
-            :profile="posProfile as POSProfile"
             :disable-pay="disablePayButton"
             :is-return="!!sinvDoc.isReturn"
             :is-submitted="sinvDoc.isSubmitted"
@@ -217,7 +210,6 @@ import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
 import POSItemPicker from 'src/components/POS/POSItemPicker.vue';
 import POSOrderSummary from 'src/components/POS/POSOrderSummary.vue';
 import POSInvoiceActions from 'src/components/POS/POSInvoiceActions.vue';
-import POSActionButton from 'src/components/POS/POSActionButton.vue';
 import POSHeaderActions from 'src/components/POS/POSHeaderActions.vue';
 import POSPriceActions from 'src/components/POS/POSPriceActions.vue';
 import SelectedItemTable from 'src/components/POS/SelectedItemTable.vue';
@@ -286,7 +278,6 @@ export default defineComponent({
     PageHeader,
     MobilePOS,
     MobilePOSMenu,
-    POSActionButton,
     POSHeaderActions,
     POSPriceActions,
     MultiLabelLink,

@@ -201,6 +201,8 @@ test('a batch change needs the stock of its rows and goes back when the POS loca
   ).items;
   await posCart.setCartBatch(returned, other);
   assert.equal(returned.batch_no, other);
+  await assert.rejects(posCart.setCartBatch(returned, ''), /select a batch/);
+  assert.equal(returned.batch_no, other);
 });
 
 test('a cart quantity is checked by the stock quantity it converts to, and restored when refused', async () => {

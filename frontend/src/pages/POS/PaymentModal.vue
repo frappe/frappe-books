@@ -138,6 +138,8 @@ import DateControl from 'src/components/Controls/Date.vue';
 import PaymentMethodSelector from 'src/components/POS/PaymentMethodSelector.vue';
 import PaymentSummary from 'src/components/POS/PaymentSummary.vue';
 import { getField } from 'src/frappe/registry';
+import { getErrorMessage } from 'src/utils';
+import { showToast } from 'src/utils/interactive';
 import { posCheckoutKey } from 'src/utils/posCheckout';
 import { isMobile } from 'src/utils/viewport';
 import MobilePayment from './MobilePayment.vue';
@@ -180,7 +182,12 @@ export default defineComponent({
   watch: {
     openModal(isOpen: boolean) {
       if (isOpen) {
-        void this.posCheckout.start();
+        this.posCheckout.start().catch((error) =>
+          showToast({
+            type: 'error',
+            message: getErrorMessage(error as Error),
+          })
+        );
       }
     },
   },

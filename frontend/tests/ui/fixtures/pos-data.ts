@@ -106,30 +106,45 @@ const records: Record<string, Row[]> = {
       docstatus: 1,
       is_pos: 1,
     })),
-    {
-      name: 'SINV-2026-HELD',
-      customer: 'Aarav Shah',
-      posting_date: '2026-09-06',
-      posting_time: '11:00:00',
-      grand_total: items[0].standard_rate,
-      outstanding_amount: items[0].standard_rate,
-      docstatus: 0,
-      is_pos: 1,
-      items: [
-        {
-          name: 'held-row',
-          item_code: items[0].name,
-          stock_qty: 1,
-          qty: 1,
-          price_list_rate: items[0].standard_rate,
-          rate: items[0].standard_rate,
-          amount: items[0].standard_rate,
-          stock_uom: 'Unit',
-        },
-      ],
-    },
+    savedSale('SINV-2026-HELD', 0),
+    savedSale('SINV-2026-PAID', 1),
   ],
 };
+
+/** A saved sale of one item, as the server sends it, with every check. */
+function savedSale(name: string, docstatus: number) {
+  const { name: item_code, standard_rate: rate } = items[0];
+  return {
+    name,
+    customer: 'Aarav Shah',
+    posting_date: '2026-09-06',
+    posting_time: '11:00:00',
+    grand_total: rate,
+    outstanding_amount: docstatus ? 0 : rate,
+    docstatus,
+    is_pos: 1,
+    is_return: 0,
+    is_fully_returned: 0,
+    redeem_loyalty_points: 0,
+    discount_after_tax: 0,
+    make_auto_payment: 0,
+    make_auto_stock_transfer: 0,
+    items: [
+      {
+        name: `${name}-row`,
+        item_code,
+        stock_qty: 1,
+        qty: 1,
+        price_list_rate: rate,
+        rate,
+        amount: rate,
+        stock_uom: 'Unit',
+        is_free_item: 0,
+        is_manual_rate: 0,
+      },
+    ],
+  };
+}
 
 export async function preparePOSData() {
   await loadFrappeFixture(answer);

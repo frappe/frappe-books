@@ -79,7 +79,6 @@ FINANCIAL_REPORTS = (
 STOCK_REPORTS = ("Books Stock Ledger", "Books Stock Balance")
 BOOKS_USER = "books-user-permissions@example.com"
 MANAGER = "books-manager-permissions@example.com"
-CASHIER = "books-cashier-permissions@example.com"
 SYSTEM_MANAGER = "books-system-manager-permissions@example.com"
 NO_ROLE_USER = "books-no-role-permissions@example.com"
 # The DocTypes known to whitelist a preview, so an empty lookup cannot pass.
@@ -110,22 +109,9 @@ class IntegrationTestPermissions(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		for email, role in (
-			(BOOKS_USER, "Books User"),
-			(MANAGER, "Books Manager"),
-			(CASHIER, "Books Cashier"),
-			(SYSTEM_MANAGER, "System Manager"),
-		):
-			if not frappe.db.exists("User", email):
-				frappe.get_doc(
-					{
-						"doctype": "User",
-						"email": email,
-						"first_name": role,
-						"send_welcome_email": 0,
-						"roles": [{"role": role}],
-					}
-				).insert(ignore_permissions=True)
+		cls.books_user = ensure_user(BOOKS_USER, "Books User")
+		cls.manager = ensure_user(MANAGER, "Books Manager")
+		cls.system_manager = ensure_user(SYSTEM_MANAGER, "System Manager")
 
 	def test_role_matrix(self):
 		for doctype, expected in ROLE_MATRIX.items():
@@ -144,8 +130,8 @@ class IntegrationTestPermissions(IntegrationTestCase):
 					self.assertRaises(frappe.PermissionError, doc.preview)
 
 	def test_books_user_submits_and_cancels_invoice(self):
-		invoice = self._make_invoice_as(BOOKS_USER)
-		with self.set_user(BOOKS_USER):
+		invoice = self._make_invoice_as(self.books_user)
+		with self.set_user(self.books_user):
 			invoice.submit()
 			invoice.cancel()
 		self.assertEqual(invoice.docstatus, 2)
@@ -156,31 +142,31 @@ class IntegrationTestPermissions(IntegrationTestCase):
 			frappe.ValidationError,
 			"does not allow editing the discount",
 			self._make_invoice_as,
-			BOOKS_USER,
+			self.books_user,
 			discount=10,
 		)
-		self.assertEqual(self._make_invoice_as(MANAGER, discount=10).items[0].discount_percentage, 10)
+		self.assertEqual(self._make_invoice_as(self.manager, discount=10).items[0].discount_percentage, 10)
 
 	def test_with_pos_off_books_users_discount_any_invoice(self):
 		_set_pos_discount_limit(pos_enabled=0)
-		self.assertEqual(self._make_invoice_as(BOOKS_USER, discount=10).items[0].discount_percentage, 10)
+		self.assertEqual(self._make_invoice_as(self.books_user, discount=10).items[0].discount_percentage, 10)
 
 	def test_only_managers_open_financial_reports(self):
 		for report in FINANCIAL_REPORTS:
 			with self.subTest(report=report):
-				with self.set_user(BOOKS_USER):
+				with self.set_user(self.books_user):
 					self.assertRaises(frappe.PermissionError, get_report_doc, report)
-				for user in (MANAGER, SYSTEM_MANAGER):
+				for user in (self.manager, self.system_manager):
 					with self.set_user(user):
 						get_report_doc(report)
 
 	def test_books_user_opens_stock_reports(self):
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			for report in STOCK_REPORTS:
 				get_report_doc(report)
 
 	def test_books_user_gets_invoice_totals_but_no_ledger_totals(self):
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			get_invoice_summary("Books Sales Invoice", "This Month")
 			for method in (get_cashflow, get_profit_and_loss, get_top_expenses):
 				with self.subTest(method=method.__name__):
@@ -197,7 +183,7 @@ class IntegrationTestPermissions(IntegrationTestCase):
 		party = make_customer(receivable.name)
 		row = {"item_code": item.name, "income_account": other_income.name, "price_list_rate": 100, "qty": 1}
 
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			edited = frappe.get_doc("Books Item", item.name)
 			edited.item_defaults[0].income_account = other_income.name
 			edited.save()
@@ -225,7 +211,7 @@ class IntegrationTestPermissions(IntegrationTestCase):
 		# A new item's accounts come from the defaults the server fills.
 		make_item_default_sources()
 
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			edited = frappe.get_doc("Books Item", item.name)
 			edited.item_defaults[0].default_warehouse = warehouse
 			edited.item_defaults[0].income_account = other_income.name
@@ -249,7 +235,7 @@ class IntegrationTestPermissions(IntegrationTestCase):
 
 	def test_books_user_cannot_write_config(self):
 		account = make_account("Permission Tax", account_type="Tax")
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			self.assertRaises(frappe.PermissionError, make_tax, account.name)
 
 	def test_only_system_manager_writes_print_formats_books_roles_print(self):
@@ -260,11 +246,11 @@ class IntegrationTestPermissions(IntegrationTestCase):
 			"custom_format": 1,
 			"html": "<div>{{ doc.name }}</div>",
 		}
-		with self.set_user(MANAGER):
+		with self.set_user(self.manager):
 			self.assertRaises(frappe.PermissionError, frappe.get_doc(values).insert)
-		with self.set_user(SYSTEM_MANAGER):
+		with self.set_user(self.system_manager):
 			print_format = frappe.get_doc(values).insert()
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			self.assertTrue(frappe.has_permission("Print Format", "print"))
 			print_format.html = "<p>{{ doc.name }}</p>"
 			self.assertRaises(frappe.PermissionError, print_format.save)
@@ -279,28 +265,28 @@ class IntegrationTestPermissions(IntegrationTestCase):
 				self.assertEqual(importers, {"Books Manager", "System Manager"})
 
 		for user, doctype, allowed in (
-			(BOOKS_USER, "Books Sales Invoice", False),
-			(MANAGER, "Books Sales Invoice", True),
-			(SYSTEM_MANAGER, "Books Sales Invoice", True),
-			(MANAGER, "Books GL Entry", False),
+			(self.books_user, "Books Sales Invoice", False),
+			(self.manager, "Books Sales Invoice", True),
+			(self.system_manager, "Books Sales Invoice", True),
+			(self.manager, "Books GL Entry", False),
 		):
 			with self.subTest(user=user, doctype=doctype), self.set_user(user):
 				self.assertEqual(frappe.has_permission(doctype, "import"), allowed)
 
 	def test_only_books_manager_starts_data_imports(self):
-		with self.set_user(MANAGER):
+		with self.set_user(self.manager):
 			own = _new_data_import().insert()
 			self.assertTrue(own.has_permission("write"))
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			self.assertRaises(frappe.PermissionError, _new_data_import().insert)
 
 	def test_books_manager_reads_only_its_own_data_imports(self):
 		other = _new_data_import().insert()
-		with self.set_user(MANAGER):
+		with self.set_user(self.manager):
 			self.assertFalse(frappe.has_permission("Data Import", "read", other))
 
 	def test_ledger_writes_follow_docperms(self):
-		with self.set_user(MANAGER):
+		with self.set_user(self.manager):
 			for doctype in ("Books GL Entry", "Books Stock Ledger Entry", "Books Loyalty Point Entry"):
 				with self.subTest(doctype=doctype):
 					self.assertRaises(frappe.PermissionError, client.insert, {"doctype": doctype})
@@ -309,30 +295,30 @@ class IntegrationTestPermissions(IntegrationTestCase):
 		party = make_customer(make_account("Permlevel Receivable", account_type="Receivable").name)
 		party.db_set("email_id", "hidden@example.com")
 		email = frappe.get_meta("Books Customer").get_field("email_id")
-		with patch.object(email, "permlevel", 2), self.set_user(BOOKS_USER):
+		with patch.object(email, "permlevel", 2), self.set_user(self.books_user):
 			# Frappe gives a removed Read Only field as "".
 			self.assertFalse(read_doc("Books Customer", party.name).get("email_id"))
 
 	def test_counts_skip_documents_the_user_cannot_read(self):
 		readable, hidden = _seed_delivery_note(), _seed_delivery_note()
-		add_user_permission("Books Delivery Note", readable, BOOKS_USER)
+		add_user_permission("Books Delivery Note", readable, self.books_user)
 		filters = [["name", "in", [readable, hidden]]]
-		with self.set_user(BOOKS_USER), patch.dict(frappe.form_dict, {"filters": filters}):
+		with self.set_user(self.books_user), patch.dict(frappe.form_dict, {"filters": filters}):
 			self.assertEqual(count("Books Delivery Note"), 1)
 
 	def test_search_skips_documents_the_user_cannot_read(self):
 		readable, hidden = _seed_delivery_note(), _seed_delivery_note()
-		add_user_permission("Books Delivery Note", readable, BOOKS_USER)
+		add_user_permission("Books Delivery Note", readable, self.books_user)
 		build_search_index()
 		BooksSearch().index_documents_by_name("Books Delivery Note", [readable, hidden])
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			self.assertEqual(_search_delivery_notes(hidden), [])
 			self.assertEqual(_search_delivery_notes(readable), [readable])
 
 	def test_link_search_skips_documents_the_user_cannot_read(self):
 		readable, hidden = _seed_delivery_note(), _seed_delivery_note()
-		add_user_permission("Books Delivery Note", readable, BOOKS_USER)
-		with self.set_user(BOOKS_USER):
+		add_user_permission("Books Delivery Note", readable, self.books_user)
+		with self.set_user(self.books_user):
 			found = [row["value"] for row in search_link("Books Delivery Note", "", page_length=50)]
 		self.assertIn(readable, found)
 		self.assertNotIn(hidden, found)
@@ -342,9 +328,9 @@ class IntegrationTestPermissions(IntegrationTestCase):
 		readable_return = _seed_delivery_note(return_against=original)
 		_seed_delivery_note(return_against=original)
 		for name in (original, readable_return):
-			add_user_permission("Books Delivery Note", name, BOOKS_USER)
+			add_user_permission("Books Delivery Note", name, self.books_user)
 		hidden = _seed_delivery_note()
-		with self.set_user(BOOKS_USER):
+		with self.set_user(self.books_user):
 			self.assertEqual(
 				get_linked_entries("Books Delivery Note", original),
 				{"Books Delivery Note": [readable_return]},

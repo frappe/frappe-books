@@ -73,11 +73,11 @@ class IntegrationTestCustomFields(IntegrationTestCase):
 			self.assertEqual(get_books_meta(["Books UOM"])["placements"], {})
 
 	def test_system_manager_removes_fields_without_switching_user(self):
-		_make_system_manager()
-		with self.set_user(SYSTEM_MANAGER):
+		system_manager = ensure_user(SYSTEM_MANAGER, "System Manager")
+		with self.set_user(system_manager):
 			frappe.local.session.data.csrf_token = "books-token"
 			_custom_form("Books UOM", [FIELD]).insert()
-			self.assertEqual(_field_owner(), SYSTEM_MANAGER)
+			self.assertEqual(_field_owner(), system_manager)
 
 			frappe.delete_doc("Books Custom Form", "Books UOM")
 
@@ -296,17 +296,3 @@ def _row(rows, field):
 
 def _field_owner():
 	return frappe.db.get_value("Custom Field", {"dt": "Books UOM", "fieldname": COLUMN}, "owner")
-
-
-def _make_system_manager():
-	if frappe.db.exists("User", SYSTEM_MANAGER):
-		return
-	frappe.get_doc(
-		{
-			"doctype": "User",
-			"email": SYSTEM_MANAGER,
-			"first_name": "Books Customizer",
-			"send_welcome_email": 0,
-			"roles": [{"role": "System Manager"}],
-		}
-	).insert(ignore_permissions=True)

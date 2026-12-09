@@ -3,7 +3,7 @@
 import frappe
 from frappe.model.base_document import get_controller
 from frappe.tests import change_settings
-from frappe.utils import flt, get_datetime, nowdate
+from frappe.utils import flt, get_datetime, get_user_by_email, nowdate
 
 from frappe_books.accounting.money import company_currency
 from frappe_books.company import company_value, default_company
@@ -188,7 +188,10 @@ def restored_company_settings():
 
 
 def ensure_user(email, *roles):
-	if not frappe.db.exists("User", email):
+	"""The ID of the user with this email; a new user gets the roles. An ID is not the email."""
+	if user := get_user_by_email(email):
+		return user
+	return (
 		frappe.get_doc(
 			{
 				"doctype": "User",
@@ -197,8 +200,10 @@ def ensure_user(email, *roles):
 				"send_welcome_email": 0,
 				"roles": [{"role": role} for role in roles],
 			}
-		).insert(ignore_permissions=True)
-	return email
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
 
 
 def set_inventory_accounts(stock, received, cogs):

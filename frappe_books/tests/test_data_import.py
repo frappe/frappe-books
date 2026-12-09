@@ -4,8 +4,7 @@ import frappe
 from frappe.core.doctype.data_import.data_import import form_start_import, get_import_status
 from frappe.tests import IntegrationTestCase
 
-from frappe_books.tests.accounting import make_account, make_customer, make_item, unique_name
-from frappe_books.tests.test_books_page import _make_user
+from frappe_books.tests.accounting import ensure_user, make_account, make_customer, make_item, unique_name
 
 MANAGER = "books-data-import-manager@example.com"
 
@@ -14,7 +13,7 @@ class IntegrationTestDataImport(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		_make_user(MANAGER, "Books Manager")
+		cls.manager = ensure_user(MANAGER, "Books Manager")
 
 	def test_wizard_file_makes_one_numbered_invoice_per_document(self):
 		receivable = make_account("Import Receivable", account_type="Receivable")
@@ -28,7 +27,7 @@ class IntegrationTestDataImport(IntegrationTestCase):
 			f",,,,{item.name},1,5",
 		]
 
-		with self.set_user(MANAGER):
+		with self.set_user(self.manager):
 			data_import = _run_import("Books Sales Invoice", "\r\n".join(rows))
 
 		self.assertEqual(get_import_status(data_import)["status"], "Success")

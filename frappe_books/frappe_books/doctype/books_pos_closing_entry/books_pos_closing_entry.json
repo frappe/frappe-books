@@ -39,11 +39,11 @@
   },
   {
    "fieldname": "cashier",
-   "fieldtype": "Data",
+   "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Cashier",
    "no_copy": 1,
-   "options": "Email",
+   "options": "User",
    "read_only": 1
   },
   {
@@ -109,7 +109,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-07 18:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books POS Closing Entry",

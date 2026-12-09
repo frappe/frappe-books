@@ -37,7 +37,7 @@ class BooksPOSClosingEntry(Document):
 		)
 
 		amended_from: DF.Link | None
-		cashier: DF.Data | None
+		cashier: DF.Link | None
 		closing_cash: DF.Table[BooksClosingCash]
 		company: DF.Link | None
 		journal_entry: DF.Link | None

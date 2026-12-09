@@ -1,0 +1,43 @@
+name: Pre-build assets
+
+# Builds the assets of every develop and version-16 push, then opens or updates
+# the branch's release PR in frappe/marketplace: every develop push as nightly,
+# and each release commit on version-16 as stable.
+
+on:
+  push:
+    branches: [develop, version-16]
+  workflow_dispatch:
+
+concurrency:
+  group: assets-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  assets:
+    name: Pre-build assets
+    if: >-
+      github.repository == 'frappe/frappe-books'
+      && contains(fromJSON('["develop", "version-16"]'), github.ref_name)
+    uses: frappe/pilot/.github/workflows/app-assets.yml@develop
+    permissions:
+      contents: write
+
+  marketplace:
+    name: Open the marketplace release PR
+    needs: assets
+    # A manual run publishes the branch head; a version-16 push publishes only a release commit.
+    if: >-
+      github.ref_name == 'develop'
+      || github.event_name == 'workflow_dispatch'
+      || startsWith(github.event.head_commit.message, 'chore(release):')
+    uses: frappe/marketplace/.github/workflows/publish-release.yml@main
+    with:
+      app: frappe_books
+      branch: ${{ github.ref_name }}
+      channel: ${{ github.ref_name == 'develop' && 'nightly' || 'stable' }}
+    secrets:
+      registry_token: ${{ secrets.MARKETPLACE_PR_TOKEN }}

@@ -87,6 +87,7 @@
         <FrappeList
           v-if="importer.valueMatrix.length"
           :columns="listColumns"
+          :row-height="48"
           divider="full"
           class="w-max min-w-full list-gap-4 list-row-px-3 sm:list-row-px-5"
         >
@@ -104,9 +105,14 @@
             </FrappeListHeaderCell>
           </FrappeListHeader>
 
-          <FrappeListRows :items="importer.valueMatrix" :row-key="getImportRowKey">
+          <!-- A file can hold thousands of rows; only those in view mount. -->
+          <FrappeListRows
+            :items="importer.valueMatrix"
+            :row-key="getImportRowKey"
+            virtual
+          >
             <template #default="{ item: row, index: ridx, value }">
-              <FrappeListRow :value="value" class="min-h-12 py-2">
+              <FrappeListRow :value="value">
                 <FrappeListCell class="justify-center">
                   <FrappeButton
                     icon="lucide-x"

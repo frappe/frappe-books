@@ -139,3 +139,39 @@ test('a template file takes its entry type label', async ({ page }) => {
     'Sales Invoice Template.csv'
   );
 });
+
+test('a large file mounts only the rows in view, and scrolls to its last', async ({
+  page,
+}) => {
+  const rows = Array.from(
+    { length: 1000 },
+    (_, i) => `Big ${run} ${i},Debtors`
+  );
+  await page.getByRole('combobox').first().click();
+  await page.getByRole('option', { name: 'Customer', exact: true }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Select file', exact: true }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'import.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      `Customer Name,Default Account (Default Accounts)\n${rows.join('\n')}\n`
+    ),
+  });
+
+  await expect(page.getByText('1000 rows added.')).toBeVisible();
+  const removeButtons = page.getByRole('button', { name: /^Remove row / });
+  expect(await removeButtons.count()).toBeLessThan(50);
+
+  const last = page.getByRole('button', {
+    name: 'Remove row 1000',
+    exact: true,
+  });
+  await removeButtons.first().hover();
+  for (let i = 0; i < 40 && !(await last.isVisible()); i++) {
+    await page.mouse.wheel(0, 20000);
+  }
+  await expect(last).toBeVisible();
+});

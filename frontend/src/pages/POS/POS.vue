@@ -50,7 +50,10 @@
       :item-group="selectedItemGroup"
       :total-quantity="totalQuantity"
       :disable-pay="disablePayButton"
+      :scan-error="scanError"
       @search="handleItemSearch"
+      @scan-start="scanError = ''"
+      @scan="scanItem"
       @add-item="addItem"
       @set-item-group="setItemGroup"
       @set-customer="setCustomer"
@@ -343,6 +346,7 @@ export default defineComponent({
       // Counts the cashier's search edits, so a scan clears only its own code.
       searchEdits: 0,
       selectedItemGroup: '',
+      scanError: '',
 
       itemQtyMap: {} as ItemQtyMap,
       quickQtyActive: false,
@@ -581,16 +585,8 @@ export default defineComponent({
       }
       this.itemSearchTerm = code;
       const edit = this.searchEdits;
-      const sale = this.sinvDoc;
-      const scanned = addItem && (await getScannedItem(code, this.itemQtyMap));
-      if (!scanned) {
+      if (!addItem || !(await this.addScannedItem(code))) {
         return;
-      }
-
-      // A scan is for the sale it started in.
-      if (this.sinvDoc === sale) {
-        const { item, quantity, isStockQuantity } = scanned;
-        await this.addItem(item, quantity, { isStockQuantity });
       }
 
       // Text typed or scanned meanwhile stays.
@@ -599,6 +595,28 @@ export default defineComponent({
       }
     },
 
+    /** Adds the item a phone camera read, or says that none has the code. */
+    async scanItem(code: string) {
+      this.scanError = (await this.addScannedItem(code))
+        ? ''
+        : t`No item has the code or barcode ${code}`;
+    },
+    /** Adds the item `code` names to the sale; false when none has it. */
+    async addScannedItem(code: string): Promise<boolean> {
+      const sale = this.sinvDoc;
+      const scanned = await getScannedItem(code, this.itemQtyMap);
+      if (!scanned) {
+        return false;
+      }
+
+      // A scan is for the sale it started in.
+      if (this.sinvDoc === sale) {
+        const { item, quantity, isStockQuantity } = scanned;
+        await this.addItem(item, quantity, { isStockQuantity });
+      }
+
+      return true;
+    },
     /** Closes the first open modal; false when none was open. */
     closeOpenModal(): boolean {
       const modal = modalNames.find((name) => this[`open${name}Modal`]);

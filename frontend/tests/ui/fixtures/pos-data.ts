@@ -35,6 +35,11 @@ const items = products.map((name, index) => ({
   has_serial_number: 0,
 }));
 
+// Tea also sells in boxes of 50 (`fillBoxRow`).
+Object.assign(items[0], {
+  uom_conversions: [{ uom: 'Box', conversion_factor: 50 }],
+});
+
 /** Where POS sales ship from; the coffee batch has more stock elsewhere. */
 const inventory = 'POS Counter';
 const coffee = items[1];

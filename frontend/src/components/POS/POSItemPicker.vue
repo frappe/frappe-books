@@ -65,8 +65,7 @@ import { Button as FrappeButton, TabButtons as FrappeTabButtons } from 'frappe-u
 import { t } from 'fyo';
 import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
 import EmptyState from 'src/components/EmptyState.vue';
-import { getAllDocuments } from 'src/frappe/api';
-import { fyo } from 'src/initFyo';
+import { getPOSItemGroups } from 'src/utils/pos';
 import { defineComponent, PropType } from 'vue';
 import ItemsGrid from './ItemsGrid.vue';
 import ItemsTable from './ItemsTable.vue';
@@ -103,14 +102,12 @@ export default defineComponent({
     },
   },
   async mounted() {
-    if (!fyo.singles.AccountingSettings?.enableitem_group) {
-      return;
-    }
-
-    const groups = await getAllDocuments('Books Item Group', {
-      fields: ['name'],
-    });
-    this.itemGroups = groups.map(({ name }) => name as string);
+    await this.setItemGroups();
+  },
+  methods: {
+    async setItemGroups() {
+      this.itemGroups = await getPOSItemGroups();
+    },
   },
 });
 </script>

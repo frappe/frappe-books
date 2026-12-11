@@ -17,6 +17,7 @@ import {
 import { getField, getSchema } from 'src/frappe/registry';
 import { getFrappeDoc } from 'src/frappe/documents';
 import { toDocValues } from 'src/frappe/values';
+import { getAllDocuments } from 'src/frappe/api';
 import { fyo } from 'src/initFyo';
 import { call } from 'src/web/api';
 
@@ -165,6 +166,18 @@ export function getPOSItemFilters(
   }
 
   return filters;
+}
+
+/** The item groups the POS filters by: every group that holds items, none with item groups off. */
+export async function getPOSItemGroups(): Promise<string[]> {
+  if (!fyo.singles.AccountingSettings?.enableitem_group) {
+    return [];
+  }
+
+  const groups = await getAllDocuments('Books Item Group', {
+    fields: ['name'],
+  });
+  return groups.map(({ name }) => name as string);
 }
 
 /** An item as the POS lists it, from its `POS_ITEM_FIELDS`. */

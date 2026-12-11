@@ -399,6 +399,10 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#: frontend/src/pages/POS/MobilePOSItemGroupButton.vue:28
+msgid "All Items"
+msgstr ""
+
 #: frappe_books/accounting/payment.py:102
 msgid "Allocated amount exceeds the invoice outstanding amount."
 msgstr ""
@@ -2658,6 +2662,10 @@ msgstr ""
 #: frappe_books/templates/print_formats/books.html:81
 #: frontend/src/components/POS/PaymentSummary.vue:85
 msgid "Discount"
+msgstr ""
+
+#: frontend/src/utils/posCart.ts:304
+msgid "Discount %"
 msgstr ""
 
 #. Label of the discount_account (Link) field in DocType 'Books Accounting
@@ -5234,6 +5242,10 @@ msgstr "Jo"
 msgid "No display entries found"
 msgstr ""
 
+#: frontend/src/pages/POS/POS.vue:614
+msgid "No item has the code or barcode {0}"
+msgstr ""
+
 #: frontend/src/pages/PrintView/PrintView.vue:107
 msgid "No print templates found for entry type {0}"
 msgstr ""
@@ -5451,6 +5463,10 @@ msgstr ""
 
 #: frontend/src/utils/amountInWords.ts:102
 msgid "One"
+msgstr ""
+
+#: frontend/src/pages/POS/MobilePOSLineSheet.vue:52
+msgid "One per line."
 msgstr ""
 
 #: frappe_books/inventory/transaction.py:245
@@ -7920,6 +7936,10 @@ msgstr ""
 
 #: frontend/src/utils/printTemplates.ts:251
 msgid "Show HSN"
+msgstr ""
+
+#: frontend/src/pages/POS/MobilePOS.vue:49
+msgid "Show all items, not only {0}"
 msgstr ""
 
 #: frontend/src/pages/ImportWizard.vue:313

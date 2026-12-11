@@ -90,6 +90,71 @@ test('a long cart keeps Hold and Pay in view', async ({ page }) => {
   await expect(cart.getByRole('button', { name: /^Pay / })).toBeInViewport();
 });
 
+/** A cart line sheet's value row, found by its label. */
+function lineRow(line: Locator, label: string) {
+  return line
+    .getByRole('button')
+    .filter({ has: line.page().getByText(label, { exact: true }) });
+}
+
+async function openLine(page: Page, name: string) {
+  await page.getByRole('button', { name: /\d+ items?/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Cart', exact: true })
+    .getByRole('button', { name })
+    .click();
+  return page.getByRole('dialog', { name, exact: true });
+}
+
+test('a cart line edits its rate with the keypad in its sheet', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Add Organic Assam Tea' }).click();
+  const line = await openLine(page, 'Organic Assam Tea');
+  for (const label of ['Quantity', 'Rate', 'Discount Amount', 'Discount %']) {
+    await expect(lineRow(line, label)).toBeVisible();
+  }
+
+  await lineRow(line, 'Rate').click();
+  const keypad = page.getByRole('dialog', { name: 'Rate', exact: true });
+  await expect(
+    keypad.getByRole('group', { name: 'Numeric keypad' })
+  ).toBeVisible();
+  await keypad.getByRole('textbox', { name: 'Rate', exact: true }).fill('300');
+  await page.screenshot({ path: test.info().outputPath('line-keypad.png') });
+  await keypad.getByRole('button', { name: 'Save', exact: true }).click();
+
+  await expect(lineRow(line, 'Rate')).toContainText('300.00');
+  await page.screenshot({ path: test.info().outputPath('line.png') });
+});
+
+test('a cart line keeps the keypad open on a refused quantity', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Add Organic Assam Tea' }).click();
+  const line = await openLine(page, 'Organic Assam Tea');
+  await lineRow(line, 'Quantity').click();
+  const keypad = page.getByRole('dialog', { name: 'Quantity', exact: true });
+  await keypad
+    .getByRole('textbox', { name: 'Quantity', exact: true })
+    .fill('-1');
+  await keypad.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(keypad).toContainText('Quantity must be greater than zero.');
+
+  await keypad.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(lineRow(line, 'Quantity')).toContainText('1');
+});
+
+test('a cart line in boxes shows its transfer unit and quantity', async ({
+  page,
+}) => {
+  await page.evaluate(() => (window as any).posFixture.fillBoxRow());
+  const line = await openLine(page, 'Organic Assam Tea');
+  await expect(lineRow(line, 'Transfer Quantity')).toContainText('6');
+  await expect(line.getByLabel('Transfer Unit')).toContainText('Box');
+  await page.screenshot({ path: test.info().outputPath('line-box.png') });
+});
+
 test('the cart stepper shows the whole quantity', async ({ page }) => {
   await page.getByRole('button', { name: 'Add Organic Assam Tea' }).click();
   await page.getByRole('button', { name: /1 item/ }).click();

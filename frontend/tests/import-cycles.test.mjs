@@ -29,6 +29,18 @@ const vueScripts = {
   },
 };
 
+// frappe-ui's experimental aliases point into its own source; like the
+// package, they import nothing of Books.
+const frappeUIAliases = {
+  name: 'frappe-ui-aliases',
+  setup(builder) {
+    builder.onResolve({ filter: /^frappe-ui-/ }, ({ path }) => ({
+      path,
+      external: true,
+    }));
+  },
+};
+
 function importsItself(inputs, start) {
   const seen = new Set();
   const pending = [start];
@@ -56,7 +68,7 @@ test('link controls are not in a static import cycle', async () => {
     format: 'esm',
     packages: 'external',
     logLevel: 'silent',
-    plugins: [vueScripts],
+    plugins: [frappeUIAliases, vueScripts],
     loader: { '.svg': 'empty', '.png': 'empty', '.css': 'empty' },
   });
 

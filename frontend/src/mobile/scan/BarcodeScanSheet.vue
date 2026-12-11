@@ -15,7 +15,13 @@
       >
         {{ error || t`Point the camera at a barcode.` }}
       </p>
-      <FrappeButton size="lg" :label="t`Cancel`" @click="isOpen = false" />
+      <slot />
+      <FrappeButton
+        size="lg"
+        :variant="continuous ? 'solid' : 'subtle'"
+        :label="continuous ? t`Done` : t`Cancel`"
+        @click="isOpen = false"
+      />
     </div>
   </FrappeBottomSheet>
 </template>
@@ -28,13 +34,19 @@ import {
 import { onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { startScanner, type Html5Qrcode } from './html5Qrcode';
 
+/** The camera's barcode reader. `continuous` keeps it reading until Done. */
+const props = defineProps<{ continuous?: boolean }>();
 const isOpen = defineModel<boolean>('open', { required: true });
 const emit = defineEmits<{ scan: [code: string] }>();
+
+// The camera reads a code held in view on every frame.
+const REPEAT_INTERVAL = 1500;
 
 const viewfinderId = `barcode-viewfinder-${useId()}`;
 const viewfinder = useTemplateRef<HTMLElement>('viewfinder');
 const error = ref('');
 let scanner: Html5Qrcode | null = null;
+let lastScan = { code: '', time: 0 };
 
 // The camera runs while the sheet's viewfinder is on screen.
 watch(viewfinder, (element) => void (element ? start() : stop()));
@@ -42,6 +54,7 @@ onBeforeUnmount(stop);
 
 async function start() {
   error.value = '';
+  lastScan = { code: '', time: 0 };
   try {
     scanner = await startScanner(viewfinderId, onScan);
     // The sheet can close while the camera starts.
@@ -57,13 +70,27 @@ async function start() {
 
 async function onScan(code: string) {
   // Frames keep decoding until the camera stops.
-  if (!scanner) {
+  if (!scanner || isRepeat(code)) {
+    return;
+  }
+
+  navigator.vibrate?.(40);
+  if (props.continuous) {
+    emit('scan', code);
     return;
   }
 
   await stop();
   isOpen.value = false;
   emit('scan', code);
+}
+
+function isRepeat(code: string): boolean {
+  const now = Date.now();
+  const repeat =
+    code === lastScan.code && now - lastScan.time < REPEAT_INTERVAL;
+  lastScan = { code, time: now };
+  return repeat;
 }
 
 async function stop() {

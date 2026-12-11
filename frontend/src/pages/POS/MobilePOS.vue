@@ -17,11 +17,25 @@
           <FrappeIcon icon="lucide-search" class="size-4 text-ink-gray-5" />
         </template>
       </FrappeTextInput>
+      <MobilePOSItemGroupButton
+        size="lg"
+        :item-group="itemGroup"
+        @set-item-group="(group: string) => $emit('setItemGroup', group)"
+      />
       <BarcodeScanButton
         variant="subtle"
         size="lg"
         @scan="(code: string) => $emit('search', code, true)"
       />
+    </div>
+    <div v-if="itemGroup" class="flex px-4 pb-3">
+      <FrappeButton
+        icon-right="lucide-x"
+        :aria-label="t`Show all items, not only ${itemGroup}`"
+        @click="$emit('setItemGroup', '')"
+      >
+        {{ itemGroup }}
+      </FrappeButton>
     </div>
 
     <div
@@ -147,12 +161,14 @@ import {
   watch,
 } from 'vue';
 import MobilePOSCart from './MobilePOSCart.vue';
+import MobilePOSItemGroupButton from './MobilePOSItemGroupButton.vue';
 import MobilePOSLineSheet from './MobilePOSLineSheet.vue';
 
 /** The phone POS: an item grid with a cart bar that opens the cart sheet. */
 const props = defineProps<{
   items: POSItem[];
   searchTerm: string;
+  itemGroup: string;
   totalQuantity: number;
   disablePay: boolean;
 }>();
@@ -160,6 +176,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   search: [term: string, addItem?: boolean];
   addItem: [item: POSItem];
+  setItemGroup: [group: string];
   setCustomer: [customer: string];
   hold: [];
   pay: [];

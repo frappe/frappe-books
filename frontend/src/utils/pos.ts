@@ -186,8 +186,12 @@ export async function getPOSItemRecords(
   });
 }
 
-/** The item groups the POS filters by: every group that holds items. */
+/** The item groups the POS filters by: every group that holds items, none with item groups off. */
 export async function getPOSItemGroups(): Promise<string[]> {
+  if (!fyo.isFeatureOn('enable_item_group')) {
+    return [];
+  }
+
   const groups = await getAllDocuments('Books Item Group', {
     fields: ['name'],
   });

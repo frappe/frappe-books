@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "frappe-ui": {
+      "commit": "00c1e153ea8a91c3bbe43da62c8aad9ca65471d7",
+      "computedHash": "e40a05e040e79b7c31c6ef48e4ff9941b40e06f7cea1de9c08fc2dfccdda563c",
+      "skillPath": "skills/frappe-ui/SKILL.md",
+      "source": "frappe/frappe-ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

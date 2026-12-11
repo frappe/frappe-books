@@ -25,8 +25,23 @@
       <BarcodeScanButton
         variant="subtle"
         size="lg"
-        @scan="(code: string) => $emit('search', code, true)"
-      />
+        continuous
+        @click="$emit('scanStart')"
+        @scan="(code: string) => $emit('scan', code)"
+      >
+        <p
+          class="flex justify-between gap-4 text-lg-medium tabular-nums text-ink-gray-8"
+          aria-live="polite"
+        >
+          <span>{{ itemCountLabel }}</span>
+          <span dir="ltr">
+            {{ fyo.format(sinvDoc.grand_total ?? fyo.pesa(0), 'Currency') }}
+          </span>
+        </p>
+        <p v-if="scanError" class="text-p-base text-ink-red-7" role="alert">
+          {{ scanError }}
+        </p>
+      </BarcodeScanButton>
     </div>
     <div v-if="itemGroup" class="flex px-4 pb-3">
       <FrappeButton
@@ -171,6 +186,7 @@ const props = defineProps<{
   items: POSItem[];
   searchTerm: string;
   itemGroup: string;
+  scanError: string;
   totalQuantity: number;
   disablePay: boolean;
   profile: POSProfile | null;
@@ -178,6 +194,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   search: [term: string, addItem?: boolean];
+  scanStart: [];
+  scan: [code: string];
   addItem: [item: POSItem];
   setItemGroup: [group: string];
   setCustomer: [party: string];

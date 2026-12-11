@@ -52,7 +52,10 @@
       :total-quantity="totalQuantity"
       :disable-pay="disablePayButton"
       :profile="posProfile as POSProfile"
+      :scan-error="scanError"
       @search="handleItemSearch"
+      @scan-start="scanError = ''"
+      @scan="scanItem"
       @add-item="addItem"
       @set-item-group="setItemGroup"
       @set-customer="setCustomer"
@@ -363,6 +366,7 @@ export default defineComponent({
 
       itemSearchTerm: '',
       selectedItemGroup: '',
+      scanError: '',
       defaultCustomer: undefined as string | undefined,
 
       posProfile: null as POSProfile | null,
@@ -593,10 +597,29 @@ export default defineComponent({
     async handleItemSearch(searchTerm: string | null, addItem = false) {
       const code = searchTerm ?? '';
       this.itemSearchTerm = code;
-      const sale = this.sinvDoc;
-      const scanned = addItem && (await getScannedItem(code, this.itemQtyMap));
-      if (!scanned) {
+      if (!addItem || !(await this.addScannedItem(code))) {
         return;
+      }
+
+      // Text typed or scanned meanwhile stays.
+      if (this.itemSearchTerm === code) {
+        this.itemSearchTerm = '';
+      }
+    },
+
+    /** Adds the item a phone camera read, or says that none has the code. */
+    async scanItem(code: string) {
+      this.scanError = (await this.addScannedItem(code))
+        ? ''
+        : t`No item has the code or barcode ${code}`;
+    },
+
+    /** Adds the item `code` names to the sale; false when none has it. */
+    async addScannedItem(code: string): Promise<boolean> {
+      const sale = this.sinvDoc;
+      const scanned = await getScannedItem(code, this.itemQtyMap);
+      if (!scanned) {
+        return false;
       }
 
       // A scan is for the sale it started in.
@@ -605,10 +628,7 @@ export default defineComponent({
         await this.addItem(item, quantity, { isStockQuantity });
       }
 
-      // Text typed or scanned meanwhile stays.
-      if (this.itemSearchTerm === code) {
-        this.itemSearchTerm = '';
-      }
+      return true;
     },
 
     /** Closes the first open modal; false when none was open. */

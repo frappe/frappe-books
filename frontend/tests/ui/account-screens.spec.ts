@@ -9,8 +9,10 @@ test('an account added under a group takes its types and opens in quick edit', a
 }) => {
   const name = `Tree Cash ${Date.now()}`;
   // The tree opens with its roots collapsed.
+  // The page header is in the page's main landmark, so it is no banner.
   await page
-    .getByRole('banner')
+    .getByRole('main')
+    .locator('header')
     .getByRole('button', { name: 'Expand', exact: true })
     .click();
   await page

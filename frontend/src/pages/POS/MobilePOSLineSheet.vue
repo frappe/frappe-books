@@ -1,62 +1,58 @@
 <template>
   <FrappeBottomSheet
     :open="!!row"
-    :title="row?.item_name || row?.item_code || ''"
-    @update:open="(open: boolean) => !open && $emit('close')"
+    :title="title"
+    @update:open="(open: boolean) => !open && close()"
   >
     <div
       v-if="row"
       class="flex flex-col gap-4 px-4 pb-[max(env(safe-area-inset-bottom),1rem)]"
     >
-      <div class="grid grid-cols-2 gap-3">
-        <FormControl
-          :class="isDiscountingEnabled ? '' : 'col-span-2'"
-          :df="row.fieldMap.price_list_rate"
-          :value="row.price_list_rate"
-          :show-label="true"
-          :border="true"
-          :required="false"
-          :read-only="
-            isPOSRowFieldReadOnly(row, 'price_list_rate', permissions)
-          "
-          @change="(value: Money) => setValue('price_list_rate', value)"
-        />
-        <FormControl
-          v-if="isDiscountingEnabled"
-          :df="{
-            fieldname: 'itemDiscountPercent',
-            fieldtype: 'Float',
-            label: t`Discount %`,
-          }"
-          :value="row.discount_percentage"
-          :show-label="true"
-          :border="true"
-          :read-only="
-            isPOSRowFieldReadOnly(row, 'discount_percentage', permissions)
-          "
-          @change="(value: number) => setValue('discount_percentage', value)"
+      <div class="flex flex-col gap-3">
+        <FrappeFormControl
+          v-for="rowField in fields"
+          :key="rowField"
+          v-model="drafts[rowField]"
+          size="lg"
+          :label="getPOSRowFieldLabel(row, rowField)"
+          :error="errors[rowField]"
+          :disabled="isReadOnly(rowField)"
+          inputmode="decimal"
+          enterkeyhint="done"
+          @focus="selectValue"
+          @change="save(rowField)"
         />
       </div>
-      <div v-if="row.batch_no" class="grid grid-cols-2 gap-3">
-        <FormControl
-          :df="{ fieldname: 'batch_no', fieldtype: 'Data', label: t`Batch` }"
-          :value="row.batch_no"
-          :show-label="true"
-          :border="true"
-          :read-only="true"
-        />
-        <FormControl
-          :df="{
-            fieldname: 'availableQtyInBatch',
-            fieldtype: 'Float',
-            label: t`Qty in Batch`,
-          }"
-          :value="batchQuantity"
-          :show-label="true"
-          :border="true"
-          :read-only="true"
-        />
-      </div>
+      <dl v-if="row.batch_no" class="flex flex-col gap-2 text-p-base">
+        <div class="flex justify-between gap-4">
+          <dt class="text-ink-gray-6">{{ t`Batch` }}</dt>
+          <dd class="text-ink-gray-8">{{ row.batch_no }}</dd>
+        </div>
+        <div class="flex justify-between gap-4">
+          <dt class="text-ink-gray-6">{{ t`Qty in Batch` }}</dt>
+          <dd class="tabular-nums text-ink-gray-8">{{ batchQuantity }}</dd>
+        </div>
+      </dl>
+
+      <FrappeSelect
+        v-if="units.length > 1"
+        size="lg"
+        :label="t`Transfer Unit`"
+        :options="units"
+        :model-value="row.uom ?? null"
+        :disabled="isLocked"
+        @update:model-value="setUnit"
+      />
+      <FrappeTextarea
+        v-if="item.hasSerialNumber"
+        v-model="serialNumbers"
+        size="lg"
+        :rows="3"
+        :label="t`Serial Number`"
+        :description="t`One per line.`"
+        :disabled="isLocked"
+      />
+
       <div
         class="flex justify-between gap-4 text-lg-semibold tabular-nums text-ink-gray-8"
       >
@@ -77,7 +73,7 @@
           size="lg"
           variant="solid"
           :label="t`Done`"
-          @click="$emit('close')"
+          @click="close"
         />
       </div>
     </div>
@@ -89,23 +85,29 @@ import { t } from 'fyo';
 import {
   BottomSheet as FrappeBottomSheet,
   Button as FrappeButton,
+  FormControl as FrappeFormControl,
+  Select as FrappeSelect,
+  Textarea as FrappeTextarea,
 } from 'frappe-ui';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
-import { Money } from 'pesa';
-import FormControl from 'src/components/Controls/FormControl.vue';
 import { fyo } from 'src/initFyo';
+import { getPOSRowItem, POSRowItem } from 'src/utils/pos';
 import {
+  getPOSRowFieldLabel,
+  getPOSRowNumberFields,
   isPOSRowFieldReadOnly,
   POSRowField,
   removeFromCart,
-  setPOSRowValue,
+  setCartSerialNumbers,
+  setCartUnit,
+  setPOSRowDraft,
 } from 'src/utils/posCart';
 import { reportCartError } from 'src/utils/posErrors';
 import { posPermissionsKey } from 'src/utils/posSetup';
 import { usePOSBatchQuantity } from 'src/utils/usePOSBatchQuantity';
-import { inject, type Ref } from 'vue';
+import { computed, inject, ref, watch, type Ref } from 'vue';
 
-/** Edits a cart line's rate and discount, and shows its batch stock. */
+/** Edits a cart line; its numbers use the phone's own number keyboard. */
 const props = defineProps<{ row: SalesInvoiceItem | null }>();
 const emit = defineEmits<{ close: [] }>();
 const batchQuantity = usePOSBatchQuantity(() => props.row);
@@ -113,8 +115,92 @@ const batchQuantity = usePOSBatchQuantity(() => props.row);
 const isDiscountingEnabled = inject('isDiscountingEnabled') as Ref<boolean>;
 const permissions = inject(posPermissionsKey)!;
 
-async function setValue(field: POSRowField, value: number | Money) {
-  await setPOSRowValue(props.row!, field, value).catch(reportCartError);
+const item = ref<POSRowItem>({
+  hasBatch: false,
+  hasSerialNumber: false,
+  units: [],
+});
+const drafts = ref<Partial<Record<POSRowField, string>>>({});
+const errors = ref<Partial<Record<POSRowField, string>>>({});
+const serialNumbers = ref('');
+
+const fields = computed(() =>
+  getPOSRowNumberFields(isDiscountingEnabled.value)
+);
+const isLocked = computed(
+  () => !!props.row?.is_free_item || !!props.row?.parentdoc?.isSubmitted
+);
+const units = computed(() =>
+  fyo.isFeatureOn('enable_uom_conversions') ? item.value.units : []
+);
+const title = computed(
+  () => props.row?.item_name || props.row?.item_code || ''
+);
+
+watch(
+  () => props.row,
+  async (row) => {
+    errors.value = {};
+    fillDrafts();
+    serialNumbers.value = String(row?.serial_no ?? '');
+    item.value = await getPOSRowItem(row?.item_code);
+  },
+  { immediate: true }
+);
+
+/** Shows each value as the row holds it; one value can change another. */
+function fillDrafts() {
+  const row = props.row;
+  drafts.value = Object.fromEntries(
+    fields.value.map((rowField) => [rowField, getDraft(row, rowField)])
+  );
+}
+
+function getDraft(row: SalesInvoiceItem | null, rowField: POSRowField) {
+  const value = row?.[rowField];
+  if (typeof value === 'number') {
+    // A return holds a negative quantity; the cart shows it unsigned.
+    return String(Math.abs(value));
+  }
+
+  return value?.toString() ?? '';
+}
+
+function isReadOnly(rowField: POSRowField): boolean {
+  return isPOSRowFieldReadOnly(props.row!, rowField, permissions.value);
+}
+
+function selectValue(event: FocusEvent) {
+  (event.target as HTMLInputElement).select();
+}
+
+async function save(rowField: POSRowField) {
+  const draft = drafts.value[rowField] ?? '';
+  if (draft === getDraft(props.row, rowField)) {
+    errors.value[rowField] = '';
+    return;
+  }
+
+  errors.value[rowField] = await setPOSRowDraft(props.row!, rowField, draft);
+  if (!errors.value[rowField]) {
+    fillDrafts();
+  }
+}
+
+async function setUnit(unit?: string | number | null) {
+  if (typeof unit === 'string') {
+    await setCartUnit(props.row!, unit).catch(reportCartError);
+    fillDrafts();
+  }
+}
+
+/** Closes the sheet; serial numbers typed meanwhile are set as it closes. */
+async function close() {
+  const row = props.row;
+  emit('close');
+  if (row && serialNumbers.value && serialNumbers.value !== row.serial_no) {
+    await setCartSerialNumbers(row, serialNumbers.value).catch(reportCartError);
+  }
 }
 
 async function remove(row: SalesInvoiceItem) {

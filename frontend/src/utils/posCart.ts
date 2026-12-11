@@ -6,12 +6,15 @@ import { getStockShortfalls } from 'models/inventory/stockShortfalls';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { ModelNameEnum } from 'models/types';
+import { FieldTypeEnum } from 'schemas/types';
 import type { Money } from 'pesa';
+import { parseNumericDraft } from 'src/components/POS/numericKeypad';
 import type { POSItem } from 'src/components/POS/types';
 import { askDocMethod } from 'src/frappe/api';
 import { setChildDocIdx } from 'src/frappe/docValues';
 import { getFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
+import { getErrorMessage } from 'src/utils';
 import { safeParseFloat } from 'utils/index';
 import type { POSPermissions } from './posSetup';
 
@@ -116,6 +119,26 @@ export function setPOSRowValue(
       await validatePrices(row);
     })
   );
+}
+
+/** Sets a cart row value to a number typed; the error to show, or '' once it is set. */
+export async function setPOSRowDraft(
+  row: SalesInvoiceItem,
+  field: POSRowField,
+  draft: string
+): Promise<string> {
+  const value = parseNumericDraft(draft);
+  if (value === null) {
+    return t`Enter a valid number.`;
+  }
+
+  const isCurrency = row.fieldMap[field]?.fieldtype === FieldTypeEnum.Currency;
+  try {
+    await setPOSRowValue(row, field, isCurrency ? fyo.pesa(value) : value);
+    return '';
+  } catch (error) {
+    return getErrorMessage(error as Error, row);
+  }
 }
 
 /** The server refuses a rate or discount of the row that the sale's save would. */
@@ -298,6 +321,14 @@ async function removeRow(row: SalesInvoiceItem) {
   );
 }
 
+/** The row values a cashier types: the quantity the cart shows, the rate and any discount. */
+export function getPOSRowNumberFields(withDiscount: boolean): POSRowField[] {
+  const fields: POSRowField[] = [getQuantityField(), 'price_list_rate'];
+  return withDiscount
+    ? [...fields, 'discount_amount', 'discount_percentage']
+    : fields;
+}
+
 /**
  * A cart row's quantity as the cart shows it: in the row's unit with UOM
  * conversions, and unsigned on a return.
@@ -318,6 +349,11 @@ export function getPOSRowFieldLabel(
   // The stock quantity is the cart's quantity, whatever ERPNext's label for it.
   if (field === 'stock_qty') {
     return t`Quantity`;
+  }
+
+  // ERPNext's label, "Discount on Price List Rate (%)", does not fit a phone.
+  if (field === 'discount_percentage') {
+    return t`Discount %`;
   }
 
   return row.fieldMap[field]?.label;

@@ -116,6 +116,70 @@ test('a long cart keeps Hold and Pay in view', async ({ page }) => {
   await expect(cart.getByRole('button', { name: /^Pay / })).toBeInViewport();
 });
 
+async function openLine(page: Page, name: string) {
+  await page.getByRole('button', { name: /\d+ items?/ }).click();
+  return reopenLine(page, name);
+}
+
+/** Opens a line again from the cart that its sheet returns to. */
+async function reopenLine(page: Page, name: string) {
+  await page
+    .getByRole('dialog', { name: 'Cart', exact: true })
+    .getByRole('button', { name })
+    .click();
+  return page.getByRole('dialog', { name, exact: true });
+}
+
+test('a cart line edits its rate with the phone keyboard', async ({ page }) => {
+  await page.getByRole('button', { name: 'Add Organic Assam Tea' }).click();
+  const line = await openLine(page, 'Organic Assam Tea');
+  for (const label of ['Quantity', 'Rate', 'Discount Amount', 'Discount %']) {
+    await expect(line.getByLabel(label, { exact: true })).toBeVisible();
+  }
+
+  const rate = line.getByLabel('Rate', { exact: true });
+  await expect(rate).toHaveAttribute('inputmode', 'decimal');
+  await rate.fill('300');
+  await rate.press('Enter');
+  await page.screenshot({ path: test.info().outputPath('line.png') });
+
+  await line.getByRole('button', { name: 'Done', exact: true }).click();
+  const reopened = await reopenLine(page, 'Organic Assam Tea');
+  await expect(reopened.getByLabel('Rate', { exact: true })).toHaveValue(
+    /^300(\.0+)?$/
+  );
+});
+
+test('a cart line names a refused quantity and keeps the old one', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Add Organic Assam Tea' }).click();
+  const line = await openLine(page, 'Organic Assam Tea');
+  const quantity = line.getByLabel('Quantity', { exact: true });
+  await quantity.fill('-1');
+  await quantity.press('Enter');
+  await expect(line).toContainText('Quantity must be greater than zero.');
+  await page.screenshot({ path: test.info().outputPath('line-error.png') });
+
+  await line.getByRole('button', { name: 'Done', exact: true }).click();
+  const reopened = await reopenLine(page, 'Organic Assam Tea');
+  await expect(reopened.getByLabel('Quantity', { exact: true })).toHaveValue(
+    '1'
+  );
+});
+
+test('a cart line in boxes shows its transfer unit and quantity', async ({
+  page,
+}) => {
+  await page.evaluate(() => (window as any).posFixture.fillBoxRow());
+  const line = await openLine(page, 'Organic Assam Tea');
+  await expect(
+    line.getByLabel('Transfer Quantity', { exact: true })
+  ).toHaveValue('6');
+  await expect(line.getByLabel('Transfer Unit')).toContainText('Box');
+  await page.screenshot({ path: test.info().outputPath('line-box.png') });
+});
+
 test('the cart stepper shows the whole quantity', async ({ page }) => {
   await page.getByRole('button', { name: 'Add Organic Assam Tea' }).click();
   await page.getByRole('button', { name: /1 item/ }).click();

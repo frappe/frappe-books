@@ -67,7 +67,6 @@ import {
 import { t } from 'fyo';
 import MultiLabelLink from 'src/components/Controls/MultiLabelLink.vue';
 import EmptyState from 'src/components/EmptyState.vue';
-import { fyo } from 'src/initFyo';
 import { getPOSItemGroups } from 'src/utils/pos';
 import { defineComponent, PropType } from 'vue';
 import ItemsGrid from './ItemsGrid.vue';
@@ -116,9 +115,7 @@ export default defineComponent({
   },
   methods: {
     async setItemGroups() {
-      if (fyo.isFeatureOn('enable_item_group')) {
-        this.itemGroups = await getPOSItemGroups();
-      }
+      this.itemGroups = await getPOSItemGroups();
     },
   },
 });

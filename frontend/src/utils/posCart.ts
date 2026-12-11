@@ -121,7 +121,7 @@ export function setPOSRowValue(
   );
 }
 
-/** Sets a cart row value to a number typed on the keypad; the error to show, or '' once it is set. */
+/** Sets a cart row value to a number typed; the error to show, or '' once it is set. */
 export async function setPOSRowDraft(
   row: SalesInvoiceItem,
   field: POSRowField,
@@ -321,18 +321,18 @@ async function removeRow(row: SalesInvoiceItem) {
   );
 }
 
-/**
- * A cart row's quantity as the cart shows it: in the row's unit with UOM
- * conversions, and unsigned on a return.
- */
-/** The row values a cashier edits with the keypad: the quantity the cart shows, the rate and any discount. */
-export function getPOSRowKeypadFields(withDiscount: boolean): POSRowField[] {
+/** The row values a cashier types: the quantity the cart shows, the rate and any discount. */
+export function getPOSRowNumberFields(withDiscount: boolean): POSRowField[] {
   const fields: POSRowField[] = [getQuantityField(), 'price_list_rate'];
   return withDiscount
     ? [...fields, 'discount_amount', 'discount_percentage']
     : fields;
 }
 
+/**
+ * A cart row's quantity as the cart shows it: in the row's unit with UOM
+ * conversions, and unsigned on a return.
+ */
 export function getCartRowQuantity(row: SalesInvoiceItem): number {
   return Math.abs(row[getQuantityField()] ?? 0);
 }

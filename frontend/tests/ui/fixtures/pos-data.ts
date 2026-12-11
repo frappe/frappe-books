@@ -17,8 +17,17 @@ export const products = [
 type Row = Record<string, any>;
 type Filter = [string, string, unknown];
 
+export const itemGroups = [
+  'Beverages',
+  'Kitchenware',
+  'Tableware',
+  'Gift Sets',
+  'Seasonal Offers',
+];
+
 const items = products.map((name, index) => ({
   name,
+  item_group: itemGroups[index < 2 ? 0 : 1],
   rate: 240 + index * 135,
   unit: 'Unit',
   availableQty: 24 + index,
@@ -59,6 +68,7 @@ const records: Record<string, Row[]> = {
     { name: 'Store UPI', type: 'Transfer' },
   ],
   'Books Item': items,
+  'Books Item Group': itemGroups.map((name) => ({ name })),
   'Books Stock Ledger Entry': [
     ...items
       .filter((item) => item !== coffee)
@@ -128,6 +138,7 @@ export async function preparePOSData() {
     enable_item_enquiry: true,
     enable_loyalty_program: true,
     enable_discounting: true,
+    enableitem_group: true,
   });
   Object.assign(fyo.singles.POSSettings!, {
     pos_ui: 'Modern',

@@ -43,6 +43,32 @@ test('items fill a two-column grid and a tap adds to the cart bar', async ({
   await page.screenshot({ path: test.info().outputPath('items.png') });
 });
 
+test('an item group picked from its sheet filters the grid until cleared', async ({
+  page,
+}) => {
+  const tiles = page.getByRole('button', { name: /^Add / });
+  const filter = page.getByRole('button', { name: 'Item Group', exact: true });
+  await filter.click();
+  const sheet = page.getByRole('dialog', { name: 'Item Group' });
+  await expect(sheet.getByRole('option')).toHaveCount(6);
+  await expect(
+    sheet.getByRole('option', { name: 'All Items' })
+  ).toHaveAttribute('aria-selected', 'true');
+  await page.screenshot({
+    path: test.info().outputPath('item-group-sheet.png'),
+  });
+
+  await sheet.getByRole('option', { name: 'Beverages' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(tiles).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath('item-group.png') });
+
+  await page
+    .getByRole('button', { name: 'Show all items, not only Beverages' })
+    .click();
+  await expect(tiles).toHaveCount(6);
+});
+
 test('a broken item image falls back to the initials', async ({ page }) => {
   const name = await page.evaluate(() => {
     const [item] = (window as any).posFixture.pos.items;

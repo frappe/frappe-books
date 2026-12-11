@@ -107,6 +107,7 @@ test('a POS scan adds an item the POS does not list, a weight in the stock unit'
   stubFrappe(() => ({ message: [riceRow] }));
   const added = [];
   const pos = {
+    ...POS.methods,
     items: [],
     itemQtyMap: {},
     itemSearchTerm: '',
@@ -114,8 +115,8 @@ test('a POS scan adds an item the POS does not list, a weight in the stock unit'
       added.push([item.name, quantity, addition]),
   };
 
-  await POS.methods.handleItemSearch.call(pos, '890000000001', true);
-  await POS.methods.handleItemSearch.call(pos, '211234501500', true);
+  await pos.handleItemSearch('890000000001', true);
+  await pos.handleItemSearch('211234501500', true);
 
   assert.deepEqual(added, [
     ['Basmati Rice', 1, { isStockQuantity: false }],
@@ -127,12 +128,12 @@ test('a POS scan adds an item the POS does not list, a weight in the stock unit'
 test('a POS scan keeps the text typed while its item was added', async () => {
   fyo.singles.POSSettings = scale;
   stubFrappe(() => ({ message: [riceRow] }));
-  const pos = { items: [], itemQtyMap: {}, itemSearchTerm: '' };
+  const pos = { ...POS.methods, items: [], itemQtyMap: {}, itemSearchTerm: '' };
   pos.addItem = async () => {
     pos.itemSearchTerm = '8900';
   };
 
-  await POS.methods.handleItemSearch.call(pos, '890000000001', true);
+  await pos.handleItemSearch('890000000001', true);
   assert.equal(pos.itemSearchTerm, '8900');
 });
 

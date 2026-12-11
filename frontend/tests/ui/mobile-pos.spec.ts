@@ -536,8 +536,10 @@ test('opening a saved invoice shows its cart', async ({ page }) => {
   await expectSheet(page.getByRole('dialog', { name: 'Cart' }));
 });
 
-test('scanning with the camera adds the item', async ({ page }) => {
-  // Stands in for the camera: reads one code as soon as it starts.
+test('the camera keeps scanning, adds each item once and names an unknown code', async ({
+  page,
+}) => {
+  // Stands in for the camera: reads a code held in view twice, then two more.
   await page.route('**/html5-qrcode.min.js', (route) =>
     route.fulfill({
       contentType: 'text/javascript',
@@ -546,7 +548,8 @@ test('scanning with the camera adds the item', async ({ page }) => {
         isScanning = false;
         async start(camera, config, onScan) {
           this.isScanning = true;
-          setTimeout(() => onScan('Organic Assam Tea'), 50);
+          const codes = ['Organic Assam Tea', 'Organic Assam Tea', 'Stoneware Coffee Mug', 'UNKNOWN-123'];
+          codes.forEach((code, index) => setTimeout(() => onScan(code), 100 + index * 300));
         }
         async stop() { this.isScanning = false; }
         clear() {}
@@ -556,11 +559,22 @@ test('scanning with the camera adds the item', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Scan barcode' }).click();
   const sheet = page.getByRole('dialog', { name: 'Scan barcode' });
-  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('2 items');
+  await expect(sheet.getByRole('alert')).toHaveText(
+    'No item has the code or barcode UNKNOWN-123'
+  );
+  await expect(sheet.getByRole('button', { name: 'Done' })).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath('scanning.png') });
+
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('button', { name: /\d+ items?/ })).toContainText(
-    '1 item'
+    '2 items'
   );
+  // A scan leaves the search, so every item stays listed.
+  await expect(page.getByRole('button', { name: /^Add / })).toHaveCount(6);
+  await page.getByRole('button', { name: 'Scan barcode' }).click();
+  await expect(sheet.getByRole('alert')).toBeHidden();
 });
 
 async function expectSheet(sheet: Locator) {

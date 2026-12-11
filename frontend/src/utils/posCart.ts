@@ -7,10 +7,13 @@ import { validatePOSStock } from 'models/inventory/posStock';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
 import { ModelNameEnum } from 'models/types';
+import { FieldTypeEnum } from 'schemas/types';
 import type { Money } from 'pesa';
+import { parseNumericDraft } from 'src/components/POS/numericKeypad';
 import type { POSItem } from 'src/components/POS/types';
 import { getFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
+import { getErrorMessage } from 'src/utils';
 import { safeParseFloat } from 'utils/index';
 import type { POSPermissions } from './posSetup';
 
@@ -193,6 +196,14 @@ async function stepQuantity(row: SalesInvoiceItem, step: number) {
   }
 }
 
+/** The row values a cashier types: the quantity the cart shows, the rate and any discount. */
+export function getPOSRowNumberFields(withDiscount: boolean): POSRowField[] {
+  const fields: POSRowField[] = [getQuantityField(), 'transfer_rate'];
+  return withDiscount
+    ? [...fields, 'item_discount_amount', 'item_discount_percent']
+    : fields;
+}
+
 /**
  * A cart row's quantity as the cart shows it: in the transfer unit with UOM
  * conversions, and unsigned on a return.
@@ -219,6 +230,26 @@ export async function setPOSRowValue(
   validateRowValue(row, field, value);
   // The server discounts by the amount or the percentage, whichever was typed.
   await row.set(field, value);
+}
+
+/** Sets a cart row value to a number typed; the error to show, or '' once it is set. */
+export async function setPOSRowDraft(
+  row: SalesInvoiceItem,
+  field: POSRowField,
+  draft: string
+): Promise<string> {
+  const value = parseNumericDraft(draft);
+  if (value === null) {
+    return t`Enter a valid number.`;
+  }
+
+  const isCurrency = row.fieldMap[field]?.fieldtype === FieldTypeEnum.Currency;
+  try {
+    await setPOSRowValue(row, field, isCurrency ? fyo.pesa(value) : value);
+    return '';
+  } catch (error) {
+    return getErrorMessage(error as Error, row);
+  }
 }
 
 /** The server's limits on a row's rate and discounts, which it checks only at save. */
@@ -266,6 +297,11 @@ export function getPOSRowFieldLabel(
 ): string {
   if (field === 'transfer_quantity') {
     return t`Transfer Quantity`;
+  }
+
+  // The field's label, "Discount Percent", is long for a phone.
+  if (field === 'item_discount_percent') {
+    return t`Discount %`;
   }
 
   return row.fieldMap[field]?.label;

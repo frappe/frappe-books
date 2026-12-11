@@ -21,7 +21,8 @@
         class="flex-1"
         :disabled="saving"
         @click="closeKeyboardModal"
-        >{{ t`Cancel` }}</FrappeButton>
+        >{{ t`Cancel` }}</FrappeButton
+      >
       <FrappeButton
         size="lg"
         class="flex-1"
@@ -29,7 +30,8 @@
         :disabled="saving"
         :loading="saving"
         @click="saveSelectedItem"
-        >{{ t`Save` }}</FrappeButton>
+        >{{ t`Save` }}</FrappeButton
+      >
     </template>
   </Modal>
 </template>
@@ -37,15 +39,12 @@
 <script lang="ts">
 import { Button as FrappeButton } from 'frappe-ui';
 import { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
-import { FieldTypeEnum } from 'schemas/types';
 import Modal from 'src/components/POS/POSDialog.vue';
 import NumericKeypad from 'src/components/POS/NumericKeypad.vue';
-import { parseNumericDraft } from 'src/components/POS/numericKeypad';
-import { getErrorMessage } from 'src/utils';
 import {
   getPOSRowFieldLabel,
   POSRowField,
-  setPOSRowValue,
+  setPOSRowDraft,
 } from 'src/utils/posCart';
 import { defineComponent } from 'vue';
 
@@ -109,36 +108,23 @@ export default defineComponent({
         return;
       }
 
-      const value = this.getValidatedValue();
-      if (value === null) {
+      this.saving = true;
+      try {
+        this.validationError = await setPOSRowDraft(
+          this.selectedItemRow,
+          this.selectedItemField as POSRowField,
+          this.selectedValue
+        );
+      } finally {
+        this.saving = false;
+      }
+
+      if (this.validationError) {
         this.keypad?.focusInput();
         return;
       }
 
-      const row = this.selectedItemRow;
-      const field = this.selectedItemField as POSRowField;
-      const isCurrency =
-        row.fieldMap[field]?.fieldtype === FieldTypeEnum.Currency;
-      this.saving = true;
-      try {
-        await setPOSRowValue(row, field, isCurrency ? this.fyo.pesa(value) : value);
-        this.$emit('toggleModal', 'Keyboard');
-      } catch (error) {
-        this.validationError = getErrorMessage(error as Error, row);
-        this.keypad?.focusInput();
-      } finally {
-        this.saving = false;
-      }
-    },
-    /** A number, or null; `setPOSRowValue` checks it by the server's rules. */
-    getValidatedValue(): number | null {
-      this.validationError = '';
-      const value = parseNumericDraft(this.selectedValue);
-      if (value === null) {
-        this.validationError = this.t`Enter a valid number.`;
-      }
-
-      return value;
+      this.$emit('toggleModal', 'Keyboard');
     },
     loadSelectedValue() {
       const value = this.selectedItemRow?.[this.selectedItemField];

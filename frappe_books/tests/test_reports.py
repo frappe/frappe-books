@@ -7,6 +7,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, add_years, getdate, now_datetime, nowdate
 
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import seed_stock
+from frappe_books.patches import spell_chhattisgarh
 from frappe_books.reports import gst
 from frappe_books.reports.filters import get_default_filters
 from frappe_books.reports.financial_statements import TRIAL_BALANCE_KEYS
@@ -596,6 +597,26 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)["b2b"]
 
 		self.assertEqual(customer["inv"][0]["pos"], "27")
+
+	def test_an_address_in_chhattisgarh_supplies_to_chhattisgarh(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
+		for state, date in (("Chhattisgarh", "2064-05-06"), ("Chattisgarh", "2064-05-07")):
+			with self.subTest(state=state):
+				self.party = self._party(state, gstin="27AAAAA0000A1Z2")
+				self._invoice((_tax(("IGST", 18)), 100, 1), date=date)
+
+				(customer,) = get_gstr_json(
+					"Books GSTR-1", {"from_date": date, "to_date": date, "transfer_type": "B2B"}
+				)["b2b"]
+
+				self.assertEqual(customer["inv"][0]["pos"], "22")
+
+	def test_addresses_take_the_official_spelling_of_chhattisgarh(self):
+		address = make_address(state="Chattisgarh", country="India")
+
+		spell_chhattisgarh.execute()
+
+		self.assertEqual(frappe.db.get_value("Address", address.name, "state"), "Chhattisgarh")
 
 	def test_json_sums_small_consumer_supplies_by_state_and_rate(self):
 		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")

@@ -10,7 +10,12 @@ import {
 import { getDocType } from 'src/frappe/doctypes';
 import { isReferenceField } from 'src/frappe/fieldProperties';
 import { getOrderBy } from 'src/frappe/list';
-import { getFileFields, getSchema, toSchemaName } from 'src/frappe/registry';
+import {
+  getFileFields,
+  getSchema,
+  isHiddenRegionalField,
+  toSchemaName,
+} from 'src/frappe/registry';
 import { getNamingField } from 'src/frappe/schema';
 import { toIsoDatetime } from 'src/frappe/values';
 import { generateCSV } from 'utils/csvParser';
@@ -344,11 +349,14 @@ function getStoredFieldnames(
 function toExportFields(fields: Field[]): ExportField[] {
   return fields
     .filter((f) => !f.computed && f.label)
-    .map(({ fieldname, label, fieldtype }) => ({
-      fieldname,
-      fieldtype,
-      label,
-      export: !excludedFieldTypes.includes(fieldtype),
+    .map((field) => ({
+      fieldname: field.fieldname,
+      fieldtype: field.fieldtype,
+      label: field.label,
+      // Another country's fields can still be picked, as an import can fill them.
+      export:
+        !excludedFieldTypes.includes(field.fieldtype) &&
+        !isHiddenRegionalField(field),
     }));
 }
 

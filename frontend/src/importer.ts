@@ -14,7 +14,11 @@ import {
   TargetField,
 } from 'schemas/types';
 import { getDocType } from 'src/frappe/doctypes';
-import { getFileFields, getSchema } from 'src/frappe/registry';
+import {
+  getFileFields,
+  getSchema,
+  isHiddenRegionalField,
+} from 'src/frappe/registry';
 import { getNamingField } from 'src/frappe/schema';
 import { toDocValue, toFrappeValue } from 'src/frappe/values';
 import { getCsvKey } from 'src/utils/export';
@@ -120,6 +124,9 @@ export class Importer {
    */
   templateFieldsMap: Map<string, TemplateField>;
 
+  /** Fields the user picked or left out; a file's header no longer picks them. */
+  pickedByUser = new Set<string>();
+
   /**
    * Maps user-facing CSV headers to their template field keys.
    */
@@ -171,14 +178,15 @@ export class Importer {
     };
 
     const templateFields = getTemplateFields(schemaName);
-    this.assignedTemplateFields = templateFields.map((f) => f.fieldKey);
     this.templateFieldsMap = new Map();
     this.templateFieldsPicked = new Map();
 
+    // Another country's fields can still be picked, for a file that holds them.
     templateFields.forEach((f) => {
       this.templateFieldsMap.set(f.fieldKey, f);
-      this.templateFieldsPicked.set(f.fieldKey, true);
+      this.templateFieldsPicked.set(f.fieldKey, !isHiddenRegionalField(f));
     });
+    this.assignedTemplateFields = this.getPickedFieldKeys();
 
     const { fieldKeysByHeader, fieldKeysByFoldedLabel, headersByFieldKey } =
       getTemplateHeaderMaps(templateFields);
@@ -225,6 +233,7 @@ export class Importer {
    * columns, and picking one adds an empty column unless a file gave them.
    */
   pickColumn(fieldKey: string, picked: boolean) {
+    this.pickedByUser.add(fieldKey);
     this.templateFieldsPicked.set(fieldKey, picked);
     if (!this.valueMatrix.length) {
       this.assignedTemplateFields = this.getPickedFieldKeys();
@@ -418,16 +427,26 @@ export class Importer {
   }
 
   selectParsed(parsed: string[][]): void {
+    // An unreadable file leaves the last one in place.
     if (!parsed?.length) {
-      return;
+      throw new ValidationError(
+        this.fyo
+          .t`The file has no rows that can be read. Check that it is a valid CSV file.`
+      );
     }
 
+    // A new file replaces the rows; the user's column picks stay.
     this.hasFile = true;
+    this.valueMatrix = [];
+    this.unpickRegionalColumns();
     const headerIndex = this.getHeaderIndex(parsed);
     this.assignedTemplateFields =
       headerIndex === -1
         ? parsed[0].map(() => null)
-        : parsed[headerIndex].map((value) => this.getPickedFieldKey(value));
+        : parsed[headerIndex].map(
+            (value) =>
+              this.getPickedFieldKey(value) ?? this.pickRegionalColumn(value)
+          );
 
     this.assignValueMatrixFromParsed(parsed.slice(headerIndex + 1));
   }
@@ -624,6 +643,27 @@ export class Importer {
       const field = this.templateFieldsMap.get(this.getFieldKey(value) ?? '');
       return !!field && value.startsWith(`${field.schemaName}.`);
     });
+  }
+
+  /** Leaves out another country's fields that a previous file picked, so each file picks its own. */
+  unpickRegionalColumns() {
+    for (const [key, field] of this.templateFieldsMap) {
+      if (isHiddenRegionalField(field) && !this.pickedByUser.has(key)) {
+        this.templateFieldsPicked.set(key, false);
+      }
+    }
+  }
+
+  /** Picks another country's field that a file's header names, as the template leaves it out only by default. */
+  pickRegionalColumn(value: string): string | null {
+    const key = this.getFieldKey(value);
+    const field = key && this.templateFieldsMap.get(key);
+    if (!field || !isHiddenRegionalField(field) || this.pickedByUser.has(key)) {
+      return null;
+    }
+
+    this.templateFieldsPicked.set(key, true);
+    return key;
   }
 
   /** The picked template field that a field key or header names. */

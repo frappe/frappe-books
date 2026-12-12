@@ -1,4 +1,5 @@
 import { translateSchema, TranslationString } from 'fyo/utils/translation';
+import { isHsnCodeHidden } from 'models/regionalModels/in/hsnCode';
 import type { Field, Schema } from 'schemas/types';
 import { fyo } from 'src/initFyo';
 import { schemaTranslateables } from 'utils/translationHelpers';
@@ -81,6 +82,11 @@ export function getFileFields(schemaName: string): Field[] {
   return [...listed, ...rest];
 }
 
+/** HSN/SAC is India's GST code, so other companies' files leave it out by default, as their forms do. */
+export function isHiddenRegionalField(field: Field): boolean {
+  return field.fieldname === 'gst_hsn_code' && isHsnCodeHidden(fyo);
+}
+
 /**
  * The fields a quick view of a document lists, in file order. The quick view
  * heads with the name, so the naming field is left out.
@@ -91,6 +97,7 @@ export function getQuickViewFields(schemaName: string): Field[] {
     (field) =>
       !QUICK_VIEW_SKIPPED_FIELDTYPES.includes(field.fieldtype) &&
       !names.includes(field.fieldname) &&
+      !isHiddenRegionalField(field) &&
       !field.hidden &&
       !field.meta
   );

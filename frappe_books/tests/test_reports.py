@@ -132,6 +132,31 @@ class IntegrationTestLedgerReports(IntegrationTestCase):
 		self.assertEqual(_values(rows[self.assets.name], TRIAL_BALANCE_KEYS), expected)
 		self.assertEqual((rows[self.assets.name]["indent"], rows[self.cash.name]["indent"]), (0, 1))
 
+	def test_trial_balance_nets_the_balances_of_a_group(self):
+		bank = _account("Report Bank", "Asset", self.assets)
+		_post("2044-12-31", self.cash.name, 100, 0)
+		_post("2044-12-31", bank.name, 0, 30)
+		_post("2045-01-10", bank.name, 0, 90)
+
+		rows = _rows_by_account(_run("Books Trial Balance", from_date="2045-01-01", to_date="2045-01-31"))
+
+		self.assertEqual(_values(rows[self.assets.name], TRIAL_BALANCE_KEYS), _decimals(70, 0, 0, 90, 0, 20))
+
+	def test_trial_balance_without_group_amounts_totals_the_accounts_shown(self):
+		bank = _account("Report Bank", "Asset", self.assets)
+		_post("2044-12-31", self.cash.name, 100, 0)
+		_post("2044-12-31", bank.name, 0, 100)
+		dates = {"from_date": "2045-01-01", "to_date": "2045-01-31"}
+
+		rows = _rows_by_account(_run("Books Trial Balance", hide_group_amounts=1, **dates))
+
+		shown = [row for account, row in rows.items() if account != "Total" and not row.get("is_group")]
+		self.assertEqual(rows[bank.name]["opening_credit"], Decimal(100))
+		self.assertEqual(
+			_values(rows["Total"], TRIAL_BALANCE_KEYS),
+			tuple(sum((row[key] for row in shown), Decimal(0)) for key in TRIAL_BALANCE_KEYS),
+		)
+
 	def test_profit_and_loss_shows_each_period_and_the_profit(self):
 		_post("2045-02-01", self.sales.name, 0, 100)
 		_post("2045-03-01", self.rent.name, 30, 0)

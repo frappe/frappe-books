@@ -164,6 +164,16 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		redemption.cancel()
 		self.assertEqual(program.db_get("status"), "Disabled")
 
+	def test_a_program_at_its_use_limit_keeps_earning(self):
+		program = self._loyalty_program(maximum_use=1)
+		self._loyalty_invoice(program).submit()
+		self._loyalty_invoice(program, redeem_loyalty_points=1, loyalty_points=10).submit()
+		self.assertEqual(program.db_get("is_enabled"), 1)
+
+		sale = self._loyalty_invoice(program).submit()
+		earned = frappe.db.get_value("Books Loyalty Point Entry", {"invoice": sale.name}, "loyalty_points")
+		self.assertEqual(earned, 180)
+
 	def test_inactive_program_only_blocks_redemption(self):
 		program = self._loyalty_program()
 		program.db_set("is_enabled", 0)

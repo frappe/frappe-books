@@ -5,6 +5,7 @@ from frappe.tests import IntegrationTestCase
 
 from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
+	foreign_currency,
 	ledger_entries,
 	make_account,
 	make_customer,
@@ -73,6 +74,36 @@ class IntegrationTestInvoiceTaxes(IntegrationTestCase):
 		frappe.db.set_value("Books Sales Taxes and Charges Template", template, "disabled", 1)
 		with self.assertRaisesRegex(frappe.ValidationError, "is disabled"):
 			invoice.submit()
+
+	def test_item_wise_details_add_up_to_their_tax(self):
+		item = make_item(self.income, self.expense, standard_rate=33.33)
+		template = self.make_template(
+			[{"charge_type": "On Net Total", "account_head": self.vat, "rate": 7.25}]
+		)
+		# Each row's 2.416425 rounds to 2.42, but the tax of 99.99 is 7.25.
+		invoice = self.make_invoice(taxes_and_charges=template, items=[self.row(item)] * 3)
+		[tax] = invoice.taxes
+		self.assertEqual(tax.tax_amount, Decimal("7.25"))
+		self.assertEqual(sum(row.amount for row in invoice.item_wise_tax_details), Decimal("7.25"))
+
+	def test_item_wise_details_add_up_to_the_entry_of_rows_on_one_account(self):
+		charge = {"charge_type": "Actual", "account_head": self.freight, "tax_amount": 0.01}
+		customer = make_customer(self.receivable, default_currency=foreign_currency()).name
+		# Each charge is 0.014 in the company currency, but the ledger posts their 0.02 as 0.03.
+		invoice = self.make_invoice(
+			customer=customer, conversion_rate=1.4, items=[self.row(self.item)], taxes=[charge, charge]
+		)
+		invoice.submit()
+		credits = {account: credit for account, _debit, credit in self.ledger(invoice)}
+		self.assertEqual(Decimal(str(credits[self.freight])), Decimal("0.03"))
+		self.assertEqual(sum(row.amount for row in invoice.item_wise_tax_details), Decimal("0.03"))
+
+	def test_an_actual_charge_on_rows_without_value_goes_to_the_last_row(self):
+		charge = {"charge_type": "Actual", "account_head": self.freight, "tax_amount": 25}
+		row = {**self.row(self.item), "discount_percentage": 100}
+		invoice = self.make_invoice(items=[row, row], taxes=[charge])
+		details = [(row.item_row, row.amount) for row in invoice.item_wise_tax_details]
+		self.assertEqual(details, [(invoice.items[1].name, 25)])
 
 	def test_a_previous_row_charge_refers_to_the_row_before_unless_told(self):
 		rows = [

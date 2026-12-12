@@ -50,6 +50,7 @@ The client keeps one generic fact: a value that it sent empty and that the serve
 | `models/baseModels/Account/Account.ts:42`, `src/pages/ChartOfAccounts.vue:437` | A root account or a group with children cannot be deleted | b | Kept. The messages match `books_account.py`. |
 | `src/pages/ChartOfAccounts.vue:572` | A new child account takes the parent's root type and account type | d | Removed. The server sets both from the parent. 85040b88 |
 | `models/inventory/posStock.ts:49`, `src/utils/pos.ts:74` | POS stock and quantity checks | b | Kept. The server gives the shortfalls and refuses them on submit. |
+| `src/utils/posItemSearch.ts:122` | A scale barcode's layout, its item and its weight in kilograms or units | d | Moved to `frappe_books.inventory.barcodes.scan_barcode`, which the POS and the form scanner call, as ERPNext reads scans on the server. fc9d9b43 |
 | `src/utils/posCart.ts:95` | A cart quantity is above zero | b | Kept. The server refuses zero with "Item quantity cannot be zero", and a negative quantity outside a return with the same message as the cart. |
 | `src/utils/posCart.ts:294` | The other quantity shows at once | b | Kept for the instant stock check. The edit goes in `changed`, and the server works the other quantity out again. |
 | `src/utils/posCart.ts:151` | A discount amount clears the percentage, and the other way | d | Moved to `ROW_FOLLOWS`, as ERPNext keeps one of the two. 0cc4d652 |
@@ -86,6 +87,6 @@ The client keeps one generic fact: a value that it sent empty and that the serve
 | `src/pages/Dashboard/Expenses.vue:68` | Total spending | a | Kept. It adds the rows that the chart shows, which are all the server's rows. |
 | `src/utils/dashboard.ts:56` | The paid and unpaid list filters | b | Kept. They restate `dashboard.py`, and the list shows what the server returns. |
 
-Rows per class: a 11, b 24, c 4, d 25. A row can cover more than one place.
+Rows per class: a 11, b 24, c 4, d 26. A row can cover more than one place.
 
 All the rows have an outcome. No follow-up stays open.

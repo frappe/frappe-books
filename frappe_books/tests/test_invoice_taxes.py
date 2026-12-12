@@ -63,6 +63,17 @@ class IntegrationTestInvoiceTaxes(IntegrationTestCase):
 		details = {(row.item_row, row.rate, row.amount) for row in invoice.item_wise_tax_details}
 		self.assertEqual(details, {(invoice.items[0].name, 5, 40)})
 
+	def test_a_disabled_template_cannot_apply(self):
+		rows = [{"charge_type": "On Net Total", "account_head": self.vat, "rate": 10}]
+		with self.assertRaisesRegex(frappe.ValidationError, "is disabled"):
+			self.make_invoice(taxes_and_charges=self.make_template(rows, disabled=1))
+
+		template = self.make_template(rows)
+		invoice = self.make_invoice(taxes_and_charges=template)
+		frappe.db.set_value("Books Sales Taxes and Charges Template", template, "disabled", 1)
+		with self.assertRaisesRegex(frappe.ValidationError, "is disabled"):
+			invoice.submit()
+
 	def test_a_previous_row_charge_refers_to_the_row_before_unless_told(self):
 		rows = [
 			{"charge_type": "Actual", "account_head": self.freight, "tax_amount": 100},

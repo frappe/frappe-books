@@ -39,6 +39,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - Each return row links to its original row. A return row cannot take back more quantity than its original row has left, or at a higher rate.
 - A return of serial numbered items takes the serial numbers that the original delivery note or receipt moved.
 - An invoice return moves stock back to each delivery note or receipt that moved it.
+- A credit or debit note keeps its own outstanding. It does not reduce the outstanding of its original invoice. This follows desktop Books, not ERPNext, which by default reduces the original's outstanding. The maintainer decided this.
 
 ## Payments and journal entries
 

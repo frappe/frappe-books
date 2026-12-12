@@ -7,9 +7,11 @@ from decimal import ROUND_HALF_UP, Decimal
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Coalesce, Sum
-from frappe.utils import add_days, getdate, now_datetime, nowdate
+from frappe.utils import add_days, get_datetime, getdate, now_datetime, nowdate
 
 from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
+from frappe_books.accounting.returns import returns_all
+from frappe_books.returns import returned_rows
 
 ENTRY = "Books Loyalty Point Entry"
 
@@ -55,31 +57,42 @@ def _validate_redemption(invoice):
 
 
 def set_return_redemption(invoice):
-	"""Give a return its share of the points its original invoice redeemed, by its grand total, as
-	negative points."""
-	original = frappe.db.get_value(
-		invoice.doctype,
-		invoice.return_against,
-		["redeem_loyalty_points", "loyalty_points", "loyalty_program", "base_grand_total"],
-		as_dict=True,
-	)
-	if not original:
-		return
-	invoice.redeem_loyalty_points = original.redeem_loyalty_points
+	"""Give a return, as negative points, its share of the points its original invoice redeemed.
+
+	The returns together give back their share rounded down, and all once they return every item. A
+	return gives back at most what its own credit pays for, at the amount the original's points posted, so
+	it never leaves the customer owing. The original stays locked, so returns against it take their shares
+	one at a time.
+	"""
 	invoice.loyalty_points = 0
+	if not frappe.db.exists(invoice.doctype, invoice.return_against):
+		# The save's link check reports a missing original.
+		invoice.redeem_loyalty_points = 0
+		return
+	original = frappe.get_doc(invoice.doctype, invoice.return_against, for_update=True)
+	invoice.redeem_loyalty_points = original.redeem_loyalty_points
 	if not (original.redeem_loyalty_points and as_decimal(original.base_grand_total)):
 		return
-	share = _base_total(invoice) / _base_total(original)
-	unrestored = original.loyalty_points - _restored_points(invoice)
-	invoice.loyalty_points = -min(int(_whole(original.loyalty_points * share)), unrestored)
+	redeemed = as_decimal(original.loyalty_points)
+	points = int(_returned_part(invoice, original, redeemed)) - _restored_points(invoice)
+	if as_decimal(original.loyalty_amount):
+		points = min(points, int(redeemed * _base_total(invoice) / as_decimal(original.loyalty_amount)))
+	invoice.loyalty_points = -max(points, 0)
 
 
 def redemption_amount(invoice):
-	"""What the redeemed points pay, in the company currency."""
+	"""What the redeemed points pay, in the company currency. A return's points pay what its original's
+	did, though the program's conversion factor changed since."""
 	if not invoice.get("redeem_loyalty_points") or not invoice.get("loyalty_program"):
 		return as_decimal(0)
+	points = as_decimal(invoice.loyalty_points)
+	if invoice.get("return_against"):
+		amount, redeemed = frappe.db.get_value(
+			invoice.doctype, invoice.return_against, ["loyalty_amount", "loyalty_points"]
+		)
+		return rounded(points * as_decimal(amount) / as_decimal(redeemed)) if redeemed else as_decimal(0)
 	conversion = frappe.db.get_value("Books Loyalty Program", invoice.loyalty_program, "conversion_factor")
-	return rounded(as_decimal(invoice.loyalty_points) * as_decimal(conversion))
+	return rounded(points * as_decimal(conversion))
 
 
 def loyalty_expense_account(invoice):
@@ -100,6 +113,28 @@ def process_invoice(invoice):
 	elif _is_active(program, invoice.posting_date):
 		_earn_points(invoice, program)
 	update_customer_points(invoice.customer)
+
+
+def validate_return_cancel(invoice):
+	"""A return's points count the earlier returns of its original, so returns with points cancel latest
+	first."""
+	if not (invoice.get("loyalty_program") and invoice.return_against):
+		return
+	own = [get_datetime(row.creation) for row in _entries([invoice.name], ["creation"])]
+	if not own:
+		return
+	others = [row.name for row in _other_returns(invoice, ["name"])]
+	later = {
+		row.invoice
+		for row in _entries(others, ["invoice", "creation"])
+		if get_datetime(row.creation) > min(own)
+	}
+	if later:
+		frappe.throw(
+			_("Cancel the later returns of {0} first: {1}.").format(
+				invoice.return_against, ", ".join(sorted(later))
+			)
+		)
 
 
 def reverse_invoice(invoice):
@@ -210,6 +245,8 @@ def _reverse_original_points(invoice):
 def _restore_points(invoice):
 	"""Put returned points back into the expiry dates the original redemption drew from."""
 	points = -int(invoice.loyalty_points)
+	if not points:
+		return
 	for expiry_date, redeemed in _unrestored_redemptions(invoice):
 		restored = min(points, redeemed)
 		_insert_entry(invoice, restored, expiry_date)
@@ -224,58 +261,72 @@ def _restore_points(invoice):
 
 def _unrestored_redemptions(invoice):
 	"""Return (expiry date, points) the original redeemed and no return gave back, latest expiry first."""
-	entry = frappe.qb.DocType(ENTRY)
-	rows = (
-		frappe.qb.from_(entry)
-		.select(entry.expiry_date, Sum(entry.loyalty_points))
-		.where(entry.invoice.isin([invoice.return_against, *_other_returns(invoice, pluck="name")]))
-		.groupby(entry.expiry_date)
-		.run()
-	)
-	redeemed = [(expiry_date, -int(points)) for expiry_date, points in rows if points < 0]
+	invoices = [invoice.return_against, *(row.name for row in _other_returns(invoice, ["name"]))]
+	totals = defaultdict(int)
+	for row in _entries(invoices, ["expiry_date", "loyalty_points"]):
+		totals[row.expiry_date] += row.loyalty_points
+	redeemed = [(expiry_date, -points) for expiry_date, points in totals.items() if points < 0]
 	return sorted(redeemed, key=lambda row: (row[0] is None, row[0] or date.min), reverse=True)
 
 
 def _take_back_points(invoice):
-	"""Take back the returned share of the points the original invoice earned."""
+	"""Take back the returned share of the points the original invoice earned, rounded with the earlier
+	returns' share, and all once the returns take back every item."""
 	earned = frappe.db.get_value(
 		ENTRY,
 		{"invoice": invoice.return_against, "loyalty_points": [">", 0]},
 		["loyalty_points", "expiry_date"],
 		as_dict=True,
 	)
-	original_total = frappe.db.get_value("Books Sales Invoice", invoice.return_against, "base_grand_total")
-	if not earned or not original_total:
+	original = frappe.get_doc(invoice.doctype, invoice.return_against)
+	if not earned or not as_decimal(original.base_grand_total):
 		return
-	ratio = min(Decimal(1), _base_total(invoice) / abs(as_decimal(original_total)))
-	taken_back = -_returned_points(invoice)
-	points = min(int(_whole(as_decimal(earned.loyalty_points) * ratio)), earned.loyalty_points - taken_back)
-	if points:
+	taken_back = _whole(_returned_part(invoice, original, earned.loyalty_points))
+	points = int(taken_back) + _returned_points(invoice)
+	if points > 0:
 		_insert_entry(invoice, -points, earned.expiry_date)
 		_validate_balance(invoice.customer, invoice.loyalty_program)
 
 
-def _other_returns(invoice, **query):
-	"""Query the other submitted returns against the same original invoice."""
+def _returned_part(invoice, original, whole):
+	"""The part of `whole` that this return and the other submitted ones take back: all once they return
+	each item the original billed, else their share of its total. The original is locked, so a locking read
+	sees every return committed before."""
+	whole = as_decimal(whole)
+	returned_items = returned_rows(original, exclude=invoice.name, for_update=True)
+	if returns_all(original, [*returned_items, *invoice.items]):
+		return whole
+	others = _other_returns(invoice, ["base_grand_total"])
+	returned = _base_total(invoice) + sum(_base_total(row) for row in others)
+	return min(whole, whole * returned / _base_total(original))
+
+
+def _other_returns(invoice, fields):
+	"""Lock and return the other submitted returns against the same original invoice. A locking read also
+	sees the returns committed after this request's first read."""
 	filters = {"return_against": invoice.return_against, "docstatus": 1}
 	if invoice.name:
 		filters["name"] = ["!=", invoice.name]
-	return frappe.get_all(invoice.doctype, filters=filters, **query)
+	return frappe.qb.get_query(invoice.doctype, fields=fields, filters=filters, for_update=True).run(
+		as_dict=True
+	)
+
+
+def _entries(invoices, fields):
+	"""Lock and return the point entries of the invoices."""
+	if not invoices:
+		return []
+	filters = {"invoice": ["in", invoices]}
+	return frappe.qb.get_query(ENTRY, fields=fields, filters=filters, for_update=True).run(as_dict=True)
 
 
 def _restored_points(invoice):
-	rows = _other_returns(invoice, fields=[{"SUM": "loyalty_points", "as": "points"}])
-	return -int(rows[0].points or 0)
+	return -sum(int(row.loyalty_points) for row in _other_returns(invoice, ["loyalty_points"]))
 
 
 def _returned_points(invoice):
-	returns = _other_returns(invoice, pluck="name")
-	if not returns:
-		return 0
-	rows = frappe.get_all(
-		ENTRY, filters={"invoice": ["in", returns]}, fields=[{"SUM": "loyalty_points", "as": "points"}]
-	)
-	return int(rows[0].points or 0)
+	returns = [row.name for row in _other_returns(invoice, ["name"])]
+	return sum(int(row.loyalty_points) for row in _entries(returns, ["loyalty_points"]))
 
 
 def _insert_entry(invoice, points, expiry_date, tier=None):

@@ -138,13 +138,18 @@ def _returned_value(original, exclude, for_update):
 def update_return_status(return_invoice):
 	"""Store whether the submitted returns of the original invoice take back all of each item it billed."""
 	original = frappe.get_doc(return_invoice.doctype, return_invoice.return_against)
-	returned_quantities = _item_quantities(returned_rows(original, for_update=True))
-	original_quantities = _item_quantities(original.items)
-	is_fully_returned = bool(original_quantities) and all(
-		returned_quantities[item] >= quantity for item, quantity in original_quantities.items()
-	)
+	is_fully_returned = returns_all(original, returned_rows(original, for_update=True))
 	frappe.db.set_value(
 		original.doctype, original.name, "is_fully_returned", int(is_fully_returned), update_modified=False
+	)
+
+
+def returns_all(original, rows):
+	"""Whether the return `rows` take back all of each item the original billed."""
+	returned_quantities = _item_quantities(rows)
+	original_quantities = _item_quantities(original.items)
+	return bool(original_quantities) and all(
+		returned_quantities[item] >= quantity for item, quantity in original_quantities.items()
 	)
 
 

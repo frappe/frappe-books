@@ -12,10 +12,13 @@ export interface RowDetail {
 
 /** Every column of a row, including those its summary leaves out. */
 export function getRowDetails(row: FrappeDoc): RowDetail[] {
-  const tableFields = (row.schema.tableFields ?? []).map(
-    (fieldname) => row.fieldMap[fieldname]
-  );
-  const amountField = getAmountField(tableFields);
+  // The sheet opens from a phone row, so it stresses the amount that row shows.
+  const rowFields = (
+    row.schema.mobileTableFields ??
+    row.schema.tableFields ??
+    []
+  ).map((fieldname) => row.fieldMap[fieldname]);
+  const amountField = getAmountField(row, rowFields);
 
   return row.schema.fields
     .filter((field) => isShown(row, field))

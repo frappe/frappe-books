@@ -139,6 +139,7 @@ export interface Schema {
   isSingle?: boolean; // A single, like a settings DocType
   tableFields?: string[]; // Used for displaying childTableFields
   mobileTableFields?: string[]; // A phone row's title, meta and amount fields, where they differ from tableFields
+  mobileAmountFields?: string[]; // Fields that may hold a phone row's amount; the first with a value is shown
   mobileRowDetail?: string; // The field a phone row shows under its amount
   mobileLabelledFields?: string[]; // Phone row fields shown with their labels; the amount's label goes under it
   formColumns?: 3; // A desktop form's field columns, where it has three instead of two

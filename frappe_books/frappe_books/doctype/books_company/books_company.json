@@ -40,7 +40,7 @@
    "reqd": 1
   },
   {
-   "description": "Short name of the company, as ERPNext uses it.",
+   "description": "Short name of the company.",
    "fieldname": "abbr",
    "fieldtype": "Data",
    "label": "Abbreviation",
@@ -158,7 +158,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-07 15:23:22.647968",
+ "modified": "2026-12-12 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Company",

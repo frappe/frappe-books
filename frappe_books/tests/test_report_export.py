@@ -15,18 +15,21 @@ EXPORT_USER = "books-report-export-reader@example.com"
 class IntegrationTestReportExport(IntegrationTestCase):
 	def setUp(self):
 		self.cash = make_account("Export Cash")
+		self.cash_entry(debit=12.5)
+		frappe.db.set_default("float_precision", "3")
+
+	def cash_entry(self, debit=0, credit=0, posting_date="2047-01-05"):
 		frappe.get_doc(
 			{
 				"doctype": "Books GL Entry",
-				"posting_date": "2047-01-05",
+				"posting_date": posting_date,
 				"account": self.cash.name,
-				"debit": 12.5,
-				"credit": 0,
+				"debit": debit,
+				"credit": credit,
 				"voucher_type": "Books Journal Entry",
 				"voucher_no": unique_name("JV"),
 			}
 		).insert(ignore_links=True)
-		frappe.db.set_default("float_precision", "3")
 
 	def test_a_report_file_gives_amounts_to_the_currency_precision_and_types_by_books_name(self):
 		filters = {**FILTERS, "account": self.cash.name, "voucher_type": "Books Journal Entry"}
@@ -49,6 +52,25 @@ class IntegrationTestReportExport(IntegrationTestCase):
 			lines = list(csv.reader(StringIO(export_report("Books General Ledger", filters, "csv"))))
 
 		self.assertIn("12.50", next(line for line in lines if "JournalEntry" in line))
+
+	def test_a_csv_file_writes_negative_amounts_as_numbers(self):
+		self.cash_entry(credit=20, posting_date="2047-01-06")
+		filters = {**FILTERS, "account": self.cash.name, "ascending": 1}
+
+		with self.change_settings("System Settings", currency_precision="2"):
+			csv_file = export_report("Books General Ledger", filters, "csv")
+
+		self.assertIn(",-7.50,", csv_file)
+		self.assertNotIn("'-", csv_file)
+
+	def test_a_json_file_writes_small_decimals_in_fixed_point(self):
+		filters = {**FILTERS, "account": self.cash.name}
+
+		with self.change_settings("System Settings", currency_precision="7"):
+			self.cash_entry(debit=0.0000001)
+			data = json.loads(export_report("Books General Ledger", filters, "json"))
+
+		self.assertIn("0.0000001", [row["Debit"] for row in data["rows"]])
 
 	def test_only_a_user_who_may_export_the_report_gets_its_file(self):
 		with self.set_user(ensure_user(EXPORT_USER, "Books User")):

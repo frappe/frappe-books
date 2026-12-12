@@ -14,6 +14,8 @@ NUMBER_FIELDTYPES = ("Currency", "Float", "Percent")
 # Enough digits to round any number a float holds, so a number too large to store fails its size check
 # with a message, not its rounding.
 ROUNDING_CONTEXT = Context(prec=400)
+# Rate fields store a rate per unit to 9 decimals, as it can be less than the smallest currency unit.
+RATE_UNIT = Decimal(1).scaleb(-9)
 
 
 def as_decimal(value=0) -> Decimal:
@@ -32,6 +34,11 @@ def in_invoice_currency(invoice, amount) -> Decimal:
 def rounded(value, currency=None) -> Decimal:
 	"""Round to the smallest unit of `currency`, or of the company currency."""
 	return _quantized(value, currency_unit(currency))
+
+
+def rate_rounded(value) -> Decimal:
+	"""Round a rate per unit to the precision of the rate fields."""
+	return _quantized(value, RATE_UNIT)
 
 
 def field_rounded(doc, fieldname, value) -> Decimal:

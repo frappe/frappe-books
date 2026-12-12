@@ -64,10 +64,11 @@ class BooksQuotation(InvoiceController):
 	item_account_field = None
 	date_field = "transaction_date"
 
-	def validate(self):
+	def populate_party_defaults(self):
+		"""Check the party type before its defaults are read from it."""
 		if self.quotation_to not in ("Books Customer", "Books Lead"):
 			frappe.throw(_("A quotation goes to a customer or a lead."))
-		super().validate()
+		return super().populate_party_defaults()
 
 	@property
 	def party_type(self):

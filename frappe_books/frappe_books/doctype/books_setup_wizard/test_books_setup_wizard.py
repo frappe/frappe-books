@@ -10,6 +10,7 @@ from frappe_books.coa import (
 	STANDARD_CHART,
 	chart_default_names,
 	chart_options,
+	ensure_bank_account,
 	find_default_account,
 	load_chart,
 )
@@ -24,7 +25,7 @@ from frappe_books.frappe_books.doctype.books_setup_wizard.books_setup_wizard imp
 	complete_setup,
 	get_country_currency,
 )
-from frappe_books.setup_service import DEFAULT_ACCOUNTS, run_setup
+from frappe_books.setup_service import DEFAULT_ACCOUNTS, run_setup, setup_account_names
 from frappe_books.tests.accounting import ensure_user, make_account, unique_name
 
 # System Settings fields Frappe's setup fills; tests restore them so cached defaults stay right.
@@ -131,15 +132,35 @@ class IntegrationTestBooksSetupWizard(SetupWizardTestMixin, IntegrationTestCase)
 			wizard.save(ignore_permissions=True)
 
 	def test_bank_name_cannot_be_another_account(self):
-		for bank_name in ("Sales", "cash"):
+		# Setup makes Discounts, and Write Off for a chart without it.
+		for bank_name, chart in (
+			("Sales", STANDARD_CHART),
+			("cash", STANDARD_CHART),
+			("discounts", STANDARD_CHART),
+			("Write Off", "Netherlands - Grootboekschema"),
+			# Setup makes India's GST accounts and their group; Frappe trims the name.
+			("CGST", STANDARD_CHART),
+			("Duties and Taxes", "Netherlands - Grootboekschema"),
+			(" Discounts", STANDARD_CHART),
+		):
 			with self.subTest(bank_name=bank_name):
-				wizard = self._wizard(bank_name=bank_name)
+				wizard = self._wizard(bank_name=bank_name, chart_of_accounts=chart)
 				self.assertRaisesRegex(
 					frappe.ValidationError, "already an account", wizard.save, ignore_permissions=True
 				)
-		# A rerun keeps the bank ledger the first run made.
+		# Setup makes no Bank Accounts group for a chart with its own bank group.
+		chart = "Netherlands - Grootboekschema"
+		self.assertNotIn("Bank Accounts", setup_account_names("Netherlands", chart, load_chart(chart)))
+		# A rerun keeps the bank ledger the first run made, but no other account.
 		bank = make_account("Test Bank", account_type="Bank").name
-		self._wizard(bank_name=bank).save(ignore_permissions=True)
+		wizard = self._wizard(bank_name=f" {bank} ")
+		wizard.save(ignore_permissions=True)
+		self.assertEqual(wizard.bank_name, bank)
+		self.assertEqual(ensure_bank_account(bank, load_chart(STANDARD_CHART)), bank)
+		tax = make_account("Test Tax", root_type="Liability", account_type="Tax").name
+		self.assertRaisesRegex(
+			frappe.ValidationError, "already an account", ensure_bank_account, tax, load_chart(STANDARD_CHART)
+		)
 
 	def test_setup_creates_standard_accounts_and_defaults(self):
 		payment_accounts = ("sales_payment_account", "purchase_payment_account")

@@ -521,6 +521,58 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		self.assertEqual(self._balance(realised), Decimal("18"))
 		self.assertEqual(self._balance(unrealised), 0)
 
+	def test_a_negative_tax_is_realised_as_a_negative_amount(self):
+		withheld, settled, (invoice,) = self._withheld_invoices(1)
+		self.assertEqual(self._balance(withheld), Decimal("3.6"))
+
+		payment = self._supplier_payment(invoice).insert().submit()
+
+		self.assertEqual(Decimal(str(payment.realised_taxes[0].amount)), Decimal("-3.6"))
+		self.assertEqual(self._balance(withheld), 0)
+		self.assertEqual(self._balance(settled), Decimal("3.6"))
+
+	def test_a_negative_tax_realised_unsigned_before_the_upgrade_adds_up_after_it(self):
+		withheld, settled, invoices = self._withheld_invoices(2)
+		# 176.4 each, with 3.6 withheld; a payment of half of each realised 1.8 each, unsigned, in one row.
+		legacy = self._supplier_payment(invoices[0], paid_amount=88.2)
+		legacy.paid_amount = 176.4
+		legacy.append(
+			"references",
+			{
+				"reference_doctype": invoices[1].doctype,
+				"reference_name": invoices[1].name,
+				"allocated_amount": 88.2,
+			},
+		)
+		legacy.insert().submit()
+		first, second = legacy.realised_taxes
+		values = {"reference_doctype": None, "reference_name": None, "amount": 3.6}
+		frappe.db.set_value(first.doctype, first.name, values)
+		frappe.db.delete(second.doctype, second.name)
+		for entry in frappe.get_all(
+			"Books GL Entry",
+			filters={"voucher_no": legacy.name, "account": ["in", [withheld.name, settled.name]]},
+			fields=["name", "debit", "credit"],
+		):
+			frappe.db.set_value("Books GL Entry", entry.name, {"debit": entry.credit, "credit": entry.debit})
+
+		link_realised_taxes_to_invoices.execute()
+		rows = frappe.get_all(
+			"Books Realised Tax", filters={"parent": legacy.name}, fields=["reference_name", "amount"]
+		)
+		self.assertEqual(
+			sorted((row.reference_name, Decimal(str(row.amount))) for row in rows),
+			sorted((invoice.name, Decimal("1.8")) for invoice in invoices),
+		)
+
+		# The first invoice is paid in full, then its legacy half is cancelled and paid again.
+		self._supplier_payment(invoices[0], paid_amount=88.2).insert().submit()
+		legacy.reload().cancel()
+		self._supplier_payment(invoices[0], paid_amount=88.2).insert().submit()
+
+		self.assertEqual(self._balance(withheld), Decimal("3.6"))
+		self.assertEqual(self._balance(settled), Decimal("3.6"))
+
 	def test_patch_links_realised_taxes_saved_without_their_invoice(self):
 		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
 		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
@@ -747,6 +799,32 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		)
 		invoice.items[0].item_tax_template = tax.name
 		return invoice.save().submit()
+
+	def _withheld_invoices(self, count):
+		"""Purchase invoices of 180 that withhold 2% on payment, with the withheld and settled accounts."""
+		withheld = make_account("Withheld Tax", root_type="Liability", account_type="Tax")
+		settled = make_account("Withheld Tax Settled", root_type="Liability", account_type="Tax")
+		tax = frappe.get_doc(
+			{
+				"doctype": "Books Item Tax Template",
+				"title": unique_name("Withholding"),
+				"taxes": [{"tax_type": withheld.name, "payment_account": settled.name, "tax_rate": -2}],
+			}
+		).insert()
+		supplier = make_supplier(self.payable.name)
+		invoices = []
+		for _ in range(count):
+			invoice = make_invoice(
+				"Books Purchase Invoice", supplier.name, self.payable.name, self.item.name, self.expense.name
+			)
+			invoice.items[0].item_tax_template = tax.name
+			invoices.append(invoice.save().submit())
+		return withheld, settled, invoices
+
+	def _supplier_payment(self, invoice, paid_amount=None):
+		return self._payment(
+			invoice, paid_amount, payment_type="Pay", paid_from=self.cash.name, paid_to=self.payable.name
+		)
 
 	def _balance(self, account):
 		entries = frappe.get_all(

@@ -14,6 +14,7 @@ from frappe_books.returns import (
 	locked_original,
 	returned_rows,
 	unreturned_charges,
+	validate_return_party,
 	validate_returned_rows,
 )
 
@@ -52,8 +53,7 @@ def validate_no_submitted_returns(doctype, name, *, for_update=False):
 
 def validate_return(invoice):
 	original = locked_original(invoice)
-	if original.party != invoice.party:
-		frappe.throw(_("A return must use the same party as the original invoice."))
+	validate_return_party(invoice, original)
 	submitting = invoice.docstatus == 1
 	returned = returned_rows(original, exclude=invoice.name, for_update=submitting)
 	# The serial numbers are the original's, or those the transfers made from it picked.

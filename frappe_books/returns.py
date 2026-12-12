@@ -169,6 +169,12 @@ def locked_original(return_doc):
 	return original
 
 
+def validate_return_party(return_doc, original):
+	"""A return goes back to the party of its original, as ERPNext checks."""
+	if return_doc.party != original.party:
+		frappe.throw(_("A return must use the same party as its original {0}.").format(original.name))
+
+
 def validate_returned_rows(original, returned, rows, moved_rows=None):
 	"""The rows take back, with the `returned` rows of earlier returns, at most what the original moved of each
 	item and batch and what each of its rows has left, and only serial numbers it, or `moved_rows`, moved."""

@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 from frappe.core.doctype.report.report import get_report_module_dotted_path
 from frappe.desk.query_report import get_report_doc
 from frappe.utils import add_days, add_years, getdate
@@ -15,6 +16,13 @@ def get_default_filters(report_name: str) -> dict:
 def with_defaults(filters, defaults) -> frappe._dict:
 	"""Return the filters with the defaults filled in where a value is missing."""
 	return frappe._dict(defaults, **{key: value for key, value in filters.items() if value not in (None, "")})
+
+
+def validate_date_range(filters):
+	"""Refuse a From Date after the To Date."""
+	from_date, to_date = filters.get("from_date"), filters.get("to_date")
+	if from_date and to_date and getdate(from_date) > getdate(to_date):
+		frappe.throw(_("From Date cannot be after To Date."))
 
 
 def get_last_year_dates() -> dict:

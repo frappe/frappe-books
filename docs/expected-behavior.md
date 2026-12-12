@@ -74,7 +74,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 - A link to a report opens it with only the filters of the link. Back keeps the filters that the user set.
 - A General Ledger grouped by reference has no opening balance in its Closing row.
-- A Trial Balance needs a From Date on or before its To Date.
+- A dated report (Trial Balance, General Ledger, Stock Balance, Stock Ledger) needs a From Date on or before its To Date.
 - Report years start in 2000. This limit is a Books decision, because ERPNext has none. It stops a report from building thousands of period columns.
 
 ## India GST

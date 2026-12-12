@@ -2,10 +2,14 @@
 
 import re
 import unicodedata
+from collections import defaultdict
 from contextlib import contextmanager
+from datetime import datetime
+from decimal import Decimal
 
 import frappe
 from frappe import _
+from frappe.model.document import max_positive_value
 
 from frappe_books.permissions import BOOKS_MODULE
 
@@ -29,6 +33,28 @@ PROTECTED_DOCTYPES = {
 UNTARGETABLE_DOCTYPES = {"Books Custom Field", "Books Custom Form"}
 OPTION_FIELDTYPES = {"Select", "AutoComplete"}
 CUSTOM_FIELD_PREFIX = "custom_books_"
+# The defaults of a date field: a date as the database takes it, or one Frappe fills.
+DATE_DEFAULT_FORMATS = {
+	"Date": ("%Y-%m-%d",),
+	"Datetime": ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"),
+}
+# The shortcuts both Frappe and the Books form fill when they make a document.
+DATE_DEFAULT_SHORTCUTS = {"Date": ("Today",), "Datetime": ("Now",)}
+# Frappe reads any other default of a number field as 0.
+# ASCII digits only: the Books form reads a default with `Number()`.
+DECIMAL_DEFAULT = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)", re.ASCII)
+NUMBER_DEFAULTS = {
+	"Int": re.compile(r"[+-]?\d+", re.ASCII),
+	"Float": DECIMAL_DEFAULT,
+	"Currency": DECIMAL_DEFAULT,
+}
+# The largest default a number column takes: Frappe saves an Int up to this, and a decimal is decimal(21,9).
+DECIMAL_DEFAULT_LIMIT = Decimal("999999999999.999999999")
+NUMBER_DEFAULT_LIMITS = {
+	"Int": max_positive_value["int"],
+	"Float": DECIMAL_DEFAULT_LIMIT,
+	"Currency": DECIMAL_DEFAULT_LIMIT,
+}
 
 # A word as lodash's `words` finds it, after `deburr`: /books named custom fields with `camelCase`.
 _BREAKS = r"\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\xbf\xd7\xf7\u2000-\u206f\s\ufeff\u180e"
@@ -94,6 +120,7 @@ def validate_custom_form(doc):
 	meta = frappe.get_meta(doc.name)
 	for row in doc.custom_fields:
 		_validate_custom_field(meta, row)
+	_validate_link_defaults(doc.custom_fields)
 
 
 def _is_customizable(doctype: str) -> bool:
@@ -134,6 +161,67 @@ def _validate_custom_field(meta, row):
 	options = [option for option in (row.options or "").split("\n") if option.strip()]
 	if row.fieldtype in OPTION_FIELDTYPES and len(options) < 2:
 		frappe.throw(_("Custom field {0} needs at least two options.").format(row.label))
+	_validate_default(row)
+
+
+def _validate_default(row):
+	"""A date or number its field takes; Frappe checks Check and Select defaults."""
+	if row.default and not _is_valid_default(row):
+		_throw_invalid_default(row)
+	limit = NUMBER_DEFAULT_LIMITS.get(row.fieldtype)
+	# Frappe stores the default as a float, which can round it past the limit.
+	if limit and row.default and abs(float(row.default)) > limit:
+		frappe.throw(
+			_("Custom field {0} must default to a number between -{1} and {1}.").format(row.label, limit)
+		)
+
+
+def _throw_invalid_default(row):
+	frappe.throw(_("Custom field {0} cannot default to {1}.").format(row.label, row.default))
+
+
+def _is_valid_default(row) -> bool:
+	if row.fieldtype in DATE_DEFAULT_FORMATS:
+		return row.default in DATE_DEFAULT_SHORTCUTS[row.fieldtype] or _is_date(
+			row.default, DATE_DEFAULT_FORMATS[row.fieldtype]
+		)
+	if row.fieldtype in NUMBER_DEFAULTS:
+		return bool(NUMBER_DEFAULTS[row.fieldtype].fullmatch(row.default))
+	if row.fieldtype == "Link" and row.default.startswith(":"):
+		return _is_reference_default(row)
+	return True
+
+
+def _is_reference_default(row) -> bool:
+	"""Frappe fills `:DocType` with the same field of the user's default record of that DocType."""
+	doctype = row.default[1:]
+	if not frappe.db.exists("DocType", doctype):
+		return False
+	field = frappe.get_meta(doctype).get_field(custom_target_field(row.fieldname))
+	return bool(field) and field.fieldtype == "Link" and field.options == row.target
+
+
+def _validate_link_defaults(rows):
+	"""A Link default that is not `:DocType` is a record of the field's target, looked up by target."""
+	rows_by_target = defaultdict(list)
+	for row in rows:
+		if row.fieldtype == "Link" and row.default and not row.default.startswith(":"):
+			rows_by_target[row.target].append(row)
+	for target, target_rows in rows_by_target.items():
+		defaults = [row.default for row in target_rows]
+		found = set(frappe.get_all(target, filters={"name": ["in", defaults]}, pluck="name"))
+		if missing := next((row for row in target_rows if row.default not in found), None):
+			_throw_invalid_default(missing)
+
+
+def _is_date(value, formats) -> bool:
+	for date_format in formats:
+		try:
+			# Exactly as the format writes it: the Books form reads no unpadded hour.
+			return datetime.strptime(value, date_format).strftime(date_format) == value
+		except ValueError:
+			pass
+	return False
 
 
 def _is_target(doctype: str, is_table: bool) -> bool:

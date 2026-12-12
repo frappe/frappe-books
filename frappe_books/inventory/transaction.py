@@ -6,6 +6,7 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.party import PartyDocumentMixin
+from frappe_books.accounting.returns import validate_no_submitted_returns
 from frappe_books.company import company_value
 from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_item.books_item import company_item_defaults
@@ -166,6 +167,11 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 		validate_hsn_codes(self.items, "gst_hsn_code")
 		if self.return_against:
 			validate_transfer_return(self)
+
+	def before_cancel(self):
+		# Named before the stock check, which would only say the returned stock is short.
+		validate_no_submitted_returns(self.doctype, self.name, for_update=True)
+		super().before_cancel()
 
 	def before_submit(self):
 		# Locks the invoice before the stock check locks the items, as cancelling the invoice does.

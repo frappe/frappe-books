@@ -83,6 +83,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - Income and expense accounts open at the start of the fiscal year of the From Date, as in ERPNext. Books has no period closing, so a Trial Balance shows the income and expense of earlier years as one "Profit / Loss of Earlier Years" row, and its openings balance. A General Ledger not filtered or grouped by account or party opens with every year, as its opening is the balance of the whole ledger.
 - A dated report (Trial Balance, General Ledger, Stock Balance, Stock Ledger) needs a From Date on or before its To Date.
 - Report years start in 2000. This limit is a Books decision, because ERPNext has none. It stops a report from building thousands of period columns.
+- A report shows at most 400 periods, a little over 33 years of months. This limit is a Books decision, because ERPNext has none. It stops a report from running a ledger query for each of thousands of periods.
 
 ## India GST
 

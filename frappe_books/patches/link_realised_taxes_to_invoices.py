@@ -35,9 +35,12 @@ def link_realised_taxes(payment):
 
 
 def _shares(invoices, from_account, amount):
-	"""Each invoice's part of `amount`; the last takes what rounding leaves, so the parts add up."""
+	"""Each invoice's part of `amount`; the last takes what rounding leaves, so the parts add up.
+
+	The parts are unsigned, as these payments booked them.
+	"""
 	weights = [
-		(invoice, tax_share(invoice, tax, allocated))
+		(invoice, abs(tax_share(invoice, tax, allocated)))
 		for invoice, allocated in invoices
 		for tax in invoice.taxes
 		if tax.account_head == from_account

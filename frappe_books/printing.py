@@ -213,7 +213,12 @@ def _taxes_with_totals(doctype, names):
 		.join(tax)
 		.on((tax.parent == invoice.name) & (tax.parenttype == doctype))
 		.select(
-			invoice.name, invoice.base_grand_total, invoice.conversion_rate, tax.account_head, tax.tax_amount
+			invoice.name,
+			invoice.base_grand_total,
+			invoice.conversion_rate,
+			invoice.return_against,
+			tax.account_head,
+			tax.tax_amount,
 		)
 		.where(invoice.name.isin(list(names)) & (invoice.base_grand_total != 0))
 		.orderby(tax.idx)

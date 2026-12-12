@@ -474,8 +474,7 @@ def _invoice_realised_taxes(invoice, amount, realised):
 			},
 		)
 		row["amount"] += tax_share(invoice, tax, paid)
-	# A payment does not take back tax that earlier payments realised.
-	return [{**row, "amount": max(row["amount"], 0)} for row in taxes.values()]
+	return list(taxes.values())
 
 
 def _realised_so_far(invoices):
@@ -498,9 +497,10 @@ def _realised_so_far(invoices):
 
 
 def tax_share(invoice, tax, amount):
-	"""Return the base-currency part of an invoice tax that `amount` settles."""
+	"""Return the base-currency part of an invoice tax that `amount` settles; a negative tax, like a
+	withholding, gives a negative part."""
 	total = abs(as_decimal(invoice.base_grand_total))
-	base_tax = abs(as_decimal(tax.tax_amount)) * as_decimal(invoice.conversion_rate or 1)
+	base_tax = settlement.signed(invoice, tax.tax_amount) * as_decimal(invoice.conversion_rate or 1)
 	return rounded(base_tax * amount / total)
 
 
@@ -519,13 +519,13 @@ def _tax_payment_accounts(invoice):
 
 
 def _post_taxes(payment, posting):
+	"""Move each realised tax from its invoice account to its payment account; a negative one, like a
+	withholding, moves the other way, as an invoice posts it."""
 	for tax in payment.realised_taxes:
-		if payment.payment_type == "Receive":
-			posting.debit(tax.from_account, tax.amount)
-			posting.credit(tax.account, tax.amount)
-		else:
-			posting.credit(tax.from_account, tax.amount)
-			posting.debit(tax.account, tax.amount)
+		amount = as_decimal(tax.amount) if payment.payment_type == "Receive" else -as_decimal(tax.amount)
+		debit, credit = (tax.from_account, tax.account) if amount > 0 else (tax.account, tax.from_account)
+		posting.debit(debit, abs(amount))
+		posting.credit(credit, abs(amount))
 
 
 def _post_deductions(payment, posting):

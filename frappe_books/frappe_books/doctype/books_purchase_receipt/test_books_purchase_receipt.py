@@ -12,12 +12,14 @@ from frappe_books.frappe_books.doctype.books_purchase_receipt.books_purchase_rec
 	make_purchase_invoice,
 	make_return,
 )
+from frappe_books.patches import link_stock_ledger_entries_to_rows
 from frappe_books.tests.accounting import (
 	ledger_entries,
 	make_account,
 	make_customer,
 	make_item,
 	make_supplier,
+	make_warehouse,
 	posting_values,
 	set_inventory_accounts,
 	stock_quantity,
@@ -124,6 +126,89 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		purchase_return = make_receipt(item, quantity=-1, rate="0.333", return_against=receipt.name)
 
 		self.assertEqual(stock_value_change(purchase_return), Decimal("-0.33"))
+
+	def test_purchase_return_row_takes_back_stock_at_its_own_receipt_rows_rate(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+		).name
+		now = now_datetime()
+		make_receipt(item, quantity=10, rate=1, date=add_to_date(now, hours=-2))
+		row = {"item_code": item, "warehouse": "Stores", "qty": 10}
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(
+					make_account("Payable", root_type="Liability", account_type="Payable").name
+				).name,
+				**posting_values(add_to_date(now, hours=-1)),
+				"items": [{**row, "rate": 5}, {**row, "rate": 7}],
+			}
+		).insert()
+		receipt.submit()
+
+		purchase_return = make_return(receipt.name)
+		purchase_return.set("items", purchase_return.items[1:])
+		purchase_return.insert().submit()
+
+		# The row received at 7 goes back at 7, not at the receipt's average of 6.
+		self.assertEqual(stock_value_change(purchase_return), Decimal("-70"))
+
+	def test_the_patch_links_old_entries_only_to_the_one_row_of_their_item_and_warehouse(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+		).name
+		warehouse = make_warehouse("Shop").name
+		now = now_datetime()
+		move_stock(
+			item, "Material Receipt", 10, add_to_date(now, hours=-2), t_warehouse=warehouse, basic_rate=1
+		)
+		row = {"item_code": item, "qty": 10}
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(
+					make_account("Payable", root_type="Liability", account_type="Payable").name
+				).name,
+				**posting_values(add_to_date(now, hours=-1)),
+				"items": [
+					{**row, "warehouse": "Stores", "rate": 5},
+					{**row, "warehouse": "Stores", "rate": 6},
+					{**row, "warehouse": warehouse, "rate": 7},
+				],
+			}
+		).insert()
+		receipt.submit()
+		entries = {"voucher_type": receipt.doctype, "voucher_no": receipt.name}
+		frappe.db.set_value("Books Stock Ledger Entry", entries, "voucher_detail_no", None)
+
+		link_stock_ledger_entries_to_rows.execute()
+
+		linked = frappe.get_all(
+			"Books Stock Ledger Entry", filters=entries, fields=["warehouse", "voucher_detail_no"]
+		)
+		self.assertEqual(
+			{(entry.warehouse, entry.voucher_detail_no) for entry in linked},
+			{("Stores", None), (warehouse, receipt.items[2].name)},
+		)
+		purchase_return = make_return(receipt.name)
+		purchase_return.set("items", purchase_return.items[2:])
+		purchase_return.insert().submit()
+		# The linked row goes back at 7, not at the receipt's average, which would take the stock at 1.
+		self.assertEqual(stock_value_change(purchase_return), Decimal("-70"))
 
 	def test_purchase_return_cannot_exceed_the_received_quantity(self):
 		set_inventory_accounts(

@@ -82,13 +82,13 @@ class BooksJournalEntry(SeriesNamingMixin, Document):
 			frappe.throw(_("Journal entry requires at least two account rows."))
 		accounts = validate_leaf_accounts({row.account for row in self.accounts})
 		_validate_stock_accounts(self)
-		validate_number_sizes(self)
 		for row in self.accounts:
 			_set_amounts(row)
 			_validate_amounts(row)
 			_validate_party(row, accounts[row.account].account_type)
 		self.total_debit = sum((as_decimal(row.debit) for row in self.accounts), as_decimal(0))
 		self.total_credit = sum((as_decimal(row.credit) for row in self.accounts), as_decimal(0))
+		validate_number_sizes(self)
 		if self.total_debit == 0:
 			frappe.throw(_("Journal entry total must be greater than zero."))
 		if self.total_debit != self.total_credit:

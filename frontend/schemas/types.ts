@@ -62,6 +62,7 @@ export interface BaseField {
   readOnly?: boolean; // UI Facing config, whether field is editable
   unreadable?: boolean; // The user's roles cannot read it, so the server leaves its value out
   setOnlyOnce?: boolean; // Read only once the document is saved
+  makeAttachmentPublic?: boolean; // An upload to it is a public file, as its DocField's make_attachment_public
   description?: string; // UI Facing, translateable, used for inline documentation
   default?: RawValue; // Default value of a field, should match the db type
   placeholder?: string; // UI Facing config, form field placeholder

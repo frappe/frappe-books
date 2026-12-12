@@ -19,6 +19,7 @@ export type DocFieldProperties = {
   non_negative?: number;
   max_value?: number;
   precision?: string;
+  make_attachment_public?: number;
   states?: Record<string, string>;
 };
 
@@ -61,6 +62,7 @@ export function getFieldProperties(
     required: !!docfield.reqd,
     readOnly: !!docfield.read_only,
     setOnlyOnce: !!docfield.set_only_once,
+    makeAttachmentPublic: !!docfield.make_attachment_public,
   };
   if (isReferenceField(docfield)) {
     return { ...properties, default: docfield.default };

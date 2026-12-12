@@ -13,6 +13,7 @@ from frappe_books.coa import chart_options, load_chart, validate_bank_name
 from frappe_books.currency import is_currency_code
 from frappe_books.dates import validate_fiscal_year
 from frappe_books.permissions import check_preview_permission
+from frappe_books.settings import validate_logo
 from frappe_books.setup_service import get_books_country_info, run_setup, setup_account_names
 
 
@@ -71,6 +72,7 @@ class BooksSetupWizard(Document):
 			self.fiscal_year_end = add_days(add_years(self.fiscal_year_start, 1), -1)
 
 	def validate(self):
+		validate_logo(self)
 		validate_fiscal_year(self.fiscal_year_start, self.fiscal_year_end)
 		if self.currency and not is_currency_code(self.currency):
 			frappe.throw(

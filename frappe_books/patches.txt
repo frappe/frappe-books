@@ -6,6 +6,7 @@
 # Patches added in this section will be executed after doctypes are migrated
 frappe_books.patches.link_realised_taxes_to_invoices
 frappe_books.patches.link_return_rows_to_original_rows
+frappe_books.patches.make_logos_public
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

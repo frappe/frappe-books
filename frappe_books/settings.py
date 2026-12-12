@@ -4,7 +4,7 @@ from functools import cache
 
 import frappe
 from frappe import _
-from frappe.utils import cstr
+from frappe.utils import cstr, is_image
 
 # Countries Books ships regional schemas for, by Frappe Country code
 REGIONAL_CODES = {"in", "ch"}
@@ -82,6 +82,22 @@ def validate_colors(doc):
 		value = doc.get(df.fieldname)
 		if value and doc.has_value_changed(df.fieldname) and not HEX_COLOR.match(value):
 			frappe.throw(_("{0} must be a colour such as #112B42, not {1}.").format(_(df.label), value))
+
+
+def validate_logo(doc):
+	"""Every print user loads the logo, so it is a public image someone uploaded."""
+	if doc.logo and doc.has_value_changed("logo") and not is_public_image(doc.logo):
+		frappe.throw(_("{0} must be an uploaded public image.").format(_(doc.meta.get_label("logo"))))
+
+
+def is_public_image(file_url: str | None) -> bool:
+	"""An image uploaded to the site's public files, not a link to a remote one."""
+	return (
+		is_image(file_url)
+		and file_url.startswith("/files/")
+		# MariaDB compares case-insensitively, so match the stored URL exactly.
+		and file_url in frappe.get_all("File", {"file_url": file_url, "is_private": 0}, pluck="file_url")
+	)
 
 
 def company_country() -> str | None:

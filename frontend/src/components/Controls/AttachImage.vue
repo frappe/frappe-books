@@ -22,6 +22,7 @@
     <FrappeFileUploader
       v-else-if="!isReadOnly"
       file-types="image/*"
+      :private="!df?.makeAttachmentPublic"
       @success="onUploaded"
       @failure="onUploadFailure"
     >
@@ -84,6 +85,7 @@
         v-else
         class="mb-1"
         file-types="image/*"
+        :private="!df?.makeAttachmentPublic"
         @success="onUploaded"
         @failure="onUploadFailure"
       >

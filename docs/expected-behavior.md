@@ -38,6 +38,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 - A return keeps the rates of its original invoice. A return row without a rate gets the rate it was sold at.
 - Each return row links to its original row. A return row cannot take back more quantity than its original row has left, or at a higher rate.
+- A new return gives back what earlier returns left of each Actual charge of its original invoice. ERPNext gives back the full charge on each return.
 - A return of serial numbered items takes the serial numbers that the original delivery note or receipt moved.
 - An invoice return moves stock back to each delivery note or receipt that moved it.
 - A credit or debit note keeps its own outstanding. It does not reduce the outstanding of its original invoice. This follows desktop Books, not ERPNext, which by default reduces the original's outstanding. The maintainer decided this.
@@ -89,6 +90,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 - A GSTIN must have a valid check digit. State code 97 (Other Territory) is valid.
 - An HSN or SAC code has 4, 6 or 8 digits.
+- A GST account takes a rate, not an Actual charge. ERPNext has no rule; India Compliance refuses it. Returns still give back an Actual charge that their original made on the account, but in total not more than the original charged.
 - A sale with CGST and SGST to a party without a state is an in-state sale in the company state.
 - A sale to an address outside India goes to the Exports section of GSTR-1.
 - A purchase from an unregistered supplier goes to the B2BUR section of GSTR-2.

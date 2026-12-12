@@ -57,8 +57,40 @@ def _check_account(row, fieldname, account, account_types, root_types):
 			frappe.throw(_("{0} must be of type {1}, but {2} is not.").format(label, options, account.name))
 
 
-def validate_tax_accounts(rows, fieldname="account_head"):
+def validate_tax_accounts(rows, fieldname="account_head", returned_charges=()):
+	"""`returned_charges` are the accounts whose Actual charges a return gives back to its original."""
 	validate_row_accounts(rows, fieldname, TAX_ACCOUNT_TYPES, TAX_ROOT_TYPES)
+	_validate_gst_charges(rows, fieldname, returned_charges)
+
+
+def _validate_gst_charges(rows, fieldname, returned_charges):
+	"""GST is a rate of what it taxes, so a GST account takes no new Actual charge, as in India Compliance."""
+	actual_rows = [
+		row
+		for row in rows
+		if row.get("charge_type") == "Actual"
+		and row.get(fieldname)
+		and row.get(fieldname) not in returned_charges
+	]
+	gst = gst_accounts([row.get(fieldname) for row in actual_rows])
+	for row in actual_rows:
+		if row.get(fieldname) in gst:
+			frappe.throw(
+				_("Row #{0}: Charge type cannot be Actual for the GST account {1}.").format(
+					row.idx, row.get(fieldname)
+				)
+			)
+
+
+def gst_accounts(accounts):
+	"""The accounts among `accounts` with a GST head."""
+	if not accounts:
+		return set()
+	return set(
+		frappe.get_all(
+			"Books Account", filters={"name": ["in", accounts], "gst_head": ["is", "set"]}, pluck="name"
+		)
+	)
 
 
 def validate_payment_account(doc, fieldname, method_type):

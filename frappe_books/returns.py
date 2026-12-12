@@ -1,5 +1,7 @@
 """Returns: credit notes, debit notes and return transfers, which take back at most what their original has left."""
 
+from collections import defaultdict
+
 import frappe
 from frappe import _
 from frappe.model.mapper import get_mapped_doc
@@ -65,15 +67,58 @@ def _prepare_return(original, return_doc):
 	return_unreturned_rows(original, return_doc)
 	if not return_doc.items:
 		frappe.throw(_("{0} is already fully returned.").format(original.name))
-	_negate_actual_charges(return_doc.get("taxes") or [])
+	if return_doc.get("taxes"):
+		_give_back_actual_charges(original, return_doc.taxes)
 	return_doc.calculate()
 
 
-def _negate_actual_charges(taxes):
-	"""A return gives back its original's actual charges, as ERPNext maps them."""
+def _give_back_actual_charges(original, taxes):
+	"""A return gives back what earlier returns left of its original's Actual charges, as ERPNext maps them."""
+	left = unreturned_charges(original)
 	for tax in taxes:
+		if tax.charge_type != "Actual":
+			continue
+		key = charge_key(tax)
+		amount = min(abs(as_decimal(tax.tax_amount)), max(left[key], 0))
+		left[key] -= amount
+		_account, is_charge = key
+		tax.tax_amount = -amount if is_charge else amount
+
+
+def unreturned_charges(original, exclude=None, for_update=False):
+	"""Map each account and side of the original's Actual charges to what submitted returns, but the
+	excluded one, have not given back."""
+	left = defaultdict(as_decimal)
+	for tax in original.taxes:
 		if tax.charge_type == "Actual":
-			tax.tax_amount = -as_decimal(tax.tax_amount)
+			left[charge_key(tax)] += abs(as_decimal(tax.tax_amount))
+	for tax in _returned_charges(original, exclude, for_update):
+		left[charge_key(tax, given_back=True)] -= abs(as_decimal(tax.tax_amount))
+	return left
+
+
+def charge_key(tax, given_back=False):
+	"""The account and side of an Actual charge, or of the original charge a return's row gives back."""
+	return tax.account_head, (as_decimal(tax.tax_amount) > 0) != given_back
+
+
+def _returned_charges(original, exclude, for_update):
+	"""The Actual tax rows of the submitted returns against an original, but the excluded one."""
+	names = _return_names(original, exclude, for_update)
+	if not names:
+		return []
+	return frappe.db.get_values(
+		original.meta.get_field("taxes").options,
+		{
+			"parenttype": original.doctype,
+			"parentfield": "taxes",
+			"parent": ["in", names],
+			"charge_type": "Actual",
+		},
+		["account_head", "tax_amount"],
+		as_dict=True,
+		for_update=for_update,
+	)
 
 
 def return_unreturned_rows(original, return_doc):
@@ -195,10 +240,7 @@ def kept_quantities(original):
 
 def returned_rows(original, exclude=None):
 	"""Return the item rows of the submitted returns against an original, but the excluded one."""
-	filters = {"return_against": original.name, "docstatus": 1}
-	if exclude:
-		filters["name"] = ["!=", exclude]
-	names = frappe.get_all(original.doctype, filters=filters, pluck="name")
+	names = _return_names(original, exclude)
 	if not names:
 		return []
 	return frappe.get_all(
@@ -206,6 +248,13 @@ def returned_rows(original, exclude=None):
 		filters={"parenttype": original.doctype, "parentfield": "items", "parent": ["in", names]},
 		fields=["item_code", "batch_no", "stock_qty", "serial_no", RETURN_LINK_FIELDS[original.doctype]],
 	)
+
+
+def _return_names(original, exclude=None, for_update=False):
+	filters = {"return_against": original.name, "docstatus": 1}
+	if exclude:
+		filters["name"] = ["!=", exclude]
+	return frappe.db.get_values(original.doctype, filters, "name", pluck=True, for_update=for_update)
 
 
 def _serial_numbers(rows):

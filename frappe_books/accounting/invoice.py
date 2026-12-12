@@ -466,7 +466,7 @@ def validate_invoice(invoice):
 		_validate_row(row)
 	validate_prices(invoice)
 	_validate_row_accounts(invoice)
-	validate_tax_accounts(invoice.taxes)
+	validate_tax_accounts(invoice.taxes, returned_charges=_original_actual_charges(invoice))
 	_validate_total_sign(invoice)
 	validate_number_sizes(invoice)
 	validate_hsn_codes(invoice.items, "gst_hsn_code")
@@ -490,6 +490,17 @@ def _validate_row_accounts(invoice):
 		rows = [row for row in invoice.items if (row.item_code in stock_items) == is_stock_item]
 		root_types = item_account_root_types(fieldname, is_stock_item)
 		validate_row_accounts(rows, fieldname, root_types=root_types)
+
+
+def _original_actual_charges(invoice):
+	"""The accounts a return's original charges Actual, which the return may give back."""
+	if not invoice.get("return_against"):
+		return []
+	return frappe.get_all(
+		invoice.meta.get_field("taxes").options,
+		filters={"parent": invoice.return_against, "parenttype": invoice.doctype, "charge_type": "Actual"},
+		pluck="account_head",
+	)
 
 
 def _validate_total_sign(invoice):

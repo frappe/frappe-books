@@ -5,9 +5,17 @@ from collections import defaultdict
 import frappe
 from frappe import _
 
+from frappe_books.accounting.accounts import gst_accounts
 from frappe_books.accounting.money import as_decimal, currency_unit
 from frappe_books.inventory.invoice_transfer import transferred_rows
-from frappe_books.returns import RETURN_LINK_FIELDS, locked_original, returned_rows, validate_returned_rows
+from frappe_books.returns import (
+	RETURN_LINK_FIELDS,
+	charge_key,
+	locked_original,
+	returned_rows,
+	unreturned_charges,
+	validate_returned_rows,
+)
 
 
 def sold_rates(return_doc):
@@ -42,7 +50,28 @@ def validate_return(invoice):
 	# The serial numbers are the original's, or those the transfers made from it picked.
 	validate_returned_rows(original, returned, invoice.items, [*original.items, *transferred_rows(original)])
 	_validate_returned_rates(invoice, original)
+	_validate_returned_charges(invoice, original)
 	_validate_value(invoice, original, len(returned))
+
+
+def _validate_returned_charges(invoice, original):
+	"""Returns give back at most the Actual charge their original made on each GST account and side."""
+	rows = [tax for tax in invoice.taxes if tax.charge_type == "Actual"]
+	gst = gst_accounts([tax.account_head for tax in rows])
+	if not gst:
+		return
+	left = unreturned_charges(original, exclude=invoice.name, for_update=True)
+	for tax in rows:
+		if tax.account_head not in gst or not tax.tax_amount:
+			continue
+		key = charge_key(tax, given_back=True)
+		left[key] -= abs(as_decimal(tax.tax_amount))
+		if left[key] < 0:
+			frappe.throw(
+				_(
+					"Row #{0}: Returns against {1} cannot give back more than its Actual charge on {2}."
+				).format(tax.idx, original.name, tax.account_head)
+			)
 
 
 def _validate_returned_rates(invoice, original):

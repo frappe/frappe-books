@@ -12,16 +12,20 @@ def stock_qty_field(row) -> str:
 	return "transfer_qty" if row.get("doctype") == "Books Stock Entry Detail" else "stock_qty"
 
 
-def populate_units(rows):
+def populate_units(rows, source_field=None, source_rows=None):
 	"""Set each row's stock unit, unit and conversion factor from its item, and its stock quantity.
 
 	A row keeps its quantity in its unit, as ERPNext does, and derives its stock quantity from it;
-	a row with only a stock quantity derives its quantity. Quantities in a whole-number unit must be whole.
+	a row with only a stock quantity derives its quantity. A row linked by `source_field` to one of
+	`source_rows`, the rows by name it was made from, takes that row's conversion factor while it keeps its
+	item and unit, as ERPNext maps it. Quantities in a whole-number unit must be whole.
 	"""
 	items = item_units({row.item_code for row in rows} - {None, ""})
+	source_rows = source_rows or {}
 	for row in rows:
 		if row.item_code in items:
-			_populate_row_units(row, *items[row.item_code])
+			source_row = source_rows.get(row.get(source_field)) if source_field else None
+			_populate_row_units(row, *items[row.item_code], source_row)
 	validate_whole_quantities(rows)
 
 
@@ -38,10 +42,10 @@ def validate_whole_quantities(rows):
 				)
 
 
-def _populate_row_units(row, unit, factors):
+def _populate_row_units(row, unit, factors, source_row):
 	row.stock_uom = unit
 	row.uom = row.uom or unit
-	row.conversion_factor = _conversion_factor(row, factors)
+	row.conversion_factor = _conversion_factor(row, factors, source_row)
 	stock_qty_fieldname = stock_qty_field(row)
 	stock_qty = row.get(stock_qty_fieldname)
 	if stock_qty and not row.qty:
@@ -53,12 +57,30 @@ def _populate_row_units(row, unit, factors):
 		)
 
 
-def _conversion_factor(row, factors):
+def _conversion_factor(row, factors, source_row):
 	if row.uom == row.stock_uom:
 		return 1
+	if source_row and (source_row.item_code, source_row.uom) == (row.item_code, row.uom):
+		return as_decimal(source_row.conversion_factor)
 	if row.uom not in factors:
 		frappe.throw(_("Transfer Unit {0} is not applicable for Item {1}").format(row.uom, row.item_code))
 	return as_decimal(factors[row.uom])
+
+
+def validate_source_unit(row, source_row, source_name):
+	"""A row made from another row has its item, unit and conversion factor, as ERPNext compares them."""
+	precision = row.precision("conversion_factor")
+	if _unit(row, precision) != _unit(source_row, precision):
+		frappe.throw(
+			_("Row #{0}: {1} must have the item and unit of its row in {2}.").format(
+				row.idx, row.item_code, source_name
+			)
+		)
+
+
+def _unit(row, precision):
+	"""A row's item, unit and conversion factor at the precision."""
+	return (row.item_code, row.uom, flt(row.conversion_factor, precision))
 
 
 def item_units(names):

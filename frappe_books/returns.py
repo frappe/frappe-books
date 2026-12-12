@@ -19,6 +19,7 @@ from frappe_books.inventory.stock import (
 	remaining_quantities,
 	validate_moved_quantities,
 )
+from frappe_books.inventory.units import validate_source_unit
 from frappe_books.settings import require_feature
 
 # The row field that links a return row to the original row it takes back, as ERPNext names it.
@@ -179,16 +180,19 @@ def validate_returned_rows(original, returned, rows, moved_rows=None):
 
 
 def _validate_row_quantities(original, returned, rows):
-	"""A return row linked to an original row takes back at most what that row has left, as ERPNext checks."""
+	"""A return row linked to an original row has its item and unit and takes back at most what it has left,
+	as ERPNext checks."""
 	link_field = RETURN_LINK_FIELDS[original.doctype]
-	items = {row.name: row.item_code for row in original.items}
+	original_rows = {row.name: row for row in original.items}
 	left = unreturned_quantities(original, returned)
 	for row in rows:
 		link = row.get(link_field)
 		if not link:
 			continue
-		if items.get(link) != row.item_code:
+		original_row = original_rows.get(link)
+		if not original_row:
 			frappe.throw(_("Row #{0}: {1} is not in {2}.").format(row.idx, row.item_code, original.name))
+		validate_source_unit(row, original_row, original.name)
 		quantity = abs(as_decimal(row.stock_qty))
 		if quantity > left[link]:
 			frappe.throw(

@@ -13,6 +13,7 @@ from frappe_books.inventory.serial_numbers import (
 	serial_numbers_in,
 )
 from frappe_books.inventory.stock import format_quantity, remaining_quantities, validate_moved_quantities
+from frappe_books.inventory.units import validate_source_unit
 from frappe_books.returns import RETURN_LINK_FIELDS, kept_quantities, returned_rows, unreturned_quantities
 from frappe_books.status import store_status
 
@@ -35,6 +36,33 @@ SOURCE_LINK_FIELDS = {
 }
 
 
+def source_rows(document) -> tuple[str | None, dict]:
+	"""Return the row field that links the document's rows to the original, transfer or invoice they were made
+	from, and that document's rows by name."""
+	field, doctype, name = _source_link(document)
+	if not name:
+		return field, {}
+	rows = frappe.get_all(
+		_items_doctype(doctype),
+		filters={"parenttype": doctype, "parent": name},
+		fields=["name", "item_code", "uom", "conversion_factor"],
+	)
+	return field, {row.name: row for row in rows}
+
+
+def _source_link(document):
+	"""The row field, doctype and name of the original, transfer or invoice the document was made from."""
+	if document.get("return_against"):
+		return RETURN_LINK_FIELDS[document.doctype], document.doctype, document.return_against
+	if document.doctype in ROW_LINK_FIELDS:
+		name = _billed_transfer_name(document.doctype, document.items)
+		return ROW_LINK_FIELDS[document.doctype][1], TRANSFER_DOCTYPES[document.doctype], name
+	if document.doctype in SOURCE_LINK_FIELDS:
+		name = source_invoice_name(document)
+		return SOURCE_LINK_FIELDS[document.doctype][1], TRANSFER_INVOICES[document.doctype], name
+	return None, None, None
+
+
 def default_location(invoice) -> str | None:
 	"""Return the POS inventory of a POS sale, else the Books Defaults transfer location."""
 	if _is_pos_sale(invoice) and (location := _pos_location()):
@@ -44,10 +72,12 @@ def default_location(invoice) -> str | None:
 
 def validate_invoice(invoice):
 	"""Stop an invoice and the others made from its transfer from billing more than the transfer kept."""
+	_validate_link_pairs(invoice, ROW_LINK_FIELDS[invoice.doctype])
 	transfer = billed_transfer(invoice, for_update=True)
 	if not transfer:
 		return
 	_validate_billable(transfer)
+	_validate_matches_source(invoice, transfer, ROW_LINK_FIELDS[invoice.doctype])
 	validate_moved_quantities(
 		transfer,
 		_billing_rows(transfer, [*_billed_rows(transfer, for_update=True), *invoice.items]),
@@ -97,9 +127,11 @@ def delete_cancelled_transfers(invoice):
 def validate_transfer(transfer):
 	"""Lock the transfer's invoice, which must be submitted, and stop the transfer from moving more of an invoice
 	row than the row has left to transfer."""
+	_validate_link_pairs(transfer, SOURCE_LINK_FIELDS[transfer.doctype])
 	invoice = _locked_source_invoice(transfer)
 	if not invoice:
 		return
+	_validate_matches_source(transfer, invoice, SOURCE_LINK_FIELDS[transfer.doctype])
 	items = {row.name: row.item_code for row in invoice.items}
 	left = pending_quantities(invoice, exclude=transfer.name, for_update=True)
 	detail_field = SOURCE_LINK_FIELDS[transfer.doctype][1]
@@ -113,6 +145,34 @@ def validate_transfer(transfer):
 					invoice.name, format_quantity(left[detail]), items[detail]
 				)
 			)
+
+
+def _validate_link_pairs(document, link_fields):
+	"""A row linked to a source row also names its document."""
+	link_field, detail_field = link_fields
+	for row in document.items:
+		if row.get(detail_field) and not row.get(link_field):
+			frappe.throw(
+				_("Row #{0}: Set {1} for {2}.").format(
+					row.idx, _(row.meta.get_label(link_field)), row.item_code
+				)
+			)
+
+
+def _validate_matches_source(document, source, link_fields):
+	"""A document made from another is for its party, and each linked row is a row of the source, with its item,
+	unit and conversion factor, as ERPNext compares them; a row linked to neither is another line."""
+	if document.party != source.party:
+		frappe.throw(_("A document made from {0} must use its party.").format(source.name))
+	link_field, detail_field = link_fields
+	source_rows = {row.name: row for row in source.items}
+	for row in document.items:
+		if not (row.get(link_field) or row.get(detail_field)):
+			continue
+		source_row = source_rows.get(row.get(detail_field))
+		if row.get(link_field) != source.name or not source_row:
+			frappe.throw(_("Row #{0}: {1} is not in {2}.").format(row.idx, row.item_code, source.name))
+		validate_source_unit(row, source_row, source.name)
 
 
 def update_invoice_balance(transfer):
@@ -540,34 +600,32 @@ def _returnable(original, name):
 
 def _split_return_row(row, originals, invoice_row):
 	"""Split a return row over the original transfers' rows, in order, by what each has left to take back;
-	within a transfer, the rows that moved the returned invoice row come first. What none has left stays
-	on the first transfer, unlinked, whose return checks then refuse it."""
+	the rows that moved the returned invoice row, in any transfer, come first. What none has left stays on
+	the first transfer, unlinked, whose return checks then refuse it."""
 	key = (row["item_code"], row["batch_no"] or "")
 	quantity = abs(as_decimal(row["stock_qty"]))
 	listed = parse_serial_numbers(row["serial_no"])
 	parts = []
-	for original in originals:
-		for source in sorted(original.rows, key=lambda source: source.invoice_row != invoice_row):
-			if source.key != key:
-				continue
-			if listed:
-				serials = [serial for serial in listed if serial in source.serials]
-				count = as_decimal(len(serials))
-			else:
-				# An invoice row may leave its serial numbers to the transfer, which picks them.
-				count = min(quantity, max(source.left, 0))
-				serials = source.serials[: int(count)]
-			if not count:
-				continue
-			parts.append(
-				(original.name, _return_part(row, count, serials, {original.link_field: source.name}))
-			)
-			source.left -= count
-			source.serials = [serial for serial in source.serials if serial not in serials]
-			listed = [serial for serial in listed if serial not in serials]
-			quantity -= count
-			if quantity <= 0:
-				return parts
+	sources = [(original, source) for original in originals for source in original.rows]
+	for original, source in sorted(sources, key=lambda pair: pair[1].invoice_row != invoice_row):
+		if source.key != key:
+			continue
+		if listed:
+			serials = [serial for serial in listed if serial in source.serials]
+			count = as_decimal(len(serials))
+		else:
+			# An invoice row may leave its serial numbers to the transfer, which picks them.
+			count = min(quantity, max(source.left, 0))
+			serials = source.serials[: int(count)]
+		if not count:
+			continue
+		parts.append((original.name, _return_part(row, count, serials, {original.link_field: source.name})))
+		source.left -= count
+		source.serials = [serial for serial in source.serials if serial not in serials]
+		listed = [serial for serial in listed if serial not in serials]
+		quantity -= count
+		if quantity <= 0:
+			return parts
 	return [*parts, (originals[0].name, _return_part(row, quantity, listed, {}))]
 
 

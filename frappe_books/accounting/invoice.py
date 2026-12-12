@@ -171,7 +171,7 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 
 	def populate_rows(self, rows):
 		"""Fill the rows' units, item details, accounts and standard rates."""
-		populate_units(rows)
+		populate_units(rows, *invoice_transfer.source_rows(self))
 		items = _item_details({row.item_code for row in rows if row.item_code}, self.document_date)
 		rows = [row for row in rows if row.item_code in items]
 		for row in rows:

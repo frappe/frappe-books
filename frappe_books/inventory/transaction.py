@@ -152,7 +152,7 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 		fill_default_warehouse(self.items, "warehouse")
 		start_row_quantities(self.items)
 		set_quantity_signs(self.items, bool(self.return_against))
-		self.grand_total = populate_stock_rows(self.items)
+		self.grand_total = populate_stock_rows(self.items, *invoice_transfer.source_rows(self))
 		if self.transfer_type == "sales" and not self.return_against:
 			fill_serial_numbers(self.items)
 

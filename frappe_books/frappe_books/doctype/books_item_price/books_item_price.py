@@ -7,6 +7,7 @@ from frappe.model.document import Document
 
 from frappe_books.permissions import check_preview_permission
 from frappe_books.preview import Edits, clear_followers
+from frappe_books.settings import require_feature
 
 # A new item gives its unit again.
 ITEM_FOLLOWS = {"item_code": ("uom",)}
@@ -45,6 +46,7 @@ class BooksItemPrice(Document):
 		self.get_invalid_links()
 
 	def validate(self):
+		require_feature("enable_price_list")
 		self.validate_from_to_dates("valid_from", "valid_upto")
 		self.update_price_list_details()
 		self.check_duplicates()

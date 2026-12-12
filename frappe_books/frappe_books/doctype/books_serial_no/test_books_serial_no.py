@@ -69,6 +69,16 @@ class IntegrationTestBooksSerialNo(IntegrationTestCase):
 
 		self.assertRaises(frappe.CannotChangeConstantError, serial.save)
 
+	def test_serial_number_cannot_be_renamed(self):
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"not allowed to be renamed",
+			frappe.rename_doc,
+			"Books Serial No",
+			self.serial_number,
+			unique_name("SER"),
+		)
+
 
 def make_serial_item():
 	return make_item(

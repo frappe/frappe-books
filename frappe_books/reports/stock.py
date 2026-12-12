@@ -136,7 +136,7 @@ def get_ledger_data(filters) -> list[dict]:
 
 def get_balance_data(filters) -> list[dict]:
 	"""Return opening, incoming, outgoing and closing stock of each item, warehouse and batch."""
-	key_fields = list(KEY_FIELDS)
+	key_fields = _balance_key_fields()
 	conditions = _key_conditions(filters)
 	if _shows_serial_numbers(filters):
 		key_fields.append("serial_no")
@@ -154,6 +154,13 @@ def get_balance_data(filters) -> list[dict]:
 	rows = [_balance_row(key, key_fields, movement) for key, movement in sorted(balances.items())]
 	rows = [row for row in rows if _matches_serial_filter(row, filters.get("serial_number_filter"))]
 	return _visible_values(_numbered(_with_totals(rows)))
+
+
+def _balance_key_fields():
+	"""Item and warehouse, and batch while batches are on, as the columns show them."""
+	if frappe.get_cached_doc("Books Inventory Settings").enable_batches:
+		return list(KEY_FIELDS)
+	return [field for field in KEY_FIELDS if field != "batch_no"]
 
 
 def _with_totals(rows):

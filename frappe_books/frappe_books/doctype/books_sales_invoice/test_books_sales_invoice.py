@@ -18,6 +18,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_op
 )
 from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
+	company_currency_set,
 	enable_features,
 	ensure_user,
 	foreign_currency,
@@ -207,7 +208,7 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		for currency, rate, total in (("KWD", "1.2345", "2.469"), ("JPY", "10.25", "21")):
 			with (
 				self.subTest(currency=currency),
-				self.change_settings("System Settings", currency=currency),
+				company_currency_set(currency),
 			):
 				invoice = make_invoice(
 					"Books Sales Invoice",
@@ -232,7 +233,7 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 
 	def test_rounds_invoice_amounts_to_invoice_currency(self):
 		item = make_item(self.income.name, self.expense.name)
-		with self.change_settings("System Settings", currency="JPY"):
+		with company_currency_set("JPY"):
 			party = make_customer(self.receivable.name, default_currency=foreign_currency())
 			invoice = make_invoice(
 				"Books Sales Invoice",

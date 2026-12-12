@@ -122,7 +122,7 @@ test('a payment reference summary labels its outstanding and allocation', () => 
   );
 });
 
-test('a journal row summary labels its debit and credit', () => {
+test('a journal row summary shows the side that has the amount', () => {
   const entry = newFrappeDoc('JournalEntry', {
     accounts: [
       {
@@ -130,17 +130,50 @@ test('a journal row summary labels its debit and credit', () => {
         debit_in_account_currency: fyo.pesa(5000),
         credit_in_account_currency: fyo.pesa(0),
       },
+      {
+        account: 'Payable',
+        debit_in_account_currency: fyo.pesa(0),
+        credit_in_account_currency: fyo.pesa(5000),
+      },
     ],
   });
-  const [row] = entry.accounts;
-  const { mobileTableFields, mobileLabelledFields } = row.schema;
-  const fields = mobileTableFields.map((name) => row.fieldMap[name]);
+  const summaries = entry.accounts.map((row) => {
+    const { mobileTableFields, mobileLabelledFields } = row.schema;
+    const fields = mobileTableFields.map((name) => row.fieldMap[name]);
+    const summary = getRowSummary(row, fields, undefined, mobileLabelledFields);
+    return [summary.title, summary.meta, summary.amount, summary.amountLabel];
+  });
 
-  const summary = getRowSummary(row, fields, undefined, mobileLabelledFields);
+  assert.deepEqual(summaries, [
+    ['Cash', '', '5,000.00', 'Debit'],
+    ['Payable', '', '5,000.00', 'Credit'],
+  ]);
+  const debit = getRowDetails(entry.accounts[0]).find((d) => d.emphasis);
+  assert.equal(debit.key, 'debit_in_account_currency');
+});
+
+test('a stock entry row summary closes on its amount, and its sheet stresses that amount', () => {
+  const entry = newFrappeDoc('StockEntry', {
+    items: [
+      {
+        item_code: 'Paper',
+        s_warehouse: 'Stores',
+        qty: 2,
+        basic_rate: fyo.pesa(300),
+        amount: fyo.pesa(600),
+      },
+    ],
+  });
+  const [row] = entry.items;
+  const fields = row.schema.mobileTableFields.map((name) => row.fieldMap[name]);
+
+  const summary = getRowSummary(row, fields);
   assert.deepEqual(
-    [summary.title, summary.meta, summary.amount, summary.amountLabel],
-    ['Cash', 'Debit 5,000.00', '0.00', 'Credit']
+    [summary.title, summary.meta, summary.amount],
+    ['Paper', 'Stores · 2', '600.00']
   );
+  const amount = getRowDetails(row).find((d) => d.emphasis);
+  assert.equal(amount.key, 'amount');
 });
 
 test('a POS closing row is a phone block with a negative difference in red', () => {

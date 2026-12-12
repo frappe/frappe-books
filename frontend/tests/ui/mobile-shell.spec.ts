@@ -136,12 +136,10 @@ test('back closes an open menu before leaving the page', async ({ page }) => {
   await expect(page).toHaveURL(/\/books\/?$/);
 });
 
-test('a right-to-left language lays Books out right to left', async ({
-  page,
-}) => {
-  // Frappe sets the direction from the user's language, as for Arabic.
+/** Opens a Books page as Frappe serves it for a right-to-left language, such as Arabic. */
+async function openRtl(page: Page, path: string) {
   await page.route(
-    (url) => url.pathname === '/books',
+    (url) => url.pathname === path,
     async (route) => {
       const response = await route.fetch();
       const body = (await response.text())
@@ -150,11 +148,33 @@ test('a right-to-left language lays Books out right to left', async ({
       await route.fulfill({ response, body });
     }
   );
-  await page.goto('/books');
+  await page.goto(path);
   await waitForBooks(page);
+}
+
+test('a right-to-left language lays Books out right to left', async ({
+  page,
+}) => {
+  await openRtl(page, '/books');
   await expect(page.locator('#books-app')).toHaveAttribute('dir', 'rtl');
 
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(navSheet(page)).toBeVisible();
   await expect(navSheet(page)).toHaveCSS('direction', 'rtl');
+});
+
+test('a right-to-left back button points right', async ({ page }) => {
+  await openRtl(page, '/books/edit/SalesInvoice/new-phone-shell');
+  // The chevron is turned once in all, by its own rotation and its button's.
+  const turns = await page
+    .getByRole('button', { name: 'Back' })
+    .locator('[class*="lucide-chevron-left"]')
+    .evaluate((icon) => {
+      let matrix = new DOMMatrix();
+      for (let el: Element | null = icon; el; el = el.parentElement) {
+        matrix = new DOMMatrix(getComputedStyle(el).transform).multiply(matrix);
+      }
+      return matrix.a;
+    });
+  expect(turns).toBe(-1);
 });

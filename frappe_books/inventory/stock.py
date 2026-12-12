@@ -17,6 +17,12 @@ from frappe_books.inventory.stock_levels import entry_below_zero, serial_entry_b
 from frappe_books.inventory.units import populate_units, stock_qty_field
 from frappe_books.series import new_item_names
 
+# The transfer row fields that link a row to the invoice row whose stock it moves, as ERPNext names them.
+SOURCE_LINK_FIELDS = {
+	"Books Delivery Note": ("against_sales_invoice", "si_detail"),
+	"Books Purchase Receipt": ("purchase_invoice", "purchase_invoice_item"),
+}
+
 
 def validate_transfer_rows(transfers):
 	"""Check row values, batches and serial numbers; stock levels are checked on submit."""
@@ -145,10 +151,18 @@ def _fill_item_defaults(row, item):
 		"basic_rate": item.standard_rate,
 		"rate": as_decimal(item.standard_rate) * as_decimal(row.conversion_factor or 1),
 	}
+	if _moves_invoice_row(row):
+		# It keeps its invoice row's rate, even a zero one.
+		del defaults["rate"]
 	for fieldname, value in defaults.items():
 		df = row.meta.get_field(fieldname)
 		if df and not row.get(fieldname):
 			row.set(fieldname, row.cast(value, df))
+
+
+def _moves_invoice_row(row):
+	link_fields = SOURCE_LINK_FIELDS.get(row.parenttype)
+	return bool(link_fields and row.get(link_fields[1]))
 
 
 def start_row_quantities(rows):

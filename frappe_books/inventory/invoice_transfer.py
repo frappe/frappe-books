@@ -5,14 +5,19 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import cstr, flt
 
-from frappe_books.accounting.money import as_decimal, in_invoice_currency
+from frappe_books.accounting.money import as_decimal, in_invoice_currency, rounded
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.inventory.serial_numbers import (
 	format_serial_numbers,
 	parse_serial_numbers,
 	serial_numbers_in,
 )
-from frappe_books.inventory.stock import format_quantity, remaining_quantities, validate_moved_quantities
+from frappe_books.inventory.stock import (
+	SOURCE_LINK_FIELDS,
+	format_quantity,
+	remaining_quantities,
+	validate_moved_quantities,
+)
 from frappe_books.inventory.units import validate_source_unit
 from frappe_books.returns import RETURN_LINK_FIELDS, kept_quantities, returned_rows, unreturned_quantities
 from frappe_books.status import store_status
@@ -28,11 +33,6 @@ TRANSFER_INVOICES = {transfer: invoice for invoice, transfer in TRANSFER_DOCTYPE
 ROW_LINK_FIELDS = {
 	"Books Sales Invoice": ("delivery_note", "dn_detail"),
 	"Books Purchase Invoice": ("purchase_receipt", "pr_detail"),
-}
-# The transfer row fields that link a row to the invoice row whose stock it moves, as ERPNext names them.
-SOURCE_LINK_FIELDS = {
-	"Books Delivery Note": ("against_sales_invoice", "si_detail"),
-	"Books Purchase Receipt": ("purchase_invoice", "purchase_invoice_item"),
 }
 
 
@@ -675,8 +675,10 @@ def _pos_location() -> str | None:
 
 def _stock_rows(invoice) -> list[dict]:
 	"""Return the rows still to transfer, negative for a return like the invoice's own, linked to their
-	invoice rows. A transfer row's rate and discount are per its unit, in the company currency."""
+	invoice rows. A transfer row's rate and discount are per its unit, in the company currency; its rate is
+	the invoice row's net amount per unit, so the transfer is worth what the invoice posts, as in ERPNext."""
 	pending = pending_quantities(invoice)
+	amounts = _company_amounts(invoice, pending)
 	sign = -1 if invoice.get("return_against") else 1
 	exchange_rate = as_decimal(invoice.conversion_rate or 1)
 	link_field, detail_field = SOURCE_LINK_FIELDS[TRANSFER_DOCTYPES[invoice.doctype]]
@@ -696,7 +698,7 @@ def _stock_rows(invoice) -> list[dict]:
 				"conversion_factor": row.conversion_factor or 1,
 				"batch_no": row.batch_no,
 				"serial_no": row.serial_no,
-				"rate": as_decimal(row.rate) * exchange_rate,
+				"rate": amounts[row.name] * as_decimal(row.conversion_factor or 1) / pending[row.name],
 				"discount_amount": as_decimal(row.discount_amount) * exchange_rate,
 				"discount_percentage": row.discount_percentage,
 				"gst_hsn_code": row.gst_hsn_code,
@@ -705,3 +707,18 @@ def _stock_rows(invoice) -> list[dict]:
 			}
 		)
 	return rows
+
+
+def _company_amounts(invoice, pending):
+	"""Each pending row's share of its amount in the company currency. The invoice posts its rows in one
+	rounded total, so each share rounds with the running total and the shares add up to that total."""
+	exchange_rate = as_decimal(invoice.conversion_rate or 1)
+	amounts, total, posted = {}, as_decimal(0), as_decimal(0)
+	for row in invoice.items:
+		if not pending.get(row.name):
+			continue
+		share = pending[row.name] / abs(as_decimal(row.stock_qty))
+		total += abs(as_decimal(row.amount)) * exchange_rate * share
+		amounts[row.name] = rounded(total) - posted
+		posted += amounts[row.name]
+	return amounts

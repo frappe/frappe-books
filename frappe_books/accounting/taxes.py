@@ -113,24 +113,52 @@ class TaxCalculation:
 		return as_decimal(row.net_amount) + sum_decimal(amounts[id(row)] for amounts in self.amounts)
 
 	def item_wise_details(self):
-		"""Each item row's tax under each tax row, in the company currency, as ERPNext stores it."""
+		"""Each item row's tax under each tax row, in the company currency, as ERPNext stores it; the
+		details of the tax rows the ledger posts as one entry add up to that entry."""
+		amounts, taxable_amounts = {}, {}
+		for group in self._posting_groups():
+			amounts |= self._in_company_currency([self._item_values(i, self.amounts) for i in group])
+		for i in range(len(self.invoice.taxes)):
+			taxable_amounts |= self._in_company_currency([self._item_values(i, self.bases)])
+		return [
+			{
+				"item_row": row.name,
+				"tax_row": tax.name,
+				"rate": 0 if tax.charge_type == "Actual" else self._rate(tax, row),
+				"amount": amounts[i, id(row)],
+				"taxable_amount": taxable_amounts[i, id(row)],
+			}
+			for i, tax in enumerate(self.invoice.taxes)
+			for row in self.items
+			if (i, id(row)) in amounts
+		]
+
+	def _posting_groups(self):
+		"""The tax rows' indexes by the ledger entry they post to: their account and side."""
+		groups = defaultdict(list)
+		for i, tax in enumerate(self.invoice.taxes):
+			groups[tax.account_head, as_decimal(tax.tax_amount) < 0].append(i)
+		return groups.values()
+
+	def _item_values(self, i, values):
+		"""The item rows' values under the `i`th tax row, for the rows it taxes."""
+		return {(i, id(row)): values[i][id(row)] for row in self.items if self.amounts[i][id(row)]}
+
+	def _in_company_currency(self, tax_rows):
+		"""Each value of `tax_rows`, posted as one entry, in the company currency: the step it adds to the
+		running total rounded as the ledger rounds it, so the steps add up to the entry. ERPNext spreads
+		the rounding so."""
 		rate = as_decimal(self.invoice.get("conversion_rate") or 1)
-		details = []
-		for tax, amounts, bases in zip(self.invoice.taxes, self.amounts, self.bases, strict=True):
-			for row in self.items:
-				amount = amounts[id(row)]
-				if not amount:
-					continue
-				details.append(
-					{
-						"item_row": row.name,
-						"tax_row": tax.name,
-						"rate": 0 if tax.charge_type == "Actual" else self._rate(tax, row),
-						"amount": rounded(amount * rate),
-						"taxable_amount": rounded(bases[id(row)] * rate),
-					}
-				)
-		return details
+		posted, base_total, steps = as_decimal(0), as_decimal(0), {}
+		for values in tax_rows:
+			total = as_decimal(0)
+			for key, value in values.items():
+				total += value
+				new_base_total = rounded((posted + rounded(total, self.currency)) * rate)
+				steps[key] = new_base_total - base_total
+				base_total = new_base_total
+			posted += rounded(total, self.currency)
+		return steps
 
 	def _add_tax(self, tax):
 		amounts, bases, totals = {}, {}, {}
@@ -154,9 +182,15 @@ class TaxCalculation:
 
 	def _item_amount(self, tax, row, base):
 		if tax.charge_type == "Actual":
-			# ERPNext shares an actual charge out by the rows' net amounts.
-			return self._actual(tax) * base / self.net_total if self.net_total else as_decimal(0)
+			return self._actual_share(tax, row, base)
 		return base * self._rate(tax, row) / 100
+
+	def _actual_share(self, tax, row, base):
+		"""ERPNext shares an actual charge out by the rows' net amounts, or gives it all to the last row
+		when they have none."""
+		if self.net_total:
+			return self._actual(tax) * base / self.net_total
+		return self._actual(tax) if row is self.items[-1] else as_decimal(0)
 
 	def _rate(self, tax, row):
 		"""The item's template rate for the account, else the row's; a row the items' templates

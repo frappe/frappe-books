@@ -6,7 +6,7 @@ from frappe import _
 from frappe.utils import nowdate, nowtime
 
 from frappe_books.accounting.invoice import PostingInvoiceController, validate_prices
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal, company_currency, rounded
 from frappe_books.accounting.payment import map_invoice_payment
 from frappe_books.commerce import loyalty, pos_checkout, pricing
 from frappe_books.commerce.pos import pos_profile
@@ -187,6 +187,7 @@ class BooksSalesInvoice(PostingInvoiceController):
 			# Ship in the submit transaction, so a stock error also rejects the sale.
 			self.make_auto_stock_transfer = 1
 			self.set_pos_profile()
+			self.validate_pos_currency()
 		if self.is_held_to_pos_limits():
 			self.validate_pos_permissions()
 		pos_checkout.validate_tenders(self)
@@ -195,6 +196,15 @@ class BooksSalesInvoice(PostingInvoiceController):
 		"""Record the profile a POS sale is held to, so it prints the same for everyone; a return keeps its original's."""
 		if not self.return_against:
 			self.pos_profile = pos_profile()
+
+	def validate_pos_currency(self):
+		"""The POS takes payment and counts cash in the company currency only, so it sells only in it."""
+		if not self.return_against and self.currency != company_currency():
+			frappe.throw(
+				_("POS sales are in {0}. Customer {1} buys in {2}.").format(
+					company_currency(), self.customer, self.currency
+				)
+			)
 
 	def is_held_to_pos_limits(self):
 		"""POS sales keep the POS rates and discounts; with POS on, so do all sales of users who cannot change them."""

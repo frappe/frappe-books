@@ -18,12 +18,14 @@ from frappe_books.reports.stock import VALUE_COLUMNS
 from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
+	foreign_currency,
 	make_account,
 	make_address,
 	make_customer,
 	make_item,
 	make_supplier,
 	root_group,
+	set_company_value,
 	unique_name,
 )
 from frappe_books.tests.test_valuation import move
@@ -496,6 +498,66 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		self.assertEqual([tax.tax_amount for tax in invoice.taxes], [*_decimals("4.51", "4.51")])
 		self.assertEqual((row["cgst_amount"], row["sgst_amount"]), _decimals("4.51", "4.51"))
 
+	def test_tax_amounts_of_a_foreign_currency_invoice_match_the_posted_tax(self):
+		# The converted taxable value and tax leave a cent to round off.
+		invoice = self._foreign_invoice((_tax(("IGST", 18)), "10.03", 1), conversion_rate="83.4")
+
+		(row,) = self._rows(invoice)
+
+		self.assertEqual(invoice.taxes[0].tax_amount, Decimal("1.81"))
+		self.assertEqual((row["igst_amount"], self._posted_igst(invoice)), _decimals("150.95", "150.95"))
+
+	def test_the_tax_of_each_rate_sums_to_the_posted_tax(self):
+		# One IGST row of 0.20 for both rates; each rate's converted share rounds on its own.
+		rows = ((_tax(("IGST", 5)), "2.00", 1), (_tax(("IGST", 18)), "0.56", 1))
+		for conversion_rate in ("1.025", "1.05"):
+			invoice = self._foreign_invoice(*rows, conversion_rate=conversion_rate)
+
+			self.assertEqual(self._posted_igst(invoice), Decimal("0.21"))
+			self.assertEqual(self._reported_igst(invoice), Decimal("0.21"))
+
+	def test_accounts_of_one_gst_head_post_their_tax_one_by_one(self):
+		second_igst = _tax_account(unique_name("IGST"), "IGST").name
+		invoice = self._foreign_invoice(
+			(_tax(("IGST", 1), (second_igst, 1)), "1.00", 1), conversion_rate="1.5"
+		)
+
+		self.assertEqual(self._posted_igst(invoice), Decimal("0.04"))
+		self.assertEqual(self._reported_igst(invoice), Decimal("0.04"))
+
+	def test_tax_too_small_to_show_per_item_still_shows_as_posted(self):
+		rows = ((_tax(("IGST", 5)), "0.08", 1), (_tax(("IGST", 18)), "0.02", 1))
+		invoice = self._foreign_invoice(*rows, conversion_rate="0.9")
+
+		self.assertEqual(self._posted_igst(invoice), Decimal("0.01"))
+		self.assertEqual(self._reported_igst(invoice), Decimal("0.01"))
+
+	def test_a_full_credit_note_exports_the_tax_its_invoice_posts(self):
+		# Each rate's IGST is 0.006; the ledger posts 0.02 for the four together.
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
+		lines = ((3, "0.20"), (5, "0.12"), (6, "0.10"), (12, "0.05"))
+		rows = [(_tax(("IGST", rate)), amount, 1) for rate, amount in lines]
+		invoice = self._foreign_invoice(*rows, conversion_rate="1.01", date="2065-04-10")
+		note = self._credit_note(invoice, "2065-04-10")
+
+		for voucher, posted in ((invoice, "0.02"), (note, "-0.02")):
+			self.assertEqual(self._posted_igst(voucher), Decimal(posted))
+			self.assertEqual(self._reported_igst(voucher), Decimal(posted))
+		(customer,) = self._json("CDNR", "2065-04-10")["cdnr"]
+		(exported,) = customer["nt"]
+		self.assertEqual(sum(item["itm_det"]["iamt"] for item in exported["itms"]), Decimal("0.02"))
+
+	def test_each_rate_shows_the_tax_its_own_account_posts(self):
+		second, third = (_tax_account(unique_name("IGST"), "IGST").name for _account in range(2))
+		lines = (("IGST", 5, 100), (second, 18, "0.03"), (third, 12, "0.05"))
+		invoice = self._invoice(*((_tax((account, rate)), amount, 1) for account, rate, amount in lines))
+
+		rows = {row["rate"]: row["igst_amount"] for row in self._rows(invoice)}
+
+		posted = [*_decimals("5.00", "0.01", "0.01")]
+		self.assertEqual([tax.tax_amount for tax in invoice.taxes], posted)
+		self.assertEqual([rows[rate] for _account, rate, _amount in lines], posted)
+
 	def test_invoice_dates_are_dates(self):
 		invoice = self._invoice((_tax(("IGST", 18)), 100, 1))
 
@@ -814,7 +876,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 			self.receivable.name, customer_primary_address=address.name, gst_category=gst_category, **values
 		)
 
-	def _invoice(self, *rows, date=None):
+	def _invoice(self, *rows, date=None, **values):
 		return (
 			frappe.get_doc(
 				{
@@ -822,6 +884,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 					"customer": self.party.name,
 					"debit_to": self.receivable.name,
 					"posting_date": date or nowdate(),
+					**values,
 					"items": [
 						{
 							"item_code": self.item,
@@ -844,9 +907,27 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		note.posting_date = date
 		return note.insert().submit()
 
+	def _foreign_invoice(self, *rows, conversion_rate, date=None):
+		currency = foreign_currency()
+		self.party = self._party("Maharashtra", gstin="27AAAAA0000A1Z2", default_currency=currency)
+		set_company_value("round_off_account", make_account("GSTR Round Off", root_type="Expense").name)
+		return self._invoice(*rows, date=date, currency=currency, conversion_rate=conversion_rate)
+
+	def _posted_igst(self, invoice):
+		accounts = frappe.get_all("Books Account", filters={"gst_head": "IGST"}, pluck="name")
+		entries = frappe.get_all(
+			"Books GL Entry",
+			filters={"voucher_no": invoice.name, "account": ["in", accounts]},
+			fields=["credit", "debit"],
+		)
+		return sum((Decimal(str(entry.credit)) - Decimal(str(entry.debit)) for entry in entries), Decimal(0))
+
+	def _reported_igst(self, invoice):
+		return sum((row["igst_amount"] for row in self._rows(invoice)), Decimal(0))
+
 	def _rows(self, invoice):
-		today = nowdate()
-		rows = _run("Books GSTR-1", from_date=today, to_date=today)
+		date = invoice.posting_date
+		rows = _run("Books GSTR-1", from_date=date, to_date=date)
 		return [row for row in rows if row["invoice_no"] == invoice.name]
 
 

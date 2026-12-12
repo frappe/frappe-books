@@ -146,6 +146,24 @@ class IntegrationTestCustomFields(IntegrationTestCase):
 		self.assertEqual(_definitions([FIELD, SIZE_FIELD]), definitions)
 		self.assertEqual(frappe.db.get_value("Books Custom Field", rows[0].name, "tab"), "Details")
 
+	def test_defaults_are_dates_and_numbers_the_columns_take(self):
+		fields = [
+			{**FIELD, "fieldtype": "Date", "default": "2026-01-05"},
+			{**SIZE_FIELD, "fieldtype": "Datetime", "options": None, "default": "2026-01-05 09:30:15.250000"},
+			{**REFERENCE_FIELD, "fieldtype": "Int", "references": None, "default": "-12"},
+			{**PARTY_FIELD, "fieldtype": "Float", "target": None, "default": -999999999999.5},
+		]
+		_custom_form("Books UOM", fields).insert()
+		# Frappe keeps a new UOM's defaults for the request; the next request starts without them.
+		frappe.local.new_doc_templates.pop("Books UOM", None)
+
+		unit = frappe.new_doc("Books UOM", uom_name=unique_name("Bridge Custom Unit")).insert()
+
+		self.assertEqual(str(unit.custom_books_hostedbridgetestvalue), "2026-01-05")
+		self.assertEqual(str(unit.custom_books_hostedbridgetestsize), "2026-01-05 09:30:15.250000")
+		self.assertEqual(unit.custom_books_hostedbridgetestreference, -12)
+		self.assertEqual(unit.custom_books_hostedbridgetestparty, -999999999999.5)
+
 	def _cleanup_custom_field_test(self):
 		# Custom field DDL commits, so undo what this class committed. `sql_ddl` commits before
 		# the drop, not after, so commit the drop too.
@@ -207,12 +225,56 @@ class IntegrationTestCustomFormValidation(IntegrationTestCase):
 				{**PARTY_FIELD, "target": "Books Sales Invoice Item"}
 			],
 			"cannot link to Books Customer": [{**PARTY_FIELD, "fieldtype": "Table"}],
+			"cannot default to notadate": [{**FIELD, "fieldtype": "Date", "default": "notadate"}],
+			"cannot default to 31-12-2026": [{**FIELD, "fieldtype": "Date", "default": "31-12-2026"}],
+			"cannot default to 2026-W02-1": [{**FIELD, "fieldtype": "Date", "default": "2026-W02-1"}],
+			"cannot default to Today": [{**PARTY_FIELD, "default": "Today"}],
+			"cannot default to NoSuchCustomer": [{**PARTY_FIELD, "default": "NoSuchCustomer"}],
+			# Books Customer has no such field for Frappe to fill it from.
+			"cannot default to :Books Customer": [{**PARTY_FIELD, "default": ":Books Customer"}],
+			"cannot default to :No Such DocType": [{**PARTY_FIELD, "default": ":No Such DocType"}],
+			"cannot default to abc": [{**FIELD, "fieldtype": "Int", "default": "abc"}],
+			"cannot default to 1.5": [{**FIELD, "fieldtype": "Int", "default": "1.5"}],
+			"must default to a number between": [{**FIELD, "fieldtype": "Int", "default": "2147483648"}],
+			# Frappe fills only `Today` when it makes a document.
+			"cannot default to __today": [{**FIELD, "fieldtype": "Date", "default": "__today"}],
+			"cannot default to 1,5": [{**FIELD, "fieldtype": "Currency", "default": "1,5"}],
+			# Frappe stores a Currency or Float in decimal(21,9): 12 digits before the point.
+			"must default to a number between -999999999999.999999999": [
+				{**FIELD, "fieldtype": "Currency", "default": "1000000000000"}
+			],
+			"between -999999999999.999999999 and": [
+				{**FIELD, "fieldtype": "Float", "default": "-1000000000000"}
+			],
+			# The Books form fills only `Now`.
+			"cannot default to now": [{**FIELD, "fieldtype": "Datetime", "default": "now"}],
+			# Frappe rounds it to 1000000000000.0 as it stores it.
+			"between -999999999999.999999999 and 999999999999.999999999": [
+				{**FIELD, "fieldtype": "Currency", "default": "999999999999.999999999"}
+			],
+			"cannot default to \u0661\u0662.\u0665": [
+				{**FIELD, "fieldtype": "Float", "default": "\u0661\u0662.\u0665"}
+			],
+			"cannot default to 2026-01-05 9:30": [
+				{**FIELD, "fieldtype": "Datetime", "default": "2026-01-05 9:30"}
+			],
 		}
 		for message, fields in cases.items():
 			with self.subTest(message=message):
 				self.assertRaisesRegex(
 					frappe.ValidationError, message, _custom_form("Books UOM", fields).insert
 				)
+
+	def test_link_defaults_are_records_of_their_target(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_form_customization", 1)
+		units = [
+			frappe.new_doc("Books UOM", uom_name=unique_name("Default Unit")).insert().name for _ in "ab"
+		]
+		fields = [
+			{**PARTY_FIELD, "target": "Books UOM", "default": units[0]},
+			{**PARTY_FIELD, "fieldname": "otherUnit", "target": "Books UOM", "default": units[1]},
+		]
+		_custom_form("Books UOM", fields).validate()
 
 
 class IntegrationTestCustomFormSavesAllOrNone(IntegrationTestCase):

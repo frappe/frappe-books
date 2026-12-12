@@ -301,13 +301,17 @@ class IntegrationTestBooksSetupWizard(SetupWizardTestMixin, IntegrationTestCase)
 		self.assertEqual(get_setup_wizard_url(), "/books")
 
 	def test_wizard_takes_a_valid_time_zone(self):
-		for time_zone, saved in (("Asia/Calcutta", "Asia/Kolkata"), (None, "Asia/Kolkata")):
+		for time_zone, saved in (
+			("Asia/Calcutta", "Asia/Kolkata"),
+			(None, "Asia/Kolkata"),
+			("Europe/Kyiv", "Europe/Kyiv"),
+		):
 			with self.subTest(time_zone=time_zone):
 				wizard = self._wizard(time_zone=time_zone)
 				wizard.save()
 				self.assertEqual(wizard.time_zone, saved)
 		self.assertRaisesRegex(
-			frappe.ValidationError, "not a valid time zone", self._wizard(time_zone="Mars/Olympus").save
+			frappe.ValidationError, "not a valid Time Zone", self._wizard(time_zone="Mars/Olympus").save
 		)
 
 	def test_wizard_takes_frappe_countries_and_currencies(self):

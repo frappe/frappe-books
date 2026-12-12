@@ -17,6 +17,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_op
 	set_pos_accounts,
 )
 from frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice import pay_pos_invoice
+from frappe_books.patches import mark_payments_counted_by_pos_closings
 from frappe_books.tests.accounting import (
 	ledger_entries,
 	make_account,
@@ -145,6 +146,53 @@ class IntegrationTestBooksPOSClosingEntry(IntegrationTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.cancel)
 		close_shift(opening, 100 + invoice.base_grand_total).cancel()
 		self.assertRaisesRegex(frappe.ValidationError, "has taken payments", opening.reload().cancel)
+
+	def test_a_payment_a_closed_shift_counted_cannot_be_cancelled(self):
+		opening = open_shift(0)
+		invoice = self._pos_invoice()
+		[name] = pay_pos_invoice(
+			invoice.name, [{"mode_of_payment": "Cash", "amount": invoice.base_grand_total}]
+		)
+		closing = close_shift(opening, invoice.base_grand_total)
+		payment = frappe.get_doc("Books Payment Entry", name)
+
+		self.assertRaisesRegex(frappe.ValidationError, f"closing {closing.name} has counted", payment.cancel)
+		closing.cancel()
+		payment.reload().cancel()
+		self.assertEqual(payment.db_get("docstatus"), 2)
+
+	def test_the_patch_marks_the_payments_a_closing_counted_before_the_upgrade(self):
+		opening = open_shift(0)
+		invoice = self._pos_invoice()
+		[counted] = pay_pos_invoice(
+			invoice.name, [{"mode_of_payment": "Cash", "amount": invoice.base_grand_total}]
+		)
+		closing = close_shift(opening, invoice.base_grand_total)
+		open_shift(0)
+		later = self._pos_invoice()
+		[uncounted] = pay_pos_invoice(
+			later.name, [{"mode_of_payment": "Cash", "amount": later.base_grand_total}]
+		)
+		frappe.db.set_value("Books Payment Entry", counted, "pos_closing_entry", None)
+
+		mark_payments_counted_by_pos_closings.execute()
+
+		self.assertEqual(
+			frappe.db.get_value("Books Payment Entry", counted, "pos_closing_entry"), closing.name
+		)
+		self.assertIsNone(frappe.db.get_value("Books Payment Entry", uncounted, "pos_closing_entry"))
+
+	def test_a_payment_submitted_after_its_shift_closed_can_be_cancelled(self):
+		opening = open_shift(0)
+		payment = self._cash_payment([self._pos_invoice()])
+		closing = close_shift(opening, 0)
+
+		payment.paid_to = "Cash"
+		payment.submit()
+		payment.cancel()
+
+		self.assertEqual(cash_amounts(closing).expected_amount, 0)
+		self.assertEqual(payment.db_get("docstatus"), 2)
 
 	def test_preview_fills_the_open_shift_amounts_without_saving(self):
 		opening = open_shift(100)

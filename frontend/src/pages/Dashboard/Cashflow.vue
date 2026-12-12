@@ -27,7 +27,6 @@
 </template>
 <script lang="ts">
 import { LineChart as FrappeLineChart } from 'frappe-ui/charts';
-import { fyo } from 'src/initFyo';
 import { formatXLabels } from 'src/utils/chart';
 import {
   getDashboardData,
@@ -51,7 +50,6 @@ export default defineComponent({
   }),
   computed: {
     chartData() {
-      const format = (value: number) => fyo.format(value ?? 0, 'Currency');
       return {
         seriesConfig: {
           inflow: { label: this.t`Inflow`, smooth: true },
@@ -62,7 +60,7 @@ export default defineComponent({
           format: formatXLabels,
           echartOptions: this.axisLabels.x,
         },
-        yAxis: { format, echartOptions: this.axisLabels.y },
+        yAxis: { format: this.formatAmount, echartOptions: this.axisLabels.y },
       };
     },
   },

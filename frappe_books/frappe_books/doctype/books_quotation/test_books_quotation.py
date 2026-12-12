@@ -147,11 +147,15 @@ class IntegrationTestBooksQuotation(IntegrationTestCase):
 
 	def test_a_quotation_goes_only_to_a_customer_or_a_lead(self):
 		supplier = make_supplier(make_account("Payable", root_type="Liability", account_type="Payable").name)
-		quotation = frappe.get_doc(
-			{"doctype": "Books Quotation", "quotation_to": "Books Supplier", "party_name": supplier.name}
-		)
-
-		self.assertRaisesRegex(frappe.ValidationError, "goes to a customer or a lead", quotation.insert)
+		# A doctype without party defaults gets the same message.
+		for party_type, party in (("Books Supplier", supplier.name), ("User", "Administrator")):
+			with self.subTest(party_type=party_type):
+				quotation = frappe.get_doc(
+					{"doctype": "Books Quotation", "quotation_to": party_type, "party_name": party}
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "goes to a customer or a lead", quotation.insert
+				)
 
 	def test_deleting_a_quoted_leads_customer_puts_the_lead_at_quotation(self):
 		item = make_item(

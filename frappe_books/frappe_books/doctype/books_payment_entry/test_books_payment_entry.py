@@ -250,6 +250,38 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 			with self.subTest(values=values), self.assertRaisesRegex(frappe.ValidationError, message):
 				self._payment(self.invoice, **values).insert()
 
+	def test_a_payment_settles_an_invoice_on_the_invoice_ledger(self):
+		other = make_account("Rules Other Receivable", account_type="Receivable")
+		invoice = make_invoice(
+			"Books Sales Invoice", self.party.name, other.name, self.item.name, self.income.name
+		).submit()
+
+		payment = self._payment(invoice, paid_from=None).insert()
+		self.assertEqual(payment.paid_from, other.name)
+		# In the form, a picked invoice brings its ledger.
+		edited = self._payment(invoice)
+		edited.references[0].name = "ref-1"
+		edited.preview(changed=["references", "references.ref-1.reference_name"])
+		self.assertEqual(edited.paid_from, other.name)
+
+		message = f"Invoice {invoice.name} is associated with {other.name}, but Party Account is"
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			self._payment(invoice).insert()
+
+	def test_a_reference_that_turns_the_payment_fills_both_accounts_again(self):
+		set_mode_of_payment_account("Cash", self.cash.name)
+		credit_note = map_return(self.invoice.doctype, self.invoice.name).insert().submit()
+		payment = self._payment(self.invoice)
+		payment.references[0].update({"name": "ref-1", "reference_name": credit_note.name})
+
+		payment.preview(changed=["references", "references.ref-1.reference_name"])
+
+		self.assertEqual(
+			(payment.payment_type, payment.paid_from, payment.paid_to),
+			("Pay", self.cash.name, self.receivable.name),
+		)
+		payment.insert()
+
 	def test_cash_methods_pay_from_cash_accounts(self):
 		bank = make_account("Rules Bank", account_type="Bank")
 		with self.assertRaisesRegex(frappe.ValidationError, "must be of type Cash, but"):

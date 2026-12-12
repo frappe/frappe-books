@@ -264,6 +264,110 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		self.assertEqual(self._points(), 160)
 		self.assertEqual(program.db_get("used"), 1)
 
+	def test_returns_in_parts_take_back_all_the_earned_points(self):
+		program = self._loyalty_program(
+			collection_rules=[{"tier_name": "Base", "collection_factor": 3, "min_spent": 0}]
+		)
+		sale = self._loyalty_invoice(program, items=[self._row(qty=3)]).submit()
+
+		returns = [self._return_one(sale) for _part in range(3)]
+
+		taken_back = frappe.get_all(
+			"Books Loyalty Point Entry",
+			filters={"invoice": ["in", [row.name for row in returns]]},
+			pluck="loyalty_points",
+		)
+		self.assertEqual(sum(taken_back), -10)
+
+	def test_returns_in_parts_give_back_all_the_redeemed_points(self):
+		program = self._loyalty_program()
+		self._loyalty_invoice(program).submit()
+		redemption = self._loyalty_invoice(
+			program, items=[self._row(qty=3)], redeem_loyalty_points=1, loyalty_points=10
+		).submit()
+
+		returns = [self._return_one(redemption) for _part in range(3)]
+
+		self.assertEqual([row.loyalty_points for row in returns], [-3, -3, -4])
+		self.assertEqual(sum(row.outstanding_amount for row in returns), -25)
+
+	def test_a_return_gives_back_no_more_points_than_its_credit_pays_for(self):
+		program = self._loyalty_program(conversion_factor=10)
+		self._loyalty_invoice(program).submit()
+		redemption = self._loyalty_invoice(
+			program, items=[self._row(qty=2, rate=5)], redeem_loyalty_points=1, loyalty_points=1
+		).submit()
+
+		returns = [self._return_one(redemption) for _part in range(2)]
+
+		self.assertEqual([row.loyalty_points for row in returns], [0, 0])
+		self.assertEqual([row.outstanding_amount for row in returns], [-5, -5])
+		credit_notes = [row.name for row in returns]
+		self.assertFalse(frappe.db.exists("Books Loyalty Point Entry", {"invoice": ["in", credit_notes]}))
+
+	def test_returning_every_unit_takes_back_all_the_earned_points(self):
+		program = self._loyalty_program(
+			collection_rules=[{"tier_name": "Base", "collection_factor": 0.01, "min_spent": 0}]
+		)
+		sale = self._loyalty_invoice(program, items=[self._row(qty=3, rate=0.334)]).submit()
+
+		returns = [self._return_one(sale) for _part in range(3)]
+
+		self.assertEqual(float(sum(row.grand_total for row in returns)), -0.99)
+		taken_back = frappe.get_all(
+			"Books Loyalty Point Entry",
+			filters={"invoice": ["in", [row.name for row in returns]]},
+			pluck="loyalty_points",
+		)
+		self.assertEqual(sum(taken_back), -100)
+
+	def test_a_part_return_gives_back_its_exact_share_of_the_points(self):
+		program = self._loyalty_program(conversion_factor=1)
+		self._loyalty_invoice(program).submit()
+		redemption = self._loyalty_invoice(
+			program, items=[self._row(qty=3, rate=1)], redeem_loyalty_points=1, loyalty_points=3
+		).submit()
+
+		self.assertEqual(self._return_one(redemption).loyalty_points, -1)
+
+	def test_a_full_return_gives_back_the_points_its_redemption_posted(self):
+		program = self._loyalty_program(conversion_factor=0.334)
+		self._loyalty_invoice(program).submit()
+		redemption = self._loyalty_invoice(
+			program, items=[self._row(qty=1, rate=0.33)], redeem_loyalty_points=1, loyalty_points=1
+		).submit()
+		self.assertEqual(float(redemption.loyalty_amount), 0.33)
+
+		self.assertEqual(self._return_one(redemption).loyalty_points, -1)
+
+	def test_a_return_pays_back_its_points_at_the_rate_its_original_redeemed_them(self):
+		program = self._loyalty_program(conversion_factor=1)
+		self._loyalty_invoice(program).submit()
+		redemption = self._loyalty_invoice(
+			program, items=[self._row(qty=1)], redeem_loyalty_points=1, loyalty_points=10
+		).submit()
+		program.db_set("conversion_factor", 2)
+
+		credit_note = self._return_one(redemption)
+
+		self.assertEqual(credit_note.loyalty_points, -10)
+		self.assertEqual(float(credit_note.loyalty_amount), -10)
+		self.assertEqual(float(credit_note.outstanding_amount), 0)
+
+	def test_returns_with_points_cancel_latest_first(self):
+		program = self._loyalty_program()
+		self._loyalty_invoice(program).submit()
+		redemption = self._loyalty_invoice(
+			program, items=[self._row(qty=3)], redeem_loyalty_points=1, loyalty_points=10
+		).submit()
+		points = self._points()
+		returns = [self._return_one(redemption) for _part in range(3)]
+
+		self.assertRaisesRegex(frappe.ValidationError, "Cancel the later returns", returns[0].cancel)
+		for credit_note in reversed(returns):
+			credit_note.reload().cancel()
+		self.assertEqual(self._points(), points)
+
 	def test_invoice_takes_the_customers_program(self):
 		other = self._loyalty_program()
 		program = self._loyalty_program()
@@ -361,6 +465,20 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 			loyalty_program=program.name,
 			**values,
 		)
+
+	def _row(self, qty, rate=10):
+		return {
+			"item_code": self.item.name,
+			"price_list_rate": rate,
+			"qty": qty,
+			"income_account": self.income.name,
+		}
+
+	def _return_one(self, invoice):
+		"""Submit a return of one unit of the invoice's row."""
+		credit_note = map_return(invoice.doctype, invoice.name)
+		credit_note.items[0].qty = -1
+		return credit_note.insert().submit()
 
 	def _point_entry(self, program, invoice, points, expiry_date):
 		frappe.get_doc(

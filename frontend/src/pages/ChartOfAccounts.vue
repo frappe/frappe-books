@@ -32,10 +32,8 @@
       class="min-h-0 flex-1"
       viewport-class="px-3 pt-4 pb-10 sm:px-5"
     >
-      <!-- Tree hides its own focus ring, so the focused row draws one (frappe/frappe-ui#1258). -->
       <FrappeTree
         ref="tree"
-        class="[&_[role=treeitem]:focus-visible>[data-slot=row]]:focus-ring"
         v-model:expanded="expandedAccounts"
         :nodes="accounts"
         node-key="name"

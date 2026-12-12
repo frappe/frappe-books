@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 
 from frappe_books.accounting import settlement
-from frappe_books.accounting.money import as_decimal, sum_decimal
+from frappe_books.accounting.money import rounded, sum_decimal
 from frappe_books.accounting.payment import submit_invoice_payment, validate_payment_details
 from frappe_books.commerce.pos import is_cash_method, open_shift_name
 
@@ -37,10 +37,11 @@ def pay_tenders(invoice, rows):
 
 
 def counter_payment_amounts(rows, due, is_return=False):
-	"""Return the tenders as they pay, non-cash rows first. Cash beyond what a sale owes is change."""
+	"""Return the tenders as they pay, rounded to the currency, non-cash rows first. Cash beyond what a sale
+	owes is change."""
 	tenders = []
 	for row in sorted(rows, key=lambda row: is_cash_method(row.mode_of_payment)):
-		tendered = as_decimal(row.amount)
+		tendered = rounded(row.amount)
 		if tendered <= 0:
 			frappe.throw(_("Please enter an amount greater than zero."))
 		if tendered > due and is_return:

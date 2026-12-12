@@ -280,6 +280,29 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		self.assertEqual(receipt.items[0].serial_no.splitlines(), [typed, f"{prefix}1001", f"{prefix}1002"])
 		self.assertEqual(receipt.items[1].serial_no, f"{prefix}1003")
 
+	def test_receipt_drops_the_series_serial_numbers_past_a_lowered_quantity(self):
+		prefix = f"S{frappe.generate_hash(length=6)}-"
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+			has_serial_no=1,
+			serial_no_series=prefix,
+		)
+		payable = make_account("Payable", root_type="Liability", account_type="Payable")
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(payable.name).name,
+				"items": [{"item_code": item.name, "warehouse": "Stores", "qty": 3, "rate": 10}],
+			}
+		).insert()
+
+		receipt.items[0].update({"qty": 2, "stock_qty": None})
+		receipt.save()
+
+		self.assertEqual(receipt.items[0].serial_no.splitlines(), [f"{prefix}1001", f"{prefix}1002"])
+
 
 def receive_a_box_of_12_now_6(received_account):
 	"""Receive 1 Box of 12 of a new stock item at 120, then change its Box to 6."""

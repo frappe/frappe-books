@@ -541,6 +541,36 @@ class IntegrationTestStockEntryPostings(IntegrationTestCase):
 		self.assertEqual(self.balances(receipt), {self.stock: Decimal(0), self.adjustment: Decimal(0)})
 		self.assertTrue(all(entry.is_cancelled for entry in ledger_entries(receipt.doctype, receipt.name)))
 
+	def test_a_receipt_cannot_be_cancelled_once_an_issue_at_the_same_time_used_it(self):
+		now = now_datetime()
+		receipt = self.submit("Material Receipt", [self.row(5, 10, t_warehouse="Stores")], now)
+		issue = self.submit("Material Issue", [self.row(5, 10, s_warehouse="Stores")], now)
+		self.submit("Material Receipt", [self.row(5, 20, t_warehouse="Stores")], now)
+
+		self.assertRaisesRegex(frappe.ValidationError, f"{issue.name} needs the stock", receipt.cancel)
+
+	def test_a_receipt_cannot_be_cancelled_once_an_issue_at_the_same_time_took_its_serial_number(self):
+		self.item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+			has_serial_no=1,
+		).name
+		now = now_datetime()
+		kept, taken = unique_name("SER"), unique_name("SER")
+		self.submit(
+			"Material Receipt",
+			[self.row(1, 10, t_warehouse="Stores", serial_no=kept)],
+			add_to_date(now, hours=-1),
+		)
+		receipt = self.submit(
+			"Material Receipt", [self.row(1, 10, t_warehouse="Stores", serial_no=taken)], now
+		)
+		issue = self.submit("Material Issue", [self.row(1, 10, s_warehouse="Stores", serial_no=taken)], now)
+		self.submit("Material Receipt", [self.row(1, 10, t_warehouse="Stores", serial_no=taken)], now)
+
+		self.assertRaisesRegex(frappe.ValidationError, f"{issue.name} needs the stock", receipt.cancel)
+
 	def test_a_restated_movement_posts_its_new_value(self):
 		now = now_datetime()
 		self.submit("Material Receipt", [self.row(5, 10, t_warehouse="Stores")], add_to_date(now, hours=-2))

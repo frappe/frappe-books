@@ -141,6 +141,52 @@ class IntegrationTestInvoiceTaxes(IntegrationTestCase):
 				with self.assertRaisesRegex(frappe.ValidationError, "Row #1: Account Head must be of type"):
 					self.make_template(rows)
 
+	def test_a_gst_account_takes_a_rate_not_an_actual_charge(self):
+		frappe.db.set_value("Books Account", self.vat, "gst_head", "CGST")
+		rows = [{"charge_type": "Actual", "account_head": self.vat, "tax_amount": 90}]
+		message = "Row #1: Charge type cannot be Actual for the GST account"
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			self.make_invoice(taxes=rows, items=[self.row(self.item)])
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			self.make_template(rows)
+
+	def test_a_return_gives_back_an_actual_charge_its_original_made_on_a_gst_account(self):
+		rows = [{"charge_type": "Actual", "account_head": self.vat, "tax_amount": 90}]
+		invoice = self.make_invoice(taxes=rows, items=[self.row(self.item)]).submit()
+		# The account took a GST head after the invoice was submitted.
+		frappe.db.set_value("Books Account", self.vat, "gst_head", "CGST")
+
+		credit_note = map_return(invoice.doctype, invoice.name).update(NO_FOLLOW_UPS).insert()
+
+		self.assertEqual(credit_note.taxes[0].tax_amount, Decimal("-90"))
+
+	def test_a_return_gives_back_what_earlier_returns_left_of_an_actual_charge(self):
+		invoice = self.make_gst_charged_invoice()
+		self.partial_return(invoice, -60).submit()
+
+		credit_note = self.partial_return(invoice)
+
+		self.assertEqual(credit_note.taxes[0].tax_amount, Decimal("-30"))
+
+	def test_returns_cannot_give_back_more_than_the_actual_charge_on_a_gst_account(self):
+		invoice = self.make_gst_charged_invoice()
+		self.partial_return(invoice).submit()
+
+		message = "Row #1: Returns against .* cannot give back more than its Actual charge on"
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			self.partial_return(invoice, -90)
+
+	def test_a_return_after_an_over_refund_gives_back_none_of_the_actual_charge(self):
+		rows = [{"charge_type": "Actual", "account_head": self.vat, "tax_amount": 90}]
+		invoice = self.make_invoice(taxes=rows, items=[self.row(self.item, 3)]).submit()
+		# A return made before Actual charges on GST accounts were capped gave back more than the charge.
+		self.partial_return(invoice, -100).submit()
+		frappe.db.set_value("Books Account", self.vat, "gst_head", "CGST")
+
+		credit_note = self.partial_return(invoice)
+
+		self.assertEqual(credit_note.taxes[0].tax_amount, 0)
+
 	def test_purchase_rows_add_to_the_total(self):
 		payable = make_account("Payable", root_type="Liability", account_type="Payable").name
 		invoice = frappe.get_doc(
@@ -161,6 +207,22 @@ class IntegrationTestInvoiceTaxes(IntegrationTestCase):
 		return frappe.get_doc(
 			{"doctype": "Books Sales Invoice", "customer": self.customer, **NO_FOLLOW_UPS, **values}
 		).insert()
+
+	def make_gst_charged_invoice(self):
+		"""Three units with an Actual charge of 90 on an account that took a GST head after."""
+		rows = [{"charge_type": "Actual", "account_head": self.vat, "tax_amount": 90}]
+		invoice = self.make_invoice(taxes=rows, items=[self.row(self.item, 3)]).submit()
+		frappe.db.set_value("Books Account", self.vat, "gst_head", "CGST")
+		return invoice
+
+	@staticmethod
+	def partial_return(invoice, charge=None):
+		"""A saved return of one unit, giving back `charge` instead of what the mapper maps."""
+		credit_note = map_return(invoice.doctype, invoice.name).update(NO_FOLLOW_UPS)
+		credit_note.items[0].qty = -1
+		if charge is not None:
+			credit_note.taxes[0].tax_amount = charge
+		return credit_note.insert()
 
 	@staticmethod
 	def ledger(invoice):

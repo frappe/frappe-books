@@ -112,9 +112,16 @@ def standard_rates(invoice):
 			"Books Item", filters={"name": ["in", items]}, fields=["name", "standard_rate"]
 		)
 	}
-	if price_list(invoice) and frappe.db.get_single_value("Books Accounting Settings", "enable_price_list"):
+	if _uses_price_list(invoice):
 		rates.update(_price_list_rates(invoice, items))
 	return rates
+
+
+def _uses_price_list(invoice):
+	"""Whether the document has a price list and price lists are on; while off, its list is ignored."""
+	return price_list(invoice) and frappe.db.get_single_value(
+		"Books Accounting Settings", "enable_price_list"
+	)
 
 
 def _price_list_rates(invoice, items):
@@ -152,9 +159,9 @@ def validate_price_list(invoice):
 
 	A return keeps its original's price list, as its rates come from the original.
 	"""
-	name = price_list(invoice)
-	if not name or invoice.get("return_against"):
+	if not _uses_price_list(invoice) or invoice.get("return_against"):
 		return
+	name = price_list(invoice)
 	side = "buying" if invoice.is_purchase else "selling"
 	values = frappe.db.get_value("Books Price List", name, ["enabled", side, "currency"], as_dict=True)
 	if not values.enabled:

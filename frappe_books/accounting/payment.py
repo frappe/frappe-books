@@ -83,23 +83,40 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 
 	def follow_edits(self, edits):
 		"""Clear what follows the edits, and sign a typed write-off by the payment type."""
-		clear_followers(self, edits.fields, self.follows)
+		edited = edits.fields | self.turn_by_references(edits.fields)
+		clear_followers(self, edited, self.follows)
 		clear_row_followers(self, edits, "references", REFERENCE_FOLLOWS)
-		if edits.fields & {"write_off", "payment_type"}:
+		if edited & {"write_off", "payment_type"}:
 			self.sign_write_off()
+
+	def turn_by_references(self, edited):
+		"""Take the type that edited references give; a new type is an edit of it, so both accounts refill."""
+		if "references" not in edited:
+			return set()
+		self.set_reference_doctypes()
+		invoice = self.get_first_invoice()
+		payment_type = invoice and _default_payment_type(None, invoice)
+		if not payment_type or payment_type == self.payment_type:
+			return set()
+		self.payment_type = payment_type
+		return {"payment_type"}
 
 	@property
 	def follows(self):
 		"""What the server fills again: accounts after the party, type or mode, and the amount after the references.
 
-		The references also give the type, unless no invoice does.
+		The references also give the type and the party's ledger, unless no invoice does.
 		"""
 		has_invoice = bool(self.references and self.references[0].reference_name)
-		reference_follows = ("paid_amount", "payment_type") if has_invoice else ("paid_amount",)
+		party_account_fieldname = party_account_field(self.payment_type)
+		party_account = (party_account_fieldname,) if party_account_fieldname else ()
+		reference_follows = (
+			("paid_amount", "payment_type", *party_account) if has_invoice else ("paid_amount",)
+		)
 		return {
 			"party_type": ("payment_type", "paid_from", "paid_to"),
 			"payment_type": ("paid_from", "paid_to"),
-			"party": tuple(filter(None, (party_account_field(self.payment_type),))),
+			"party": party_account,
 			"mode_of_payment": (payment_account_field(self.payment_type),),
 			"references": reference_follows,
 		}
@@ -349,11 +366,11 @@ def _default_payment_type(party_type, invoice):
 
 
 def _default_party_account(party_account, invoice, payment_type):
-	"""The party's ledger, else the invoice's, else the company's default payable or receivable one."""
-	if party_account:
-		return party_account
+	"""The invoice's ledger, else the party's, else the company's default payable or receivable one."""
 	if invoice:
 		return invoice.account
+	if party_account:
+		return party_account
 	return default_party_account("Payable" if payment_type == "Pay" else "Receivable")
 
 
@@ -397,6 +414,19 @@ def _validate_allocation(payment, invoice, amount):
 	payment_type = payment_type_for(invoice.doctype, bool(invoice.return_against))
 	if payment.payment_type != payment_type:
 		frappe.throw(_("A payment for {0} must be a {1} payment.").format(invoice.name, payment_type))
+	_validate_party_account(payment, invoice)
+
+
+def _validate_party_account(payment, invoice):
+	"""A payment settles an invoice on the ledger the invoice posted to, as ERPNext checks."""
+	account = invoice.get(invoice.party_account_field)
+	payment_account = payment.get(party_account_field(payment.payment_type))
+	if account != payment_account:
+		frappe.throw(
+			_("Invoice {0} is associated with {1}, but Party Account is {2}.").format(
+				invoice.name, account, payment_account
+			)
+		)
 
 
 def _referenced_invoice(payment, doctype, name):

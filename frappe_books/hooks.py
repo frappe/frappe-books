@@ -59,6 +59,8 @@ before_tests = [
 
 # Each new document belongs to the one Books Company.
 doc_events = {doctype: {"before_insert": "frappe_books.company.set_company"} for doctype in COMPANY_DOCTYPES}
+# System Settings holds the company currency and country.
+doc_events["System Settings"] = {"validate": "frappe_books.company.validate_company_change"}
 # Keeps the palette's index in step with saves while Frappe's update stops at ERPNext's search; see search.py.
 doc_events["*"] = {
 	"before_validate": "frappe_books.settings.require_features",

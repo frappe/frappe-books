@@ -83,6 +83,10 @@ export default defineComponent({
     await this.loadData();
   },
   methods: {
+    /** A value axis or tooltip amount; frappe-ui formats a blank cell as NaN before it drops it. */
+    formatAmount(value: number): string {
+      return fyo.format(value || 0, 'Currency');
+    },
     async loadData() {
       const load = ++this.latestLoad;
       this.error = null;

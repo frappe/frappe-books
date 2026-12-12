@@ -27,7 +27,10 @@ export function newFrappeDoc(
   }
 
   const doc = new Model(schema, values, fyo) as FrappeDoc;
-  doc.name ??= fyo.getTemporaryName(schema);
+  if (!doc.name) {
+    doc.name = fyo.getTemporaryName(schema);
+    doc._temporaryName = true;
+  }
   doc.leaveToServer(
     Model.serverDefaults.filter((fieldname) => !(fieldname in values))
   );

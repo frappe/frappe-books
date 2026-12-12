@@ -123,11 +123,6 @@ export class Fyo {
     return this.t`New ${label} ${String(index).padStart(2, '0')}`;
   }
 
-  isTemporaryName(name: string, schema: Schema): boolean {
-    const label = schema.label ?? schema.name;
-    return name.includes(this.t`New ${label} `);
-  }
-
   store = {
     isDevelopment: false,
     appVersion: '',

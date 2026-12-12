@@ -1,7 +1,7 @@
 <script>
 import { t } from 'fyo';
 import { getLinkDisplayValue, searchFrappeLink } from 'src/frappe/link';
-import { getModel, getSchema } from 'src/frappe/registry';
+import { getModel } from 'src/frappe/registry';
 import { newFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
 import { LINK_PAGE_LENGTH, sortByFuzzyMatch } from 'src/utils';
@@ -125,12 +125,14 @@ export default {
         return;
       }
 
-      const name =
-        this.searchQuery || fyo.getTemporaryName(getSchema(schemaName));
-      const values = await this.getCreateValues(schemaName);
+      const values = {
+        // Without a typed name, the new document gets a temporary one.
+        ...(this.searchQuery ? { name: this.searchQuery } : {}),
+        ...(await this.getCreateValues(schemaName)),
+      };
       const { openQuickEdit } = await import('src/utils/ui');
 
-      const doc = newFrappeDoc(schemaName, { name, ...values });
+      const doc = newFrappeDoc(schemaName, values);
       openQuickEdit({ doc });
 
       linkOnSave(doc, this.doc, this.df.fieldname, (savedName) => {

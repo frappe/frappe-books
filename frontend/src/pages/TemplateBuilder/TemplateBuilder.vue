@@ -10,6 +10,7 @@
           :df="fields.name"
           :border="true"
           :value="doc!.name"
+          @input="doc!.keepTypedName()"
           @change="setTemplateName"
         />
       </template>

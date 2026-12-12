@@ -356,7 +356,7 @@ class IntegrationTestStockReports(IntegrationTestCase):
 			[tuple(row[column] for column in columns) for row in rows],
 			[
 				_decimals(4, 4, 40, 40, 10, 10),
-				_decimals(2, 6, 40, 80, 20, "13.33"),
+				_decimals(2, 6, 40, 80, 20, "13.333333333"),
 				_decimals(-5, 1, -60, 20, 12, 20),
 			],
 		)

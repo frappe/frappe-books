@@ -11,6 +11,8 @@ from frappe import _
 META_KEYS = {"accountType", "accountNumber", "rootType", "isGroup"}
 STANDARD_CHART = "Standard Chart of Accounts"
 CHART_DIRECTORY = Path(__file__).with_name("data") / "charts"
+DISCOUNT_ACCOUNT = "Discounts"
+BANK_GROUP = "Bank Accounts"
 
 
 @dataclass(frozen=True)
@@ -66,15 +68,9 @@ def ensure_chart(accounts: list[ChartAccount]):
 		)
 
 
-def validate_bank_name(bank_name, accounts):
-	"""Setup makes a bank ledger of this name, so no other account may have it; a rerun keeps its own."""
-	account = frappe.db.get_value("Books Account", bank_name, ["is_group", "account_type"], as_dict=True)
-	if account:
-		taken = account.is_group or account.account_type != "Bank"
-	else:
-		# Names match without case, as the database finds them.
-		taken = bank_name.casefold() in {account.name.casefold() for account in accounts}
-	if taken:
+def validate_bank_name(bank_name, accounts, setup_names):
+	"""Setup makes a bank ledger of this name, so no account of the chart or of setup may have it."""
+	if _is_bank_name_taken(bank_name, accounts, setup_names):
 		frappe.throw(
 			_("Bank Name {0} is already an account in the chart of accounts. Enter another name.").format(
 				bank_name
@@ -82,7 +78,19 @@ def validate_bank_name(bank_name, accounts):
 		)
 
 
+def _is_bank_name_taken(bank_name, accounts, setup_names):
+	"""Names match without case, as the database finds them; a rerun keeps its own bank ledger."""
+	if bank_name.casefold() in {name.casefold() for name in setup_names}:
+		return True
+	account = frappe.db.get_value("Books Account", bank_name, ["is_group", "account_type"], as_dict=True)
+	if account:
+		return account.is_group or account.account_type != "Bank"
+	return bank_name.casefold() in {account.name.casefold() for account in accounts}
+
+
 def ensure_bank_account(bank_name, accounts, country=None):
+	"""A rerun keeps its bank ledger, but no other account becomes the bank."""
+	validate_bank_name(bank_name, accounts, ())
 	if frappe.db.exists("Books Account", bank_name):
 		return bank_name
 	return _create_account(
@@ -101,7 +109,12 @@ def bank_account_parent(accounts, country=None):
 		return "Bank Rupiah - 1121.000"
 	if groups:
 		return groups[0]
-	return _ensure_group("Bank Accounts", "Asset", accounts, account_type="Bank")
+	return _ensure_group(BANK_GROUP, "Asset", accounts, account_type="Bank")
+
+
+def made_bank_group(accounts) -> tuple[str, ...]:
+	"""The bank group `bank_account_parent` makes, for a chart without one."""
+	return () if _type_groups(accounts, "Bank") else (BANK_GROUP,)
 
 
 def ensure_default_account(accounts, default: DefaultAccount, name=None):
@@ -123,14 +136,14 @@ def ensure_default_account(accounts, default: DefaultAccount, name=None):
 
 def ensure_discount_account(accounts=()):
 	"""Return the Discounts account, creating it under Indirect Income, else the Income root."""
-	if frappe.db.exists("Books Account", "Discounts"):
-		return "Discounts"
+	if frappe.db.exists("Books Account", DISCOUNT_ACCOUNT):
+		return DISCOUNT_ACCOUNT
 	if frappe.db.exists("Books Account", {"name": "Indirect Income", "is_group": 1}):
 		parent = "Indirect Income"
 	else:
 		parent = _root_account("Income", accounts)
 	return _create_account(
-		"Discounts",
+		DISCOUNT_ACCOUNT,
 		parent=parent,
 		root_type="Income",
 		account_type="Income Account",

@@ -7,18 +7,21 @@ import frappe
 from frappe.desk.page.setup_wizard.setup_wizard import complete_app_setup
 
 from frappe_books.coa import (
+	DISCOUNT_ACCOUNT,
 	DefaultAccount,
 	chart_default_names,
 	ensure_bank_account,
 	ensure_chart,
 	ensure_default_account,
 	ensure_discount_account,
+	find_default_account,
 	load_chart,
+	made_bank_group,
 )
 from frappe_books.company import default_company, save_company
 from frappe_books.currency import currency_precision
 from frappe_books.formats import books_date_format
-from frappe_books.regional import ensure_address_template, ensure_regional_records
+from frappe_books.regional import ensure_address_template, ensure_regional_records, regional_account_names
 from frappe_books.series import NUMBER_SERIES
 from frappe_books.settings import update_frappe_settings
 
@@ -38,6 +41,22 @@ DEFAULT_ACCOUNTS = {
 	"cost_of_goods_sold": DefaultAccount("Cost of Goods Sold", "Expense", "Cost of Goods Sold"),
 	"stock_adjustment": DefaultAccount("Stock Adjustment", "Expense", "Stock Adjustment"),
 }
+
+
+def setup_account_names(country, chart_name, chart) -> tuple[str, ...]:
+	"""The accounts setup makes besides the chart's, so the bank ledger cannot take their names."""
+	names = chart_default_names(chart_name)
+	missing_defaults = (
+		default.name
+		for key, default in DEFAULT_ACCOUNTS.items()
+		if not find_default_account(chart, default, names.get(key))
+	)
+	return (
+		DISCOUNT_ACCOUNT,
+		*made_bank_group(chart),
+		*regional_account_names(country),
+		*missing_defaults,
+	)
 
 
 def run_setup(wizard):

@@ -28,12 +28,9 @@ def rate_products(entry, produced):
 
 def revalue_repacks(references):
 	"""Bring in the products of restated repacks at the cost their consumed stock now takes out."""
-	names = [name for doctype, name in references if doctype == "Books Stock Entry"]
-	if not names:
+	repacks = stock_entries(references, "Repack")
+	if not repacks:
 		return set()
-	repacks = frappe.get_all(
-		"Books Stock Entry", filters={"name": ["in", names], "purpose": "Repack"}, pluck="name"
-	)
 	entries = valuation.transaction_entries("Books Stock Entry", repacks)
 	by_repack = defaultdict(list)
 	for entry in entries:
@@ -42,6 +39,22 @@ def revalue_repacks(references):
 	for repack_entries in by_repack.values():
 		rates |= _product_entry_rates(repack_entries)
 	return valuation.revalue_entries([entry for entry in entries if entry.name in rates], rates)
+
+
+def stock_entries(references, purpose):
+	"""Return the referenced stock entries of the purpose, read with a locking read: one may have been posted
+	after this request's first read, while it waited for the item lock."""
+	names = [name for doctype, name in references if doctype == "Books Stock Entry"]
+	if not names:
+		return []
+	return frappe.db.get_values(
+		"Books Stock Entry",
+		{"name": ["in", names], "purpose": purpose},
+		"name",
+		pluck=True,
+		order_by="name asc",
+		for_update=True,
+	)
 
 
 def store_costs(entry):

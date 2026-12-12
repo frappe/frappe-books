@@ -69,7 +69,7 @@ def validate_stock_available(transfers, date):
 	"""Lock the items, then check that outgoing rows have the stock they take at the date.
 
 	The lock is held until commit, so concurrent postings of an item check and
-	post one at a time.
+	post one at a time; the checks read the ledger with locking reads to see the postings before them.
 	"""
 	_lock_items(transfers)
 	outgoing = [row for row in transfers if row.get("s_warehouse")]
@@ -209,7 +209,7 @@ def _validate_quantities_available(outgoing, date):
 	for transfer in outgoing:
 		key = (transfer["item_code"], transfer["s_warehouse"], transfer.get("batch_no") or "")
 		required[key] += abs(as_decimal(transfer["stock_qty"]))
-	for (item, location, batch), (quantity, available) in shortages(required, date).items():
+	for (item, location, batch), (quantity, available) in shortages(required, date, for_update=True).items():
 		frappe.throw(insufficient_stock_message(item, location, batch, available, quantity))
 
 

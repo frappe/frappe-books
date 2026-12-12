@@ -1,4 +1,8 @@
-"""FIFO stock valuation stored on each stock ledger entry."""
+"""FIFO stock valuation stored on each stock ledger entry.
+
+Postings run under their items' locks and read the ledger with locking reads: a plain read keeps the snapshot
+from this request's first read, which misses what the posting before it committed.
+"""
 
 import json
 from collections import defaultdict, deque
@@ -119,20 +123,22 @@ def next_state(previous, quantity, rate, unit, outgoing_rate=None):
 
 def transaction_stock_value(transaction):
 	"""Return the value a stock transaction moved into stock, negative when it took stock out."""
-	values = frappe.get_all(
+	values = frappe.db.get_values(
 		DOCTYPE,
-		filters={"voucher_type": transaction.doctype, "voucher_no": transaction.name},
-		pluck="stock_value_difference",
+		{"voucher_type": transaction.doctype, "voucher_no": transaction.name},
+		"stock_value_difference",
+		pluck=True,
+		for_update=True,
 	)
 	return rounded(sum((as_decimal(value) for value in values), as_decimal(0)))
 
 
 def transaction_entries(voucher_type, voucher_nos):
 	"""Return the transactions' stock ledger entries, each transaction's in the order it made them."""
-	return frappe.get_all(
+	return frappe.db.get_values(
 		DOCTYPE,
-		filters={"voucher_type": voucher_type, "voucher_no": ["in", voucher_nos]},
-		fields=[
+		{"voucher_type": voucher_type, "voucher_no": ["in", voucher_nos]},
+		[
 			"name",
 			"posting_datetime",
 			*KEY_FIELDS,
@@ -141,7 +147,9 @@ def transaction_entries(voucher_type, voucher_nos):
 			"voucher_type",
 			"voucher_no",
 		],
+		as_dict=True,
 		order_by="voucher_no asc, name asc",
+		for_update=True,
 	)
 
 
@@ -162,14 +170,14 @@ def incoming_rates(voucher_type, voucher_nos):
 
 
 def _average_rates(voucher_type, voucher_nos, direction, entry_value):
-	entries = frappe.get_all(
+	entries = frappe.db.get_values(
 		DOCTYPE,
-		filters={
+		{
 			"voucher_type": voucher_type,
 			"voucher_no": ["in", voucher_nos],
 			"actual_qty": direction,
 		},
-		fields=[
+		[
 			"voucher_no",
 			"item_code",
 			"batch_no",
@@ -177,6 +185,9 @@ def _average_rates(voucher_type, voucher_nos, direction, entry_value):
 			"incoming_rate",
 			"actual_qty",
 		],
+		as_dict=True,
+		order_by=None,
+		for_update=True,
 	)
 	values = defaultdict(as_decimal)
 	quantities = defaultdict(as_decimal)
@@ -221,9 +232,12 @@ def _entries_after(anchor):
 
 
 def _key_query(sle, row):
+	"""Lock and select the entries of the row's stock key."""
 	batch = (sle.batch_no == row.batch_no) if row.batch_no else (sle.batch_no.isnull() | (sle.batch_no == ""))
-	return frappe.qb.from_(sle).where(
-		(sle.item_code == row.item_code) & (sle.warehouse == row.warehouse) & batch
+	return (
+		frappe.qb.from_(sle)
+		.where((sle.item_code == row.item_code) & (sle.warehouse == row.warehouse) & batch)
+		.for_update()
 	)
 
 

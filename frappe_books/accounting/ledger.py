@@ -117,16 +117,20 @@ def throw_unbalanced(debit, credit):
 
 
 def reverse_entries(voucher):
-	entries = frappe.get_all(
+	"""Reverse the voucher's live entries, read with a locking read: a repost may have replaced them after this
+	request's first read."""
+	entries = frappe.db.get_values(
 		"Books GL Entry",
-		filters={
+		{
 			"voucher_type": voucher.doctype,
 			"voucher_no": voucher.name,
 			"is_cancelled": 0,
 		},
-		fields=["name", "account", "party_type", "party", "debit", "credit"],
+		["name", "account", "party_type", "party", "debit", "credit"],
+		as_dict=True,
 		# Reverse newest first, whatever order the list sorts by.
 		order_by="creation desc",
+		for_update=True,
 	)
 	for entry in entries:
 		frappe.db.set_value("Books GL Entry", entry.name, "is_cancelled", 1, update_modified=False)

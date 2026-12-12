@@ -128,7 +128,7 @@ def validate_serial_numbers_available(outgoing, date):
 	]
 	if not wanted:
 		return
-	available = _serial_numbers_available(sorted({key[2] for key in wanted}), date)
+	available = _serial_numbers_available(wanted, date)
 	for key in wanted:
 		if available.get(key, 0) < 1:
 			frappe.throw(_("Serial number {0} is not available at the source.").format(key[2]))
@@ -140,24 +140,23 @@ def validate_serial_numbers_not_in_stock(incoming):
 	if not serial_numbers:
 		return
 	sle = frappe.qb.DocType(LEDGER)
-	in_stock = (
-		frappe.qb.from_(sle)
-		.select(sle.serial_no)
-		.where(sle.serial_no.isin(serial_numbers))
-		.groupby(sle.serial_no)
-		.having(Sum(sle.actual_qty) > 0)
-	).run(pluck=True)
+	items = {row["item_code"] for row in incoming}
+	entries = _serial_entries(sle, items, serial_numbers).select(sle.serial_no, sle.actual_qty).run()
+	balances = defaultdict(as_decimal)
+	for serial_number, quantity in entries:
+		balances[serial_number] += as_decimal(quantity)
+	in_stock = [serial_number for serial_number, balance in balances.items() if balance > 0]
 	if in_stock:
 		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(sorted(in_stock))))
 
 
-def _serial_numbers_available(serial_numbers, date):
-	"""Map each (item, warehouse, serial number) to its stock at the date, capped by its lowest later balance."""
+def _serial_numbers_available(wanted, date):
+	"""Map each wanted (item, warehouse, serial number) to its stock at the date, capped by its lowest later
+	balance."""
 	sle = frappe.qb.DocType(LEDGER)
 	entries = (
-		frappe.qb.from_(sle)
+		_serial_entries(sle, {key[0] for key in wanted}, {key[2] for key in wanted})
 		.select(sle.item_code, sle.warehouse, sle.serial_no, sle.actual_qty, sle.posting_datetime)
-		.where(sle.serial_no.isin(serial_numbers))
 		.orderby(sle.posting_datetime)
 		.orderby(sle.name)
 	).run()
@@ -171,6 +170,16 @@ def _serial_numbers_available(serial_numbers, date):
 		else:
 			available[key] = min(available.get(key, as_decimal(0)), balances[key])
 	return available
+
+
+def _serial_entries(sle, items, serial_numbers):
+	"""Lock and select the items' ledger entries of the serial numbers, as a posting reads them; a locking read
+	sees the postings committed after this request's first read."""
+	return (
+		frappe.qb.from_(sle)
+		.where(sle.item_code.isin(sorted(items)) & sle.serial_no.isin(sorted(serial_numbers)))
+		.for_update()
+	)
 
 
 def _validate_row(row, serialised, serial_items):

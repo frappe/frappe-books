@@ -9,6 +9,7 @@ from decimal import Decimal
 
 import frappe
 from frappe import _
+from frappe.database.schema import SPECIAL_CHAR_PATTERN, validate_column_length, validate_column_name
 from frappe.model.document import max_positive_value
 
 from frappe_books.permissions import BOOKS_MODULE
@@ -107,7 +108,20 @@ def _deburr(text: str) -> str:
 def set_custom_fieldnames(doc):
 	"""Name each new row after its label, as the /books form does."""
 	for row in doc.custom_fields:
-		row.fieldname = row.fieldname or camel_case(row.label)
+		row.fieldname = row.fieldname or _label_fieldname(row)
+
+
+def _label_fieldname(row) -> str:
+	"""Some labels, such as Devanagari or long Japanese ones, give no column name, so one is made."""
+	fieldname = camel_case(row.label)
+	if fieldname and _is_column_name(custom_target_field(fieldname)):
+		return fieldname
+	return f"field{frappe.generate_hash(length=8)}"
+
+
+def _is_column_name(column: str) -> bool:
+	"""As Frappe's column name checks, in bytes, as PostgreSQL counts them."""
+	return not SPECIAL_CHAR_PATTERN.search(column) and len(column.encode()) <= frappe.db.MAX_COLUMN_LENGTH
 
 
 def validate_custom_form(doc):
@@ -149,6 +163,9 @@ def _validate_unique_fieldnames(rows):
 
 
 def _validate_custom_field(meta, row):
+	column = custom_target_field(row.fieldname)
+	validate_column_name(column)
+	validate_column_length(column)
 	if (docfield := meta.get_field(row.fieldname)) and not docfield.get("is_custom_field"):
 		frappe.throw(_("Fieldname {0} already exists for {1}").format(row.fieldname, meta.name))
 	if (required := ROW_OPTIONS_FIELDS.get(row.fieldtype)) and not row.get(required):

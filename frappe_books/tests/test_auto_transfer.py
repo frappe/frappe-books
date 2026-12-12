@@ -49,6 +49,7 @@ from frappe_books.tests.accounting import (
 	stock_quantity,
 	unique_name,
 )
+from frappe_books.tests.test_units import make_uom
 
 
 class IntegrationTestAutoTransfer(IntegrationTestCase):
@@ -289,6 +290,68 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		# The row's discount of 10 is 12.345 in the company currency.
 		self.assertEqual(make_delivery_note(invoice.name).items[0].discount_amount, Decimal("12.345"))
 
+	def test_delivery_note_made_from_an_invoice_ships_its_rows_items(self):
+		_draft, other_item = self._sales_invoice()
+		invoice, _item = self._sales_invoice()
+		invoice.submit()
+		shipment = make_delivery_note(invoice.name)
+		shipment.items[0].item_code = other_item
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "must have the item and unit of its row", shipment.insert().submit
+		)
+
+	def test_delivery_note_made_from_an_invoice_ships_only_its_rows(self):
+		other, _other_item = self._sales_invoice()
+		invoice, _item = self._sales_invoice()
+		invoice.submit()
+		shipment = make_delivery_note(invoice.name)
+		shipment.items[0].si_detail = other.items[0].name
+
+		self.assertRaisesRegex(frappe.ValidationError, f"is not in {invoice.name}", shipment.insert().submit)
+
+	def test_delivery_note_made_from_an_invoice_ships_its_rows_unit(self):
+		invoice, _item, _box = self._submitted_box_invoice()
+		shipment = make_delivery_note(invoice.name)
+		shipment.items[0].update({"uom": shipment.items[0].stock_uom, "qty": 2})
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "must have the item and unit of its row", shipment.insert().submit
+		)
+
+	def test_delivery_note_made_from_an_invoice_keeps_its_rows_unit_conversion(self):
+		invoice, item, box = self._submitted_box_invoice()
+		self._set_box_conversion(item, box, 4)
+
+		shipment = make_delivery_note(invoice.name).insert().submit()
+
+		row = shipment.items[0]
+		self.assertEqual((row.conversion_factor, row.stock_qty), (2, 2))
+
+	def test_delivery_note_row_linked_to_an_invoice_row_names_the_invoice(self):
+		invoice, _item, _box = self._submitted_box_invoice()
+		shipment = make_delivery_note(invoice.name)
+		shipment.items[0].update({"against_sales_invoice": None, "conversion_factor": 5})
+		shipment.insert()
+
+		self.assertEqual(shipment.items[0].conversion_factor, 2)
+		self.assertRaisesRegex(frappe.ValidationError, "Row #1: Set", shipment.submit)
+
+	def test_invoice_made_from_a_delivery_note_bills_its_customer(self):
+		invoice, item = self._sales_invoice()
+		shipment = frappe.get_doc(
+			{
+				"doctype": "Books Delivery Note",
+				"customer": invoice.customer,
+				"items": [{"item_code": item, "warehouse": "Stores", "qty": 2, "rate": 10}],
+			}
+		).insert()
+		shipment.submit()
+		billing = make_delivery_note_invoice(shipment.name)
+		billing.customer = make_customer(invoice.debit_to).name
+
+		self.assertRaisesRegex(frappe.ValidationError, "must use its party", billing.insert().submit)
+
 	def test_auto_transfer_requires_a_default_location(self):
 		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)
 		frappe.db.set_single_value("Books Defaults", "delivery_note_location", None)
@@ -367,6 +430,27 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		self.assertEqual(stock_quantity(item, "Stores"), 5)
 		credit_note.cancel()
 		self.assertEqual(stock_quantity(item, "Stores"), 3)
+
+	def test_return_takes_stock_back_to_the_delivery_note_that_shipped_its_row(self):
+		invoice, item = self._sales_invoice()
+		box = make_uom("Box")
+		self._set_box_conversion(item, box, 2)
+		invoice.items[0].update({"uom": box, "qty": 1})
+		invoice.append(
+			"items", {"item_code": item, "qty": 1, "income_account": invoice.items[0].income_account}
+		)
+		invoice.save().submit()
+		boxes = make_delivery_note(invoice.name)
+		boxes.set("items", boxes.items[:1])
+		boxes.insert().submit()
+		units = make_delivery_note(invoice.name).insert().submit()
+
+		credit_note = make_sales_return(invoice.name)
+		credit_note.set("items", credit_note.items[1:])
+		credit_note.make_auto_stock_transfer = 1
+		credit_note.insert().submit()
+
+		self.assertEqual(made_transfer(credit_note).return_against, units.name)
 
 	def test_delivery_note_of_a_return_takes_back_one_delivery_note_at_a_time(self):
 		invoice, _item = self._sales_invoice()
@@ -467,6 +551,21 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			**values,
 		)
 		return invoice, item.name
+
+	def _submitted_box_invoice(self):
+		"""A submitted invoice for 1 Box of 2 units."""
+		invoice, item = self._sales_invoice()
+		box = make_uom("Box")
+		self._set_box_conversion(item, box, 2)
+		invoice.items[0].update({"uom": box, "qty": 1})
+		invoice.save()
+		invoice.submit()
+		return invoice, item, box
+
+	def _set_box_conversion(self, item, box, factor):
+		item = frappe.get_doc("Books Item", item)
+		item.set("uoms", [{"uom": box, "conversion_factor": factor}])
+		item.save()
 
 	def _sales_invoice(self, currency=None, **values):
 		# Inventory is on in tests, so a test asks for the automatic transfer it wants.

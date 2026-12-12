@@ -177,11 +177,15 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		seed_stock(item.name, quantity=5, rate=10)
 		invoice = self._make_invoice(item, cogs)
 
-		first = self._make_delivery_note(item, quantity=1, rate=100, items=[invoice_row(invoice, 1)])
+		first = self._make_delivery_note(
+			item, quantity=1, rate=100, items=[invoice_row(invoice, 1)], customer=invoice.customer
+		)
 		first.submit()
 		self.assertEqual(transfer_balance(invoice), [1, 1])
 
-		self._make_delivery_note(item, quantity=1, rate=100, items=[invoice_row(invoice, 1)]).submit()
+		self._make_delivery_note(
+			item, quantity=1, rate=100, items=[invoice_row(invoice, 1)], customer=invoice.customer
+		).submit()
 		self.assertEqual(transfer_balance(invoice), [0, 0])
 
 		first.cancel()
@@ -191,9 +195,13 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		item, cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=5, rate=10)
 		invoice = self._make_invoice(item, cogs)
-		self._make_delivery_note(item, quantity=2, rate=100, items=[invoice_row(invoice, 2)]).submit()
+		self._make_delivery_note(
+			item, quantity=2, rate=100, items=[invoice_row(invoice, 2)], customer=invoice.customer
+		).submit()
 
-		again = self._make_delivery_note(item, quantity=1, rate=100, items=[invoice_row(invoice, 1)])
+		again = self._make_delivery_note(
+			item, quantity=1, rate=100, items=[invoice_row(invoice, 1)], customer=invoice.customer
+		)
 
 		self.assertRaisesRegex(
 			frappe.ValidationError, f"has only 0 of {item.name} left to transfer", again.submit
@@ -627,7 +635,9 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		item, cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=5, rate=10)
 		invoice = self._make_invoice(item, cogs)
-		shipment = self._make_delivery_note(item, quantity=2, rate=100, items=[invoice_row(invoice, 2)])
+		shipment = self._make_delivery_note(
+			item, quantity=2, rate=100, items=[invoice_row(invoice, 2)], customer=invoice.customer
+		)
 		shipment.submit()
 
 		self.assertRaisesRegex(frappe.ValidationError, "made from invoice", make_sales_invoice, shipment.name)
@@ -636,7 +646,9 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		item, cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=5, rate=10)
 		invoice = self._make_invoice(item, cogs)
-		shipment = self._make_delivery_note(item, quantity=2, rate=100, items=[invoice_row(invoice, 2)])
+		shipment = self._make_delivery_note(
+			item, quantity=2, rate=100, items=[invoice_row(invoice, 2)], customer=invoice.customer
+		)
 		shipment.submit()
 
 		delivery_note_return = make_return(shipment.name)

@@ -23,6 +23,7 @@ from frappe_books.tests.accounting import (
 	stock_quantity,
 	unique_name,
 )
+from frappe_books.tests.test_units import make_uom
 
 
 class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
@@ -191,6 +192,48 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 
 		self.assertRaisesRegex(frappe.ValidationError, "exceed the quantity of 2", again.submit)
 
+	def test_receipt_is_billed_at_its_conversion_factor_after_the_item_changes_it(self):
+		received = make_account(
+			"Received", root_type="Liability", account_type="Stock Received But Not Billed"
+		)
+		receipt = receive_a_box_of_12_now_6(received.name)
+
+		invoice = make_purchase_invoice(receipt.name).insert()
+		invoice.submit()
+
+		row = invoice.items[0]
+		self.assertEqual((row.conversion_factor, row.stock_qty), (12, 12))
+		entries = [
+			*ledger_entries(receipt.doctype, receipt.name),
+			*ledger_entries(invoice.doctype, invoice.name),
+		]
+		self.assertEqual(
+			sum(
+				Decimal(str(e.debit or 0)) - Decimal(str(e.credit or 0))
+				for e in entries
+				if e.account == received.name
+			),
+			0,
+		)
+
+	def test_receipt_is_returned_at_its_conversion_factor_after_the_item_changes_it(self):
+		receipt = receive_a_box_of_12_now_6(make_account("Received", root_type="Liability").name)
+
+		purchase_return = make_return(receipt.name).insert()
+		purchase_return.submit()
+
+		row = purchase_return.items[0]
+		self.assertEqual((row.conversion_factor, row.stock_qty), (12, -12))
+		self.assertEqual(stock_value(row.item_code), 0)
+
+	def test_receipt_return_takes_the_conversion_factor_of_its_row(self):
+		receipt = receive_a_box_of_12_now_6(make_account("Received", root_type="Liability").name)
+		purchase_return = make_return(receipt.name)
+		purchase_return.items[0].conversion_factor = 11.9996
+
+		row = purchase_return.insert().items[0]
+		self.assertEqual((row.conversion_factor, row.stock_qty), (12, -12))
+
 	def test_receipt_comes_from_a_supplier(self):
 		item = make_item(
 			make_account("Income", root_type="Income").name,
@@ -238,7 +281,24 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		self.assertEqual(receipt.items[1].serial_no, f"{prefix}1003")
 
 
-def make_receipt(item, quantity, rate, return_against=None, date=None):
+def receive_a_box_of_12_now_6(received_account):
+	"""Receive 1 Box of 12 of a new stock item at 120, then change its Box to 6."""
+	set_inventory_accounts(
+		make_account("Stock", account_type="Stock").name,
+		received_account,
+		make_account("COGS", root_type="Expense").name,
+	)
+	item = make_item(make_account("Income", root_type="Income").name, received_account, is_stock_item=1)
+	box = make_uom("Box")
+	item.append("uoms", {"uom": box, "conversion_factor": 12})
+	item.save()
+	receipt = make_receipt(item.name, quantity=1, rate=120, uom=box)
+	item.uoms[0].conversion_factor = 6
+	item.save()
+	return receipt
+
+
+def make_receipt(item, quantity, rate, return_against=None, date=None, **row):
 	payable = make_account("Payable", root_type="Liability", account_type="Payable")
 	receipt = frappe.get_doc(
 		{
@@ -246,7 +306,7 @@ def make_receipt(item, quantity, rate, return_against=None, date=None):
 			"supplier": make_supplier(payable.name).name,
 			**posting_values(date or now_datetime()),
 			"return_against": return_against,
-			"items": [{"item_code": item, "warehouse": "Stores", "qty": quantity, "rate": rate}],
+			"items": [{"item_code": item, "warehouse": "Stores", "qty": quantity, "rate": rate, **row}],
 		}
 	).insert()
 	receipt.submit()

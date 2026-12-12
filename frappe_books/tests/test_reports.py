@@ -952,6 +952,25 @@ class IntegrationTestReportPeriods(IntegrationTestCase):
 		self.assertEqual((consolidated.from_date, consolidated.to_date), _dates("2026-07-01", "2026-09-30"))
 		self.assertEqual(consolidated.label, "01/07/2026 to 30/09/2026")
 
+	def test_until_date_periods_start_in_2000(self):
+		until = frappe._dict(based_on="Until Date", periodicity="Monthly", to_date="2026-09-30")
+
+		self.assertEqual(get_periods(frappe._dict(until, count=321))[-1].from_date, getdate("2000-01-01"))
+		for count in (322, 50000):
+			with self.subTest(count=count):
+				with self.assertRaisesRegex(frappe.ValidationError, "Periods cannot start before 2000"):
+					get_periods(frappe._dict(until, count=count))
+
+	def test_a_report_shows_at_most_400_periods(self):
+		until = frappe._dict(based_on="Until Date", periodicity="Monthly", to_date="6166-08-31", count=50000)
+		years = frappe._dict(based_on="Fiscal Year", periodicity="Monthly", from_year=2000, to_year=2100)
+
+		for filters in (until, years):
+			with self.subTest(based_on=filters.based_on):
+				with self.assertRaisesRegex(frappe.ValidationError, "at most 400 periods"):
+					get_periods(filters)
+		self.assertEqual(len(get_periods(frappe._dict(years, consolidate_columns=1))), 1)
+
 	def test_expense_only_profit_and_loss_shows_the_loss(self):
 		rent = make_account("Period Rent", root_type="Expense")
 		_post("2062-06-01", rent.name, 30, 0)

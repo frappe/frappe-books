@@ -115,6 +115,20 @@ class IntegrationTestBooksStockEntry(IntegrationTestCase):
 
 		self.assertRaisesRegex(frappe.ValidationError, "more than once", receipt.insert)
 
+	def test_a_group_warehouse_cannot_take_stock(self):
+		group = frappe.get_doc(
+			{"doctype": "Books Warehouse", "warehouse_name": unique_name("Group"), "is_group": 1}
+		).insert()
+		row = {"item_code": self.item.name, "t_warehouse": group.name, "qty": 1, "basic_rate": 10}
+
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"is a group and cannot hold stock",
+			make_movement,
+			"Material Receipt",
+			[row],
+		)
+
 	def test_receipt_cannot_be_cancelled_once_its_stock_is_used(self):
 		receipt = self._receive(10)
 		make_movement(

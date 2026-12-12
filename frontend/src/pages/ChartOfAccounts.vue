@@ -2,11 +2,7 @@
   <div class="flex flex-col h-full">
     <PageHeader :title="t`Chart of Accounts`">
       <template #mobile-prefix>
-        <FrappePageHeaderBackButton
-          class="rtl-rotate-180"
-          :label="t`Back`"
-          fallback-route="/"
-        />
+        <FrappePageHeaderBackButton :label="t`Back`" fallback-route="/" />
       </template>
       <FrappeButton v-if="canEditTree" @click="addRootGroup">{{
         t`Add root group`

@@ -234,6 +234,20 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		row = purchase_return.insert().items[0]
 		self.assertEqual((row.conversion_factor, row.stock_qty), (12, -12))
 
+	def test_return_goes_back_to_the_supplier_of_its_receipt(self):
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+		)
+		receipt = make_receipt(item.name, quantity=2, rate=10)
+		purchase_return = make_return(receipt.name)
+		purchase_return.supplier = make_supplier(
+			make_account("Payable", root_type="Liability", account_type="Payable").name
+		).name
+
+		self.assertRaisesRegex(frappe.ValidationError, "same party as its original", purchase_return.insert)
+
 	def test_receipt_comes_from_a_supplier(self):
 		item = make_item(
 			make_account("Income", root_type="Income").name,
@@ -343,11 +357,16 @@ def series_receipt(series, **row):
 
 
 def make_receipt(item, quantity, rate, return_against=None, date=None, **row):
-	payable = make_account("Payable", root_type="Liability", account_type="Payable")
+	if return_against:
+		supplier = frappe.db.get_value("Books Purchase Receipt", return_against, "supplier")
+	else:
+		supplier = make_supplier(
+			make_account("Payable", root_type="Liability", account_type="Payable").name
+		).name
 	receipt = frappe.get_doc(
 		{
 			"doctype": "Books Purchase Receipt",
-			"supplier": make_supplier(payable.name).name,
+			"supplier": supplier,
 			**posting_values(date or now_datetime()),
 			"return_against": return_against,
 			"items": [{"item_code": item, "warehouse": "Stores", "qty": quantity, "rate": rate, **row}],

@@ -758,12 +758,15 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		return make_item(income.name, received.name, is_stock_item=1, **values), cogs, stock
 
 	def _make_delivery_note(self, item, quantity, rate, date=None, **values):
-		receivable = make_account("Receivable", account_type="Receivable")
-		party = make_customer(receivable.name)
+		return_against = values.get("return_against")
+		if return_against:
+			customer = frappe.db.get_value("Books Delivery Note", return_against, "customer")
+		else:
+			customer = make_customer(make_account("Receivable", account_type="Receivable").name).name
 		return frappe.get_doc(
 			{
 				"doctype": "Books Delivery Note",
-				"customer": party.name,
+				"customer": customer,
 				**posting_values(date or now_datetime()),
 				"items": [{"item_code": item.name, "warehouse": "Stores", "qty": quantity, "rate": rate}],
 				**values,

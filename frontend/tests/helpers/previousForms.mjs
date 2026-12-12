@@ -50,6 +50,7 @@ export const previousForms = {
       'actual_qty | Qty Change |  | Details',
       'voucher_type | Voucher Type |  | Reference',
       'voucher_no | Voucher No |  | Reference',
+      'voucher_detail_no | Voucher Detail No |  | Reference',
       'is_cancelled | Is Cancelled |  | Reference',
     ],
     LoyaltyPointEntry: [

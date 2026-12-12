@@ -196,8 +196,7 @@ def _validate_row_quantities(original, returned, rows):
 		if not link:
 			continue
 		original_row = original_rows.get(link)
-		if not original_row:
-			frappe.throw(_("Row #{0}: {1} is not in {2}.").format(row.idx, row.item_code, original.name))
+		_validate_linked_row(row, original_row, original.name)
 		validate_source_unit(row, original_row, original.name)
 		quantity = abs(as_decimal(row.stock_qty))
 		if quantity > left[link]:
@@ -207,6 +206,24 @@ def _validate_row_quantities(original, returned, rows):
 				)
 			)
 		left[link] -= quantity
+
+
+def _validate_linked_row(row, linked, original_name):
+	"""A return row takes back its original row's item, batch and serial numbers, as that row's rate values
+	it."""
+	if not linked or linked.item_code != row.item_code:
+		frappe.throw(_("Row #{0}: {1} is not in {2}.").format(row.idx, row.item_code, original_name))
+	if (linked.batch_no or "") != (row.batch_no or ""):
+		frappe.throw(
+			_("Row #{0}: The batch must be that of the row of {1} it returns.").format(row.idx, original_name)
+		)
+	listed = parse_serial_numbers(linked.serial_no)
+	unlisted = [serial for serial in parse_serial_numbers(row.serial_no) if serial not in listed]
+	# An original row may leave its serial numbers to its transfer, which picks them.
+	if listed and unlisted:
+		frappe.throw(
+			_("Serial number {0} is not in the row of {1} it returns.").format(unlisted[0], original_name)
+		)
 
 
 def validate_returned_serial_numbers(original, returned, rows, moved_rows=None):

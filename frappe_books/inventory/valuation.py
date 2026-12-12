@@ -157,6 +157,7 @@ def transaction_entries(voucher_type, voucher_nos):
 			"stock_value_difference",
 			"voucher_type",
 			"voucher_no",
+			"voucher_detail_no",
 		],
 		as_dict=True,
 		order_by="voucher_no asc, name asc",
@@ -165,13 +166,14 @@ def transaction_entries(voucher_type, voucher_nos):
 
 
 def outgoing_rates(voucher_type, voucher_nos):
-	"""Map (transaction, item, batch) to the average rate at which each transaction took stock out."""
+	"""Map (transaction, row) and (transaction, item, batch) to the average rate at which each transaction
+	took stock out."""
 	return _average_rates(voucher_type, voucher_nos, ["<", 0], lambda entry: entry.stock_value_difference)
 
 
 def incoming_rates(voucher_type, voucher_nos):
-	"""Map (transaction, item, batch) to the average rate each transaction brought stock in at: its
-	entries' own rates, not their rounded values, so a return finds the stock at that rate, as in ERPNext."""
+	"""Map (transaction, row) and (transaction, item, batch) to the average rate each transaction brought
+	stock in at: its entries' own rates, not their rounded values, so a return finds the stock at that rate, as in ERPNext."""
 	return _average_rates(
 		voucher_type,
 		voucher_nos,
@@ -190,6 +192,7 @@ def _average_rates(voucher_type, voucher_nos, direction, entry_value):
 		},
 		[
 			"voucher_no",
+			"voucher_detail_no",
 			"item_code",
 			"batch_no",
 			"stock_value_difference",
@@ -203,9 +206,13 @@ def _average_rates(voucher_type, voucher_nos, direction, entry_value):
 	values = defaultdict(as_decimal)
 	quantities = defaultdict(as_decimal)
 	for entry in entries:
-		key = (entry.voucher_no, entry.item_code, entry.batch_no or "")
-		values[key] += as_decimal(entry_value(entry))
-		quantities[key] += as_decimal(entry.actual_qty)
+		# Entries from before entries named their rows have only the item key.
+		keys = [(entry.voucher_no, entry.item_code, entry.batch_no or "")]
+		if entry.voucher_detail_no:
+			keys.append((entry.voucher_no, entry.voucher_detail_no))
+		for key in keys:
+			values[key] += as_decimal(entry_value(entry))
+			quantities[key] += as_decimal(entry.actual_qty)
 	return {key: values[key] / quantities[key] for key in values}
 
 

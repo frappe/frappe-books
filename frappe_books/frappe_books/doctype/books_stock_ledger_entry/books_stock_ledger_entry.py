@@ -29,6 +29,7 @@ class BooksStockLedgerEntry(Document):
 		stock_queue: DF.LongText | None
 		stock_value: DF.Currency
 		stock_value_difference: DF.Currency
+		voucher_detail_no: DF.Data | None
 		voucher_no: DF.DynamicLink | None
 		voucher_type: DF.Link | None
 		warehouse: DF.Link | None

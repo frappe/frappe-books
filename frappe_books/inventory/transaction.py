@@ -246,6 +246,7 @@ def _transfer_row(row, s_warehouse, t_warehouse, stock_qty, rate):
 		"rate": rate,
 		"batch_no": row.batch_no,
 		"serial_no": row.serial_no,
+		"voucher_detail_no": row.name,
 	}
 
 

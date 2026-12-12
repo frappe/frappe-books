@@ -27,6 +27,7 @@
   "reference_section_break_10",
   "voucher_type",
   "voucher_no",
+  "voucher_detail_no",
   "is_cancelled",
   "company"
  ],
@@ -171,6 +172,13 @@
    "search_index": 1
   },
   {
+   "fieldname": "voucher_detail_no",
+   "fieldtype": "Data",
+   "label": "Voucher Detail No",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
    "default": "0",
    "fieldname": "is_cancelled",
    "fieldtype": "Check",
@@ -188,7 +196,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-07 13:00:00.000000",
+ "modified": "2026-12-12 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Stock Ledger Entry",

@@ -4,6 +4,9 @@ import frappe
 from frappe.client import insert
 from frappe.tests import IntegrationTestCase
 
+from frappe_books.frappe_books.doctype.books_purchase_receipt.books_purchase_receipt import (
+	make_purchase_invoice,
+)
 from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import (
 	movement_values,
 )
@@ -70,6 +73,55 @@ class IntegrationTestUnits(IntegrationTestCase):
 
 		stored = frappe.db.get_value("Books Sales Invoice Item", invoice.items[0].name, ["qty", "stock_qty"])
 		self.assertEqual(stored, (2, 24))
+
+	def test_a_row_quantity_rounds_to_its_precision_before_it_is_priced(self):
+		# 1.0004 boxes rounds to 1.000 at the float precision of 3, so the row bills and moves one box.
+		invoice = self._sales_invoice({"uom": self.box, "qty": 1.0004})
+		row = invoice.items[0]
+		self.assertEqual((row.qty, row.stock_qty, row.amount), (1, 12, 100))
+
+	def test_a_quantity_mapped_from_a_stock_quantity_keeps_all_of_it(self):
+		# 7 pieces is 0.583 boxes rounded; the row still moves all 7, and again when it is saved again.
+		invoice = self._sales_invoice({"uom": self.box, "qty": None, "stock_qty": 7})
+		invoice.save()
+		row = invoice.items[0]
+		self.assertEqual((row.qty, row.stock_qty), (Decimal("0.583"), 7))
+
+	def test_a_stock_quantity_that_disagrees_with_the_rounded_quantity_follows_it(self):
+		# 1.0004 boxes bills one box, so the row moves one box, not the 12.0048 pieces given with it.
+		invoice = self._sales_invoice({"uom": self.box, "qty": 1.0004, "stock_qty": 12.0048})
+		row = invoice.items[0]
+		self.assertEqual((row.qty, row.stock_qty), (1, 12))
+
+	def test_a_mapped_remainder_too_small_for_its_unit_maps_in_the_stock_unit(self):
+		gram = make_uom("Gram")
+		carton = [{"uom": self.box, "conversion_factor": 10000}]
+		item = make_item(self.income.name, self.received, is_stock_item=1, stock_uom=gram, uoms=carton)
+		set_inventory_accounts(
+			make_account("Unit Stock", account_type="Stock").name,
+			self.received,
+			make_account("Unit COGS", root_type="Expense").name,
+		)
+		payable = make_account("Unit Payable", root_type="Liability", account_type="Payable")
+		row = {"item_code": item.name, "warehouse": "Stores", "uom": self.box, "qty": 1, "rate": 500}
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(payable.name).name,
+				"items": [row],
+			}
+		).insert()
+		receipt.submit()
+		first = make_purchase_invoice(receipt.name)
+		first.items[0].update({"qty": None, "stock_qty": 9999})
+		first.insert().submit()
+
+		# 1 g is 0.0001 cartons, which rounds to 0 at the float precision of 3.
+		row = make_purchase_invoice(receipt.name).insert().submit().items[0]
+		self.assertEqual(
+			(row.uom, row.conversion_factor, row.qty, row.stock_qty, row.price_list_rate),
+			(gram, 1, 1, 1, Decimal("0.05")),
+		)
 
 	def test_stock_row_converts_with_the_item_factor(self):
 		movement = self._receipt({"uom": self.box, "qty": 3, "transfer_qty": 3}).insert()
@@ -278,6 +330,18 @@ class IntegrationTestUnits(IntegrationTestCase):
 					self.expense.name,
 					uoms=conversions,
 				)
+
+	def _sales_invoice(self, row):
+		receivable = make_account("Unit Receivable", account_type="Receivable")
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			make_customer(receivable.name).name,
+			receivable.name,
+			self.item.name,
+			self.income.name,
+		)
+		invoice.items[0].update({"discount_percentage": 0, "discount_amount": 0, "stock_qty": None, **row})
+		return invoice.save()
 
 	def _receipt(self, values):
 		row = {"item_code": self.item.name, "t_warehouse": "Stores", "basic_rate": 10, **values}

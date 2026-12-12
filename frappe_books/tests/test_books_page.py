@@ -13,6 +13,7 @@ from frappe_books.www import books
 BOOKS_USER = "books-page-user@example.com"
 DESK_USER = "books-page-outsider@example.com"
 SHARED_USER = "books-page-shared@example.com"
+WEBSITE_USER = "books-page-website@example.com"
 
 
 class IntegrationTestBooksPage(IntegrationTestCase):
@@ -44,6 +45,11 @@ class IntegrationTestBooksPage(IntegrationTestCase):
 			self.assertIn(doctype, names)
 		invoice = next(meta for meta in metas if meta["name"] == "Books Sales Invoice")
 		self.assertIn("customer", [field["fieldname"] for field in invoice["fields"]])
+
+	def test_books_meta_is_for_desk_users_only(self):
+		website_user = ensure_user(WEBSITE_USER)
+		with self.set_user(website_user):
+			self.assertRaises(frappe.PermissionError, get_books_meta, ["User"])
 
 	def test_boot_country_code_comes_from_the_system_settings_country(self):
 		bootinfo = frappe._dict()

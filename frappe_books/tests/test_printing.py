@@ -48,6 +48,7 @@ from frappe_books.tests.test_units import make_uom
 MANAGER = "books-print-manager@example.com"
 USER = "books-print-user@example.com"
 SYSTEM_MANAGER = "books-print-system-manager@example.com"
+WEBSITE_USER = "books-print-website@example.com"
 
 
 class IntegrationTestPrinting(IntegrationTestCase):
@@ -623,6 +624,17 @@ class IntegrationTestPrinting(IntegrationTestCase):
 		self.assertNotIn("items_section_break_7", hints["doc"])
 		self.assertEqual(hints["print"]["company_name"], "Company Name")
 		self.assertEqual(hints["print"]["gstin"], "GSTIN")
+
+	def test_print_hints_are_for_desk_users_and_printed_doctypes(self):
+		with self.set_user(ensure_user(WEBSITE_USER)):
+			self.assertRaises(frappe.PermissionError, get_print_hints, "Country")
+		with self.set_user(ensure_user(USER, "Books User")):
+			self.assertRaisesRegex(frappe.ValidationError, "no print templates", get_print_hints, "Country")
+
+	def test_print_hints_load_for_a_books_doctype_with_a_print_format(self):
+		make_print_format("Books Item")
+		with self.set_user(ensure_user(USER, "Books User")):
+			self.assertEqual(get_print_hints("Books Item")["doc"]["item_name"], "Item Name")
 
 	def test_books_defaults_show_and_set_the_doctype_default_print_format(self):
 		print_format = make_print_format("Books Journal Entry")

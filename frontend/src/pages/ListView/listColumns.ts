@@ -75,8 +75,9 @@ export function getColumnTrack(column: ListColumn): string {
   if (column.fieldtype === 'Date') {
     return '8rem';
   }
+  // Room for a label like Outstanding Amount and its sort arrow.
   if (isNumeric(column.fieldtype)) {
-    return '9rem';
+    return '10rem';
   }
   return 'minmax(8rem, 1fr)';
 }

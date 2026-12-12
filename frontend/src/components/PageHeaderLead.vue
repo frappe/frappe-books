@@ -1,7 +1,6 @@
 <template>
   <FrappePageHeaderBackButton
     v-if="$route.meta.pushed"
-    class="rtl-rotate-180"
     :label="t`Back`"
     fallback-route="/"
   />
@@ -22,9 +21,6 @@ import {
 import { openNavSheetKey } from 'src/utils/injectionKeys';
 import { inject } from 'vue';
 
-/**
- * Phone top bars lead with back on pushed pages and the nav sheet elsewhere.
- * The back chevron is flipped for RTL by hand (frappe/frappe-ui#1220).
- */
+/** Phone top bars lead with back on pushed pages and the nav sheet elsewhere. */
 const openNavSheet = inject(openNavSheetKey, undefined);
 </script>

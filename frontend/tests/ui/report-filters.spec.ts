@@ -41,8 +41,11 @@ test('a preset shows its whole range and keeps it on close', async ({
   await page.clock.setFixedTime(new Date(2026, 9, 3, 12));
   await range(page).click();
   await page.getByRole('button', { name: 'Last month' }).click();
-  await expect(range(page)).toHaveValue('Sep 01 2026 to Sep 30 2026');
+  await expect(range(page)).toHaveValue('Sep 01, 2026 to Sep 30, 2026');
   await closeWithoutChoice(page, () => page.keyboard.press('Escape'));
+  await closeWithoutChoice(page, () =>
+    page.getByRole('heading', { name: 'General Ledger' }).click()
+  );
 });
 
 test('a link filter opens from a pill, searches inside and clears', async ({

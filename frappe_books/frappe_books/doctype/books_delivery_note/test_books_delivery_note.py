@@ -273,6 +273,21 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		returned.cancel()
 		self.assertEqual(serial_statuses([serial]), {"Delivered"})
 
+	def test_a_delivery_note_with_a_submitted_return_names_the_return_to_cancel_first(self):
+		item, _cogs, _stock = self._tracked_item(has_serial_no=1)
+		serials = [unique_name("SER") for _ in range(2)]
+		seed_stock(item.name, quantity=2, rate=10, serial_number="\n".join(serials))
+		shipment = self._make_delivery_note(
+			item, quantity=2, rate=25, items=[self._row(item, 2, serial_number="\n".join(serials))]
+		)
+		shipment.submit()
+		returned = self._return_serial(item, shipment, serials[0])
+		returned.submit()
+
+		self.assertRaisesRegex(
+			frappe.LinkExistsError, f"Cancel the returns .*{returned.name}", shipment.cancel
+		)
+
 	def test_return_cannot_take_back_more_than_was_shipped(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=3, rate=10)

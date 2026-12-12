@@ -177,10 +177,18 @@ def _apply_template(invoice):
 	template = invoice.get("taxes_and_charges")
 	if not template:
 		return
+	_validate_enabled_template(invoice, template)
 	own_rows = [tax for tax in invoice.taxes if not tax.get("set_by_item_tax_template")]
 	if own_rows and not _is_template_changed(invoice):
 		return
 	invoice.set("taxes", _template_rows(invoice, template))
+
+
+def _validate_enabled_template(invoice, template):
+	"""A disabled template cannot apply, as in ERPNext."""
+	template_doctype = invoice.meta.get_field("taxes_and_charges").options
+	if frappe.get_cached_value(template_doctype, template, "disabled"):
+		frappe.throw(_("{0} '{1}' is disabled").format(_(template_doctype), template))
 
 
 def _is_template_changed(invoice):

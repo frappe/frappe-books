@@ -85,9 +85,10 @@ export function getDateRangePresets(
     );
   }
 
+  // Built from valid dates, so each has an ISO date.
   return presets.map(([label, from, to]) => ({
     label,
-    range: [from.toISODate(), to.toISODate()],
+    range: [from.toISODate()!, to.toISODate()!],
   }));
 }
 

@@ -1,5 +1,5 @@
 <template>
-  <div v-bind="phoneChartListeners" :class="cardClass">
+  <div :class="cardClass">
     <FrappeBarChart
       :title="t`Profit and Loss`"
       :loading="!isLoaded"

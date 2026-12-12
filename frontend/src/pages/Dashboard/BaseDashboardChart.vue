@@ -30,25 +30,6 @@ export default defineComponent({
         ? 'overflow-hidden rounded-6 border bg-surface-base p-3'
         : undefined;
     },
-    /**
-     * frappe-ui charts mishandle taps: the tooltip closes when the finger
-     * lifts, and the focus that follows moves it to the first month. Keeping
-     * touch events from the chart lets the tap's mouse events show it instead
-     * (frappe/frappe-ui#1222).
-     */
-    phoneChartListeners() {
-      if (!this.isMobile) {
-        return {};
-      }
-
-      const stop = (event: Event) => event.stopPropagation();
-      return {
-        onTouchstartCapture: stop,
-        onTouchmoveCapture: stop,
-        onTouchendCapture: stop,
-        onMousedown: (event: Event) => event.preventDefault(),
-      };
-    },
     locale(): string {
       return latinDigitsLocale(
         (fyo.singles.SystemSettings?.locale as string | undefined) ??

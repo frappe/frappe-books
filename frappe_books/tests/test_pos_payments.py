@@ -160,6 +160,23 @@ class IntegrationTestPosPayments(IntegrationTestCase):
 			transacted_amounts(sold_at, now_datetime(), frappe.session.user), {"Bank": 100, "Cash": 80}
 		)
 
+	def test_tenders_are_rounded_to_the_currency_before_they_are_split(self):
+		invoice = self.make_pos_invoice(
+			payments=[
+				{"mode_of_payment": "Bank", "amount": 179.995, "reference_no": "R1"},
+				{"mode_of_payment": "Cash", "amount": 0.01},
+			]
+		)
+
+		invoice.submit()
+
+		amounts = [
+			frappe.db.get_value("Books Payment Entry", name, "paid_amount")
+			for name in counter_payments(invoice)
+		]
+		self.assertEqual(amounts, [180])
+		self.assertEqual(invoice.reload().status, "Paid")
+
 	def test_split_tenders_that_pay_in_full_need_no_partial_payments(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 0)
 		paid = self.make_pos_invoice(

@@ -526,6 +526,7 @@ class IntegrationTestPricing(IntegrationTestCase):
 		self.assertEqual([row.price_list_rate for row in invoice.items], [1.25, 90])
 
 	def test_invoice_takes_only_an_enabled_price_list_for_its_side_and_currency(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
 		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")
 		supplier = make_supplier(payable.name)
 		foreign = foreign_currency()
@@ -552,6 +553,20 @@ class IntegrationTestPricing(IntegrationTestCase):
 					self.income.name,
 					**{field: price_list.name},
 				)
+
+	def test_a_price_list_is_not_checked_while_price_lists_are_off(self):
+		price_list = make_price_list(enabled=0)
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 0)
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			selling_price_list=price_list.name,
+		)
+
+		self.assertEqual(invoice.selling_price_list, price_list.name)
 
 	def test_a_purchase_row_takes_its_rate_from_the_buying_price_list(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)

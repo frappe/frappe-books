@@ -5,7 +5,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, nowdate
 
-from frappe_books.accounting.money import company_currency
+from frappe_books.accounting.money import as_decimal, company_currency
 from frappe_books.commerce.pricing import row_pricing_rule
 from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_opening_entry import (
 	start_pos_shift,
@@ -355,6 +355,36 @@ class IntegrationTestPricing(IntegrationTestCase):
 
 				self.assertEqual(invoice.items[0].discount_amount, discount)
 				self.assertEqual(invoice.grand_total, total)
+
+	def test_rule_discount_amount_in_another_currency_is_stored_per_unit_as_the_rate_is(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		self.item = make_item(self.income.name, self.expense.name, standard_rate=20)
+		customer = make_customer(self.receivable.name, default_currency=foreign_currency()).name
+		rule = self._pricing_rule(rate_or_discount="Discount Amount")
+		cases = ((1.17, "1.054700855", "16.039316239"), (1.1697, "1.054971360", "16.043429939"))
+		for exchange_rate, discount, rate in cases:
+			with self.subTest(exchange_rate=exchange_rate):
+				rule.reload().update({"discount_amount": 25}).save()
+				invoice = make_invoice(
+					"Books Sales Invoice",
+					customer,
+					self.receivable.name,
+					self.item.name,
+					self.income.name,
+					conversion_rate=exchange_rate,
+					items=[{"item_code": self.item.name, "qty": 1, "income_account": self.income.name}],
+				).reload()
+				row = invoice.items[0]
+				self.assertEqual(
+					(row.discount_amount, row.rate, invoice.grand_total), (row.price_list_rate, 0, 0)
+				)
+
+				rule.reload().update({"discount_amount": 1.234}).save()
+				row = invoice.save().reload().items[0]
+				self.assertEqual(
+					(as_decimal(row.discount_amount), as_decimal(row.rate)),
+					(Decimal(discount), Decimal(rate)),
+				)
 
 	def test_quote_applies_pricing_rules_as_its_invoice_does(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)

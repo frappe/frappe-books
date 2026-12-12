@@ -82,6 +82,67 @@ test('a customer template holds a tax ID, not Indian GST fields', () => {
   assert.ok(!labels.includes('GSTIN / UIN'));
 });
 
+test('an invoice template holds HSN/SAC only for an Indian company', () => {
+  const headers = () =>
+    parseCSV(new Importer('SalesInvoice', fyo).getCSVTemplate())[0];
+  fyo.singles.AccountingSettings = { country: 'India' };
+  assert.ok(headers().includes('HSN/SAC (Items)'));
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  assert.ok(!headers().includes('HSN/SAC (Items)'));
+});
+
+test('a non-Indian company can still pick HSN/SAC, for a file that holds it', () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('SalesInvoice', fyo);
+  const key = [...importer.templateFieldsMap.keys()].find((k) =>
+    k.endsWith('.gst_hsn_code')
+  );
+  assert.equal(importer.templateFieldsPicked.get(key), false);
+
+  importer.pickColumn(key, true);
+  assert.ok(parseCSV(importer.getCSVTemplate())[0].includes('HSN/SAC (Items)'));
+});
+
+test("a non-Indian company's file maps its HSN/SAC column", () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('SalesInvoice', fyo);
+  const headers = parseCSV(importer.getCSVTemplate())[0];
+  importer.selectFile(`${[...headers, 'HSN/SAC (Items)'].join(',')}\n`);
+
+  const key = importer.assignedTemplateFields.at(-1);
+  assert.ok(key?.endsWith('.gst_hsn_code'));
+  assert.equal(importer.templateFieldsPicked.get(key), true);
+
+  // The next file has no such column, so its template leaves HSN/SAC out again.
+  importer.selectFile(`${headers.join(',')}\n`);
+  assert.equal(importer.templateFieldsPicked.get(key), false);
+  assert.ok(
+    !parseCSV(importer.getCSVTemplate())[0].includes('HSN/SAC (Items)')
+  );
+});
+
+test("a file's HSN/SAC column does not pick it back once the user left it out", () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('SalesInvoice', fyo);
+  const headers = parseCSV(importer.getCSVTemplate())[0];
+  const key = [...importer.templateFieldsMap.keys()].find((k) =>
+    k.endsWith('.gst_hsn_code')
+  );
+  importer.pickColumn(key, false);
+  importer.selectFile(`${[...headers, 'HSN/SAC (Items)'].join(',')}\n`);
+
+  assert.equal(importer.assignedTemplateFields.at(-1), null);
+  assert.equal(importer.templateFieldsPicked.get(key), false);
+});
+
+test("a non-Indian company's export offers HSN/SAC, left out by default", () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const field = getExportFields('Item').find(
+    (f) => f.fieldname === 'gst_hsn_code'
+  );
+  assert.equal(field?.export, false);
+});
+
 test('an invoice template keeps Books’ column order, without the stock quantity the server sets', () => {
   const importer = new Importer('SalesInvoice', fyo);
   const headers = parseCSV(importer.getCSVTemplate())[0];
@@ -205,6 +266,50 @@ test('a header row with a column of the file’s own maps the columns it names',
 
   assert.deepEqual(importer.assignedTemplateFields, [first, second, null]);
   assert.equal(importer.valueMatrix.length, 1);
+});
+
+test("a new file replaces the rows, keeping the user's column picks", () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('Item', fyo);
+  const header = (fieldname) =>
+    importer.templateHeadersByFieldKey.get(`Item.${fieldname}`);
+  importer.pickColumn('Item.description', false);
+  importer.selectFile(
+    [`${header('item_name')},${header('gst_hsn_code')}`, 'Pen,3304'].join('\n')
+  );
+
+  importer.selectFile(
+    [`${header('item_name')},${header('description')}`, 'Ink,Blue'].join('\n')
+  );
+
+  assert.deepEqual(importer.assignedTemplateFields, ['Item.item_name', null]);
+  assert.deepEqual(
+    importer.valueMatrix.map(([cell]) => cell.value),
+    ['Ink']
+  );
+});
+
+test('an unreadable file leaves the last file in place', () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('Item', fyo);
+  const header = (fieldname) =>
+    importer.templateHeadersByFieldKey.get(`Item.${fieldname}`);
+  importer.selectFile(
+    [`${header('item_name')},${header('gst_hsn_code')}`, 'Pen,3304'].join('\n')
+  );
+
+  assert.throws(
+    () => importer.selectFile([header('item_name'), '"Ink'].join('\n')),
+    /no rows that can be read/
+  );
+  assert.deepEqual(importer.assignedTemplateFields, [
+    'Item.item_name',
+    'Item.gst_hsn_code',
+  ]);
+  assert.deepEqual(
+    importer.valueMatrix.map(([cell]) => cell.value),
+    ['Pen']
+  );
 });
 
 test('a data row that names a field is a record, not the header', () => {

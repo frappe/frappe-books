@@ -72,6 +72,12 @@ test('a new document takes a given name in its naming field and follows it', asy
   assert.equal(region.name, 'East');
 });
 
+test('a new document leaves its naming field empty for a temporary name', () => {
+  const region = newFrappeDoc('Region');
+  assert.equal(region.hasTemporaryName, true);
+  assert.equal(region.region_name ?? null, null);
+});
+
 test('a saved document keeps its naming field', async () => {
   const north = await getFrappeDoc('Region', 'North');
   const namingField = north.fieldMap.region_name;

@@ -238,6 +238,18 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 				]
 			)
 
+	def test_totals_too_large_to_store_get_a_message(self):
+		amount = 6 * 10**11
+		with self.assertRaisesRegex(frappe.ValidationError, "Total Debit is too large"):
+			make_journal_entry(
+				[
+					{"account": self.cash.name, "debit_in_account_currency": amount},
+					{"account": self.cash.name, "debit_in_account_currency": amount},
+					{"account": self.equity.name, "credit_in_account_currency": amount},
+					{"account": self.equity.name, "credit_in_account_currency": amount},
+				]
+			)
+
 	def test_preview_fills_the_default_series_without_saving(self):
 		series = make_number_series("JournalEntry")
 		frappe.db.set_single_value("Books Defaults", "journal_entry_number_series", series)

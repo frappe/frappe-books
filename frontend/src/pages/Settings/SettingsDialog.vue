@@ -31,8 +31,7 @@
         :key="tab.value"
         :value="tab.value"
       >
-        <!-- Gap on the fixed header, so scrolled rows clip below Save (frappe/frappe-ui#1254). -->
-        <FrappeSettingsHeader :title="tab.label" class="pb-6">
+        <FrappeSettingsHeader :title="tab.label">
           <template #actions>
             <FrappeButton
               variant="solid"
@@ -43,7 +42,8 @@
           </template>
         </FrappeSettingsHeader>
         <FrappeSettingsBody>
-          <div v-if="doc" class="space-y-11">
+          <!-- Rows scroll under the header's line, so the gap below it is the body's. -->
+          <div v-if="doc" class="space-y-11 pt-6">
             <section v-for="[name, fields] in sections" :key="name">
               <h2
                 v-if="name !== t`Default`"
@@ -67,7 +67,7 @@
           </div>
           <div
             v-else
-            class="divide-y divide-outline-gray-1"
+            class="divide-y divide-outline-gray-1 pt-6"
             aria-busy="true"
           >
             <div

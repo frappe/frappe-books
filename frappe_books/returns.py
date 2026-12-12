@@ -233,20 +233,29 @@ def unreturned_quantities(original, returned):
 	return left
 
 
-def kept_quantities(original):
+def kept_quantities(original, *, for_update=False):
 	"""Return what the original moved less what its returns took back, per item and batch."""
-	return remaining_quantities(batch_quantities(original.items), returned_rows(original))
+	return remaining_quantities(
+		batch_quantities(original.items), returned_rows(original, for_update=for_update)
+	)
 
 
-def returned_rows(original, exclude=None):
-	"""Return the item rows of the submitted returns against an original, but the excluded one."""
-	names = _return_names(original, exclude)
+def returned_rows(original, exclude=None, *, for_update=False):
+	"""Return the item rows of the submitted returns against an original, but the excluded one.
+
+	A posting reads them `for_update`, under its lock on the original: a locking read sees the returns committed
+	after this request's first read, which a plain read does not.
+	"""
+	names = _return_names(original, exclude, for_update)
 	if not names:
 		return []
-	return frappe.get_all(
+	return frappe.db.get_values(
 		original.meta.get_field("items").options,
-		filters={"parenttype": original.doctype, "parentfield": "items", "parent": ["in", names]},
-		fields=["item_code", "batch_no", "stock_qty", "serial_no", RETURN_LINK_FIELDS[original.doctype]],
+		{"parenttype": original.doctype, "parentfield": "items", "parent": ["in", names]},
+		["item_code", "batch_no", "stock_qty", "serial_no", RETURN_LINK_FIELDS[original.doctype]],
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
 	)
 
 
@@ -254,7 +263,9 @@ def _return_names(original, exclude=None, for_update=False):
 	filters = {"return_against": original.name, "docstatus": 1}
 	if exclude:
 		filters["name"] = ["!=", exclude]
-	return frappe.db.get_values(original.doctype, filters, "name", pluck=True, for_update=for_update)
+	return frappe.db.get_values(
+		original.doctype, filters, "name", pluck=True, order_by=None, for_update=for_update
+	)
 
 
 def _serial_numbers(rows):

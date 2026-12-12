@@ -33,9 +33,17 @@ def sold_rates(return_doc):
 	return rates
 
 
-def validate_no_submitted_returns(doctype, name):
-	"""An invoice with submitted returns cannot be cancelled before them."""
-	names = frappe.get_all(doctype, filters={"return_against": name, "docstatus": 1}, pluck="name")
+def validate_no_submitted_returns(doctype, name, *, for_update=False):
+	"""A document with submitted returns cannot be cancelled before them. A cancel reads them `for_update`, to
+	see a return submitted while it waited for the document's lock."""
+	names = frappe.db.get_values(
+		doctype,
+		{"return_against": name, "docstatus": 1},
+		"name",
+		pluck=True,
+		order_by=None,
+		for_update=for_update,
+	)
 	if names:
 		frappe.throw(
 			_("Cancel the returns of {0} first: {1}.").format(name, ", ".join(names)), frappe.LinkExistsError
@@ -46,12 +54,13 @@ def validate_return(invoice):
 	original = locked_original(invoice)
 	if original.party != invoice.party:
 		frappe.throw(_("A return must use the same party as the original invoice."))
-	returned = returned_rows(original, exclude=invoice.name)
+	submitting = invoice.docstatus == 1
+	returned = returned_rows(original, exclude=invoice.name, for_update=submitting)
 	# The serial numbers are the original's, or those the transfers made from it picked.
 	validate_returned_rows(original, returned, invoice.items, [*original.items, *transferred_rows(original)])
 	_validate_returned_rates(invoice, original)
 	_validate_returned_charges(invoice, original)
-	_validate_value(invoice, original, len(returned))
+	_validate_value(invoice, original, len(returned), submitting)
 
 
 def _validate_returned_charges(invoice, original):
@@ -103,8 +112,8 @@ def _unit_value(invoice, row):
 	return (as_decimal(row.rate) - discount) / as_decimal(row.conversion_factor or 1)
 
 
-def _validate_value(invoice, original, returned_row_count):
-	returned = _returned_value(original, exclude=invoice.name) + abs(as_decimal(invoice.grand_total))
+def _validate_value(invoice, original, returned_row_count, for_update):
+	returned = _returned_value(original, invoice.name, for_update) + abs(as_decimal(invoice.grand_total))
 	billed = abs(as_decimal(original.grand_total))
 	# Each returned row is rounded on its own, which can add one smallest unit.
 	tolerance = currency_unit(invoice.get("currency")) * (returned_row_count + len(invoice.items))
@@ -112,20 +121,24 @@ def _validate_value(invoice, original, returned_row_count):
 		frappe.throw(_("Returns against {0} cannot exceed its value of {1}.").format(original.name, billed))
 
 
-def _returned_value(original, exclude):
-	"""What the other submitted returns credit; a return's total is never above zero."""
-	total = frappe.get_all(
+def _returned_value(original, exclude, for_update):
+	"""What the other submitted returns credit, read like `returned_rows`; a return's total is never above
+	zero."""
+	totals = frappe.db.get_values(
 		original.doctype,
-		filters={"return_against": original.name, "docstatus": 1, "name": ["!=", exclude]},
-		fields=[{"SUM": "grand_total", "as": "total"}],
-	)[0].total
-	return abs(as_decimal(total))
+		{"return_against": original.name, "docstatus": 1, "name": ["!=", exclude]},
+		"grand_total",
+		pluck=True,
+		order_by=None,
+		for_update=for_update,
+	)
+	return abs(sum((as_decimal(total) for total in totals), as_decimal(0)))
 
 
 def update_return_status(return_invoice):
 	"""Store whether the submitted returns of the original invoice take back all of each item it billed."""
 	original = frappe.get_doc(return_invoice.doctype, return_invoice.return_against)
-	returned_quantities = _item_quantities(returned_rows(original))
+	returned_quantities = _item_quantities(returned_rows(original, for_update=True))
 	original_quantities = _item_quantities(original.items)
 	is_fully_returned = bool(original_quantities) and all(
 		returned_quantities[item] >= quantity for item, quantity in original_quantities.items()

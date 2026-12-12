@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import frappe
 from frappe.model.document import Document
 
 
@@ -45,3 +46,8 @@ class BooksPurchaseInvoiceItem(Document):
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Purchase Invoice Item"
+
+
+def on_doctype_update():
+	# Posting and cancelling lock the submitted rows of a link, which this index finds alone.
+	frappe.db.add_index("Books Purchase Invoice Item", ["purchase_receipt", "docstatus"])

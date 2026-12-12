@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import frappe
 from frappe.model.document import Document
 
 from frappe_books.accounting.invoice import gross_amount as row_gross_amount
@@ -55,3 +56,8 @@ class BooksSalesInvoiceItem(Document):
 	def gross_amount(self):
 		"""The row's amount before its discount."""
 		return row_gross_amount(self.parent_doc, self) if self.parent_doc else self.amount
+
+
+def on_doctype_update():
+	# Posting and cancelling lock the submitted rows of a link, which this index finds alone.
+	frappe.db.add_index("Books Sales Invoice Item", ["delivery_note", "docstatus"])

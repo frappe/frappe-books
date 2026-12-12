@@ -164,8 +164,9 @@ class StockTransferController(StatusMixin, PartyDocumentMixin, StockTransactionC
 			validate_transfer_return(self)
 
 	def before_submit(self):
-		super().before_submit()
+		# Locks the invoice before the stock check locks the items, as cancelling the invoice does.
 		invoice_transfer.validate_transfer(self)
+		super().before_submit()
 		# Stock moved for an invoice is billed by it, as ERPNext bills a delivery note made from one.
 		self.per_billed = 100 if invoice_transfer.source_invoice_name(self) else 0
 

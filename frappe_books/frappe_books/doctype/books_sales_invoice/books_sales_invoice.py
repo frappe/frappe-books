@@ -282,3 +282,8 @@ def make_return(source_name: str):
 @frappe.whitelist()
 def make_delivery_note(source_name: str):
 	return map_invoice_transfer("Books Sales Invoice", source_name)
+
+
+def on_doctype_update():
+	# Posting and cancelling lock the submitted rows of a link, which this index finds alone.
+	frappe.db.add_index("Books Sales Invoice", ["return_against", "docstatus"])

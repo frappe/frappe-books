@@ -50,9 +50,9 @@ def validate_invoice(invoice):
 	_validate_billable(transfer)
 	validate_moved_quantities(
 		transfer,
-		_billing_rows(transfer, [*_billed_rows(transfer), *invoice.items]),
+		_billing_rows(transfer, [*_billed_rows(transfer, for_update=True), *invoice.items]),
 		_("Invoices of {0} exceed the quantity of {1} in {2}."),
-		moved=kept_quantities(transfer),
+		moved=kept_quantities(transfer, for_update=True),
 	)
 
 
@@ -65,8 +65,19 @@ def on_invoice_submit(invoice):
 
 
 def before_invoice_cancel(invoice):
-	"""Cancel the transfers made automatically from the invoice."""
-	for transfer in auto_transfers(invoice):
+	"""Cancel the transfers made automatically from the invoice; others made from it must be cancelled first.
+
+	They are read with a lock, to see one submitted while the cancel waited for the invoice's lock.
+	"""
+	doctype = TRANSFER_DOCTYPES[invoice.doctype]
+	names = _source_transfers(invoice, 1, for_update=True)
+	if names and not invoice.get("make_auto_stock_transfer"):
+		frappe.throw(
+			_("Cancel the stock transfers of {0} first: {1}.").format(invoice.name, ", ".join(names)),
+			frappe.LinkExistsError,
+		)
+	for name in names:
+		transfer = frappe.get_doc(doctype, name)
 		transfer.ignore_linked_doctypes = (invoice.doctype,)
 		transfer.cancel()
 
@@ -79,17 +90,18 @@ def on_invoice_cancel(invoice):
 def delete_cancelled_transfers(invoice):
 	"""Delete the cancelled transfers made from the invoice, with the user's rights."""
 	doctype = TRANSFER_DOCTYPES[invoice.doctype]
-	for name in _source_transfers(invoice, docstatus=2):
+	for name in _source_transfers(invoice, 2):
 		frappe.delete_doc(doctype, name)
 
 
 def validate_transfer(transfer):
-	"""Stop a transfer from moving more of an invoice row than the row has left to transfer."""
-	invoice = _source_invoice(transfer)
+	"""Lock the transfer's invoice, which must be submitted, and stop the transfer from moving more of an invoice
+	row than the row has left to transfer."""
+	invoice = _locked_source_invoice(transfer)
 	if not invoice:
 		return
 	items = {row.name: row.item_code for row in invoice.items}
-	left = pending_quantities(invoice, exclude=transfer.name)
+	left = pending_quantities(invoice, exclude=transfer.name, for_update=True)
 	detail_field = SOURCE_LINK_FIELDS[transfer.doctype][1]
 	requested = defaultdict(as_decimal)
 	for row in transfer.items:
@@ -156,9 +168,9 @@ def map_transfer_invoice(transfer_doctype, transfer_name):
 	)
 
 
-def pending_quantities(invoice, exclude=None):
+def pending_quantities(invoice, exclude=None, *, for_update=False):
 	"""Return each tracked invoice row's stock quantity that no submitted transfer has moved yet."""
-	moved = _moved_quantities(invoice, exclude)
+	moved = _moved_quantities(invoice, exclude, for_update)
 	tracked = set(
 		frappe.get_all(
 			"Books Item",
@@ -203,14 +215,6 @@ def billed_transfer(invoice, for_update=False):
 	return frappe.get_doc(TRANSFER_DOCTYPES[invoice.doctype], name, for_update=for_update) if name else None
 
 
-def auto_transfers(invoice):
-	"""Return the submitted transfers the invoice made on submit, which link back to the invoice."""
-	if not invoice.get("make_auto_stock_transfer"):
-		return []
-	doctype = TRANSFER_DOCTYPES[invoice.doctype]
-	return [frappe.get_doc(doctype, name) for name in _source_transfers(invoice, docstatus=1)]
-
-
 def transferred_rows(invoice):
 	"""Return the item rows of the submitted transfers made from the invoice, with the serial numbers they moved."""
 	doctype = TRANSFER_DOCTYPES[invoice.doctype]
@@ -232,20 +236,40 @@ def _source_invoice(transfer):
 	return frappe.get_doc(TRANSFER_INVOICES[transfer.doctype], name) if name else None
 
 
-def _source_transfers(invoice, **filters):
-	"""Return the delivery notes or receipts made from the invoice, oldest first; their rows link to it."""
+def _locked_source_invoice(transfer):
+	"""Lock and return the transfer's invoice, which must be submitted."""
+	name = source_invoice_name(transfer)
+	if not name:
+		return None
+	invoice = frappe.get_doc(TRANSFER_INVOICES[transfer.doctype], name, for_update=True)
+	if invoice.docstatus != 1:
+		frappe.throw(_("{0} must be submitted before its stock is transferred.").format(invoice.name))
+	return invoice
+
+
+def _source_transfers(invoice, docstatus, for_update=False, **filters):
+	"""Return the delivery notes or receipts made from the invoice at the docstatus, oldest first; their rows
+	link to it."""
 	doctype = TRANSFER_DOCTYPES[invoice.doctype]
 	link_field = SOURCE_LINK_FIELDS[doctype][0]
-	names = frappe.get_all(
+	# PostgreSQL refuses a distinct locking read.
+	names = frappe.db.get_values(
 		_items_doctype(doctype),
-		filters={"parenttype": doctype, link_field: invoice.name},
-		pluck="parent",
-		distinct=True,
+		{"parenttype": doctype, link_field: invoice.name, "docstatus": docstatus},
+		"parent",
+		pluck=True,
+		order_by=None,
+		for_update=for_update,
 	)
 	if not names:
 		return []
-	return frappe.get_all(
-		doctype, filters={"name": ["in", names], **filters}, pluck="name", order_by="creation asc"
+	return frappe.db.get_values(
+		doctype,
+		{"name": ["in", sorted(set(names))], "docstatus": docstatus, **filters},
+		"name",
+		pluck=True,
+		order_by="creation asc",
+		for_update=for_update,
 	)
 
 
@@ -284,7 +308,7 @@ def _create_auto_transfer(invoice) -> bool:
 
 def _store_pending_quantities(invoice):
 	"""Store what each row has transferred, in its unit, and what the invoice has left to transfer."""
-	pending = pending_quantities(invoice)
+	pending = pending_quantities(invoice, for_update=True)
 	sign = -1 if invoice.get("return_against") else 1
 	moved_field = "received_qty" if invoice.is_purchase else "delivered_qty"
 	for row in invoice.items:
@@ -304,16 +328,24 @@ def _per_received(invoice, pending):
 	return flt((tracked - sum(pending.values())) / tracked * 100, 2)
 
 
-def _moved_quantities(invoice, exclude):
-	"""Sum by invoice row what the submitted transfers made from it moved; a row that bills a submitted
-	transfer moved all its stock."""
+def _moved_quantities(invoice, exclude, for_update):
+	"""Sum by invoice row what the submitted transfers made from it moved, read like `returned_rows`; a row that
+	bills a submitted transfer moved all its stock."""
 	doctype = TRANSFER_DOCTYPES[invoice.doctype]
 	link_field, detail_field = SOURCE_LINK_FIELDS[doctype]
 	filters = {"parenttype": doctype, link_field: invoice.name, "docstatus": 1}
 	if exclude:
 		filters["parent"] = ["!=", exclude]
 	moved = defaultdict(as_decimal)
-	for row in frappe.get_all(_items_doctype(doctype), filters=filters, fields=[detail_field, "stock_qty"]):
+	rows = frappe.db.get_values(
+		_items_doctype(doctype),
+		filters,
+		[detail_field, "stock_qty"],
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
+	)
+	for row in rows:
 		moved[row[detail_field]] += abs(as_decimal(row.stock_qty))
 	billed = _billed_transfer_name(invoice.doctype, invoice.items)
 	if billed and billed != exclude and frappe.db.get_value(doctype, billed, "docstatus") == 1:
@@ -334,15 +366,15 @@ def update_original_billed_status(transfer):
 
 
 def _update_billed_status(invoice):
-	transfer = billed_transfer(invoice)
+	transfer = billed_transfer(invoice, for_update=True)
 	if transfer:
 		_store_billed_status(transfer)
 
 
 def _store_billed_status(transfer):
 	"""Store the share of the stock the transfer kept, net of its returns, that its invoices bill, and its status."""
-	kept = kept_quantities(transfer)
-	left = _unbilled_quantities(transfer, kept, _billed_rows(transfer))
+	kept = kept_quantities(transfer, for_update=True)
+	left = _unbilled_quantities(transfer, kept, _billed_rows(transfer, for_update=True))
 	moved = sum(kept.values())
 	unbilled = sum(max(quantity, 0) for quantity in left.values())
 	transfer.per_billed = flt((moved - unbilled) / moved * 100, 2) if moved > 0 else 0
@@ -414,27 +446,31 @@ def _billing_rows(transfer, rows):
 	return [row for row in rows if row.get("item_code") in items and not row.get("is_free_item")]
 
 
-def _billed_rows(transfer):
-	"""Return the item rows of the submitted invoices, not returns, that bill the transfer."""
+def _billed_rows(transfer, for_update=False):
+	"""Return the item rows of the submitted invoices, not returns, that bill the transfer, read like
+	`returned_rows`."""
 	doctype = TRANSFER_INVOICES[transfer.doctype]
 	items_doctype = _items_doctype(doctype)
 	link_field = ROW_LINK_FIELDS[doctype][0]
 	# Purchase invoice rows have no is_free_item field.
-	rows = frappe.get_all(
+	rows = frappe.db.get_values(
 		items_doctype,
-		filters={"parenttype": doctype, link_field: transfer.name, "docstatus": 1},
-		fields=["*"],
+		{"parenttype": doctype, link_field: transfer.name, "docstatus": 1},
+		"*",
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
 	)
 	if not rows:
 		return []
 	invoices = set(
-		frappe.get_all(
+		frappe.db.get_values(
 			doctype,
-			filters={
-				"name": ["in", sorted({row.parent for row in rows})],
-				"return_against": ("is", "not set"),
-			},
-			pluck="name",
+			{"name": ["in", sorted({row.parent for row in rows})], "return_against": ("is", "not set")},
+			"name",
+			pluck=True,
+			order_by=None,
+			for_update=for_update,
 		)
 	)
 	return [row for row in rows if row.parent in invoices]
@@ -474,7 +510,7 @@ def _returned_transfers(original) -> list[str]:
 	bills, then those made from it, on submit or by hand, oldest first."""
 	billed = _billed_transfer_name(original.doctype, original.items)
 	names = [billed] if billed else []
-	names += _source_transfers(original, return_against=("is", "not set"), docstatus=1)
+	names += _source_transfers(original, 1, return_against=("is", "not set"))
 	if not names:
 		frappe.throw(_("Invoice {0} has no stock transfer to return stock against.").format(original.name))
 	return names

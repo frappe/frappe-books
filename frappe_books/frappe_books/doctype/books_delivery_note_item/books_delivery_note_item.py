@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 # import frappe
+import frappe
 from frappe.model.document import Document
 
 
@@ -40,3 +41,8 @@ class BooksDeliveryNoteItem(Document):
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Delivery Note Item"
+
+
+def on_doctype_update():
+	# Posting and cancelling lock the submitted rows of a link, which this index finds alone.
+	frappe.db.add_index("Books Delivery Note Item", ["against_sales_invoice", "docstatus"])

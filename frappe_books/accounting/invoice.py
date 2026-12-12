@@ -328,7 +328,7 @@ class PostingInvoiceController(InvoiceController):
 		self.reload()
 
 	def before_cancel(self):
-		returns.validate_no_submitted_returns(self.doctype, self.name)
+		returns.validate_no_submitted_returns(self.doctype, self.name, for_update=True)
 		invoice_transfer.before_invoice_cancel(self)
 		settlement.clear_balance(self)
 

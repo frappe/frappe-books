@@ -7,7 +7,7 @@ from frappe import _
 from frappe.query_builder import Order
 from frappe.utils import get_datetime, getdate
 
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal, currency_unit, rounded
 
 
 def open_shift_name(user=None):
@@ -106,8 +106,12 @@ def transacted_amounts(from_date, to_date, user):
 
 def validate_cash_rows(rows):
 	for row in rows:
-		if as_decimal(row.denomination) <= 0 or int(row.count or 0) < 0:
-			frappe.throw(_("Cash denominations must be positive and counts cannot be negative."))
+		if as_decimal(row.denomination) < currency_unit() or int(row.get("count") or 0) < 0:
+			frappe.throw(
+				_(
+					"Cash denominations must be at least the smallest currency unit and counts cannot be negative."
+				)
+			)
 
 
 def cash_total(rows):

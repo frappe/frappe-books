@@ -19,6 +19,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_op
 from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	enable_features,
+	ensure_user,
 	foreign_currency,
 	ledger_entries,
 	make_account,
@@ -43,6 +44,8 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		self.tax = make_tax(self.tax_account.name)
 		self.item = make_item(self.income.name, self.expense.name, self.tax.name)
 		set_company_value("default_discount_account", self.discount.name)
+		# Tests in a class share a transaction, and one of them makes a default template.
+		frappe.db.set_value("Books Sales Taxes and Charges Template", {"is_default": 1}, "is_default", 0)
 
 	def test_calculates_and_posts_tax_and_discount(self):
 		invoice = self._make_invoice()
@@ -379,6 +382,138 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 
 		frappe.db.set_single_value("Books POS Settings", {"allow_rate_change": 1, "allow_discount_change": 1})
 		invoice.insert()
+
+	def test_a_pos_sale_replaces_the_tax_rows_it_is_sent_when_profile_forbids_discounts(self):
+		frappe.db.set_single_value(
+			"Books POS Settings", {"pos_profile": None, "allow_rate_change": 1, "allow_discount_change": 0}
+		)
+		row = {"item_code": self.item.name, "qty": 1, "price_list_rate": 100}
+		for tax in (
+			{"charge_type": "Actual", "account_head": self.discount.name, "tax_amount": -60},
+			{"charge_type": "On Net Total", "account_head": self.discount.name, "rate": -50},
+		):
+			with self.subTest(tax=tax):
+				invoice = self._pos_sale(items=[row], taxes=[tax])
+				self.assertEqual(self._taxes(invoice), {self.tax_account.name: 10})
+
+		frappe.db.set_single_value("Books POS Settings", "allow_discount_change", 1)
+		invoice = self._pos_sale(items=[row], taxes=[tax])
+		self.assertEqual(self._taxes(invoice)[self.discount.name], -50)
+
+	def test_a_pos_sale_takes_the_tax_templates_as_they_are_when_priced(self):
+		frappe.db.set_single_value(
+			"Books POS Settings", {"pos_profile": None, "allow_rate_change": 1, "allow_discount_change": 0}
+		)
+		row = {"item_code": self.item.name, "qty": 1, "price_list_rate": 100, "item_tax_template": ""}
+		held = self._pos_sale(items=[row])
+		self.assertEqual((held.taxes_and_charges, held.items[0].item_tax_template), (None, self.tax.name))
+
+		service_tax = make_account("Service Tax", root_type="Liability", account_type="Tax").name
+		template = frappe.get_doc(
+			{
+				"doctype": "Books Sales Taxes and Charges Template",
+				"title": unique_name("Taxes"),
+				"is_default": 1,
+				"taxes": [{"charge_type": "On Net Total", "account_head": service_tax, "rate": 5}],
+			}
+		).insert()
+		held.save()
+
+		self.assertEqual(held.taxes_and_charges, template.name)
+		self.assertEqual(
+			sorted((tax.account_head, tax.tax_amount) for tax in held.taxes),
+			sorted([(service_tax, 5), (self.tax_account.name, 10)]),
+		)
+
+	def test_a_held_pos_sale_takes_a_template_rate_edited_since(self):
+		set_pos_accounts()
+		open_shift(0)
+		frappe.db.set_single_value(
+			"Books POS Settings", {"pos_profile": None, "allow_rate_change": 1, "allow_discount_change": 0}
+		)
+		service_tax = make_account("Service Tax", root_type="Liability", account_type="Tax").name
+		template = frappe.get_doc(
+			{
+				"doctype": "Books Sales Taxes and Charges Template",
+				"title": unique_name("Taxes"),
+				"is_default": 1,
+				"taxes": [{"charge_type": "On Net Total", "account_head": service_tax, "rate": 5}],
+			}
+		).insert()
+		held = self._pos_sale(items=[{"item_code": self.item.name, "qty": 1, "price_list_rate": 100}])
+		self.assertEqual(self._taxes(held)[service_tax], 5)
+
+		template.taxes[0].rate = 8
+		template.save()
+
+		held = frappe.get_doc(held.doctype, held.name)
+		held.preview()
+		self.assertEqual(self._taxes(held)[service_tax], 8)
+		held = frappe.get_doc(held.doctype, held.name)
+		held.submit()
+		self.assertEqual(self._taxes(held)[service_tax], 8)
+
+	def test_a_held_pos_sale_is_priced_at_todays_date(self):
+		frappe.db.set_single_value(
+			"Books POS Settings", {"pos_profile": None, "allow_rate_change": 1, "allow_discount_change": 0}
+		)
+		lower = make_tax(self.tax_account.name, rate=5)
+		item = make_item(
+			self.income.name,
+			self.expense.name,
+			taxes=[
+				{"item_tax_template": self.tax.name},
+				{"item_tax_template": lower.name, "valid_from": nowdate()},
+			],
+		)
+		held = self._pos_sale(items=[{"item_code": item.name, "qty": 1, "price_list_rate": 100}])
+		held.db_set("posting_date", add_days(nowdate(), -1))
+
+		held = frappe.get_doc(held.doctype, held.name)
+		held.preview()
+
+		self.assertEqual((str(held.posting_date), held.items[0].item_tax_template), (nowdate(), lower.name))
+
+	def _taxes(self, invoice):
+		return {tax.account_head: tax.tax_amount for tax in invoice.taxes}
+
+	def test_a_back_office_invoice_keeps_its_own_tax_rows_with_pos_on(self):
+		frappe.db.set_single_value("Books Inventory Settings", "enable_point_of_sale", 1)
+		frappe.db.set_single_value(
+			"Books POS Settings", {"pos_profile": None, "allow_rate_change": 1, "allow_discount_change": 0}
+		)
+		row = {
+			"item_code": self.item.name,
+			"qty": 1,
+			"price_list_rate": 100,
+			"income_account": self.income.name,
+		}
+		freight = {"charge_type": "Actual", "account_head": self.discount.name, "tax_amount": 15}
+
+		with self.set_user(ensure_user("books-user-invoice-taxes@example.com", "Books User")):
+			invoice = make_invoice(
+				"Books Sales Invoice",
+				self.party.name,
+				self.receivable.name,
+				self.item.name,
+				self.income.name,
+				items=[row],
+				taxes=[freight],
+			)
+
+		self.assertIn((self.discount.name, 15), [(tax.account_head, tax.tax_amount) for tax in invoice.taxes])
+
+	def _pos_sale(self, **values):
+		return frappe.get_doc(
+			{
+				"doctype": "Books Sales Invoice",
+				"customer": self.party.name,
+				"debit_to": self.receivable.name,
+				"posting_date": nowdate(),
+				"is_pos": 1,
+				**values,
+			}
+		).insert()
 
 	def test_pos_invoice_defaults_to_the_pos_customer_and_account(self):
 		frappe.db.set_single_value(

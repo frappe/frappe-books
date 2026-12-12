@@ -4,8 +4,10 @@ import { loadFrappeModels } from './helpers/frappeModels.mjs';
 import {
   frappeModels,
   fyo,
+  getFrappeDoc,
   posCart,
   posSale as posSaleModule,
+  setFormShowsPreviewErrors,
   shallowRef,
 } from './helpers/frappe.mjs';
 
@@ -19,6 +21,13 @@ const permissions = shallowRef({
 const savedSales = {
   'SINV-0800': { docstatus: 0 },
   'SINV-0900': { docstatus: 1, outstanding_amount: 200 },
+  'SINV-0810': { docstatus: 0, outstanding_amount: 100 },
+  'SINV-0820': { docstatus: 0, outstanding_amount: 100 },
+};
+/** What the server's preview gives a held sale now, as its taxes changed since it was held. */
+const repricedSales = {
+  'SINV-0810': { outstanding_amount: 110 },
+  'SINV-0820': { outstanding_amount: 110 },
 };
 
 /** Requests the server refuses next, by method name. */
@@ -56,6 +65,12 @@ const requests = await loadFrappeModels(frappeModels, ({ path, body }) => {
 
   if (body.method === 'get_stock_shortfalls') {
     return { data: [] };
+  }
+
+  if (method === 'preview' && repricedSales[body.document.name]) {
+    return {
+      docs: [{ ...fill(body.document), ...repricedSales[body.document.name] }],
+    };
   }
 
   if (path.endsWith('run_doc_method')) {
@@ -280,6 +295,29 @@ test('resuming opens a held draft or a submitted sale to pay, as saved', async (
     [session.sale.name, session.sale.isSubmitted, session.checkout.due.float],
     ['SINV-0900', true, 200]
   );
+});
+
+test('a held sale takes the amount the server gives now, before its tenders', async () => {
+  const session = await startSale();
+  await session.resume('SINV-0810');
+  assert.deepEqual(
+    [session.checkout.due.float, session.sale.dirty],
+    [110, false]
+  );
+});
+
+test('a held sale whose preview failed as it opened takes the new amount as checkout starts', async (t) => {
+  const session = await startSale();
+  // The POS shows a failed preview as a toast, which node tests cannot show.
+  const held = await getFrappeDoc('SalesInvoice', 'SINV-0820');
+  setFormShowsPreviewErrors(held, true);
+  t.after(() => setFormShowsPreviewErrors(held, false));
+  refusals = { preview: 'Offline' };
+  await session.resume('SINV-0820');
+  assert.equal(session.checkout.due.float, 100);
+
+  await session.checkout.start();
+  assert.equal(session.checkout.tenders[0].amount.float, 110);
 });
 
 test('a return starts from the sale it returns, and a failed one keeps the sale', async () => {

@@ -11,11 +11,13 @@ from frappe_books.commerce.pos import (
 	cancel_cash_journal,
 	cash_account,
 	cash_total,
+	count_payments,
 	is_cash_method,
 	lock_pos_settings,
 	make_cash_journal,
 	open_shift_name,
 	transacted_amounts,
+	uncount_payments,
 	validate_cash_rows,
 )
 from frappe_books.permissions import check_preview_permission
@@ -65,7 +67,7 @@ class BooksPOSClosingEntry(Document):
 		lock_pos_settings()
 		if open_shift_name(self.shift_owner()) != self.pos_opening_entry:
 			frappe.throw(_("POS shift {0} is not open.").format(self.pos_opening_entry))
-		self.set_closing_amounts()
+		self.set_closing_amounts(count=True)
 
 	def on_submit(self):
 		self.store_shift_status()
@@ -85,6 +87,7 @@ class BooksPOSClosingEntry(Document):
 			frappe.throw(_("Close POS shift {0} before reopening another shift.").format(open_shift))
 
 	def on_cancel(self):
+		uncount_payments(self.name)
 		self.store_shift_status()
 		cancel_cash_journal(self.journal_entry)
 
@@ -135,14 +138,16 @@ class BooksPOSClosingEntry(Document):
 		"""The cashier whose shift this closes."""
 		return frappe.db.get_value("Books POS Opening Entry", self.pos_opening_entry, "owner")
 
-	def set_closing_amounts(self):
+	def set_closing_amounts(self, count=False):
 		"""Close the shift now: a row per method it opened with or took, expecting its opening amount plus the shift's POS payments.
 
 		A method's row keeps its counted amount and its name, so a preview updates the rows it was sent.
+		`count` marks the payments as counted by this closing, so they cannot be cancelled before it.
 		"""
 		self.period_end_date = now_datetime()
 		opening = frappe.get_doc("Books POS Opening Entry", self.pos_opening_entry)
-		transactions = transacted_amounts(opening.period_start_date, self.period_end_date, opening.owner)
+		shift = (opening.period_start_date, self.period_end_date, opening.owner)
+		transactions = count_payments(self.name, *shift) if count else transacted_amounts(*shift)
 		opening_amounts = {row.mode_of_payment: row.opening_amount for row in opening.balance_details}
 		counted = {row.mode_of_payment: row for row in self.payment_reconciliation}
 		rows = []

@@ -29,7 +29,8 @@
   "references_section_break",
   "references",
   "status",
-  "company"
+  "company",
+  "pos_closing_entry"
  ],
  "fields": [
   {
@@ -212,13 +213,24 @@
    "hidden": 1,
    "label": "Company",
    "options": "Books Company"
+  },
+  {
+   "fieldname": "pos_closing_entry",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "POS Closing Entry",
+   "no_copy": 1,
+   "options": "Books POS Closing Entry",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-30 20:00:00.000000",
+ "modified": "2026-12-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Payment Entry",

@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 from frappe_books.accounting.payment import PaymentController
+from frappe_books.commerce.pos import validate_payment_not_closed
 
 
 class BooksPaymentEntry(PaymentController):
@@ -35,6 +36,7 @@ class BooksPaymentEntry(PaymentController):
 		party: DF.DynamicLink | None
 		party_type: DF.Link | None
 		payment_type: DF.Literal["", "Receive", "Pay", "Internal Transfer"]
+		pos_closing_entry: DF.Link | None
 		posting_date: DF.Date
 		realised_taxes: DF.Table[BooksRealisedTax]
 		received_amount: DF.Currency
@@ -46,4 +48,5 @@ class BooksPaymentEntry(PaymentController):
 		unallocated_amount: DF.Currency
 	# end: auto-generated types
 
-	pass
+	def before_cancel(self):
+		validate_payment_not_closed(self)

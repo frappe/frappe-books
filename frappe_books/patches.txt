@@ -10,6 +10,7 @@ frappe_books.patches.make_logos_public
 frappe_books.patches.update_quoted_lead_status
 frappe_books.patches.keep_applied_rule_types
 frappe_books.patches.spell_chhattisgarh
+frappe_books.patches.mark_payments_counted_by_pos_closings
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

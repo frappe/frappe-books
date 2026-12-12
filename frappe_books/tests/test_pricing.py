@@ -11,6 +11,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_op
 	start_pos_shift,
 )
 from frappe_books.frappe_books.doctype.books_quotation.books_quotation import make_sales_invoice
+from frappe_books.patches import keep_applied_rule_types
 from frappe_books.tests.accounting import (
 	foreign_currency,
 	make_account,
@@ -471,6 +472,52 @@ class IntegrationTestPricing(IntegrationTestCase):
 				invoice.save()
 				self.assertFalse(invoice.items[0].pricing_rules)
 				self.assertEqual(invoice.grand_total, 100)
+
+	def test_a_rule_whose_type_changes_undoes_what_it_set(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		percentage = {"rate_or_discount": "Discount Percentage", "discount_percentage": 10}
+		rate = {"rate_or_discount": "Rate", "rate": 30}
+		for before, after, total in ((percentage, rate, 30), (rate, percentage, 45)):
+			with self.subTest(before=before, after=after):
+				self.item = make_item(self.income.name, self.expense.name, standard_rate=50)
+				rule = self._pricing_rule(**before)
+				invoice = make_invoice(
+					"Books Sales Invoice",
+					self.party.name,
+					self.receivable.name,
+					self.item.name,
+					self.income.name,
+					items=[{"item_code": self.item.name, "qty": 1, "income_account": self.income.name}],
+				)
+				rule.update(after).save()
+				invoice.save()
+				self.assertEqual(invoice.grand_total, total)
+
+				rule.reload().update({"disable": 1}).save()
+				invoice.save()
+				row = invoice.items[0]
+				self.assertEqual(
+					(row.price_list_rate, row.discount_percentage, row.discount_amount), (50, 0, 0)
+				)
+
+	def test_a_draft_priced_before_the_upgrade_undoes_its_rule(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		self.item = make_item(self.income.name, self.expense.name, standard_rate=50)
+		rule = self._pricing_rule(rate_or_discount="Rate", rate=30)
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			items=[{"item_code": self.item.name, "qty": 1, "income_account": self.income.name}],
+		)
+		frappe.db.set_value("Books Pricing Rule Detail", {"parent": invoice.name}, "rate_or_discount", None)
+		keep_applied_rule_types.execute()
+
+		rule.update({"rate_or_discount": "Discount Percentage", "discount_percentage": 10}).save()
+		invoice.reload().save()
+		self.assertEqual(invoice.grand_total, 45)
 
 	def test_rule_values_and_limits_are_in_company_currency(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)

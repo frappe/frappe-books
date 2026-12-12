@@ -2,7 +2,7 @@ import vue from '@vitejs/plugin-vue';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
-const frontendRoot = __dirname;
+const frontendRoot = import.meta.dirname;
 const appRoot = path.resolve(frontendRoot, '..');
 const siteUrl = process.env.BOOKS_SITE_URL ?? 'http://localhost:8000';
 const siteProxy = {
@@ -43,8 +43,17 @@ export default defineConfig(async () => {
     build: {
       outDir: path.resolve(appRoot, 'frappe_books/public/books'),
       emptyOutDir: true,
-      target: 'es2020',
       sourcemap: false,
+      // Class static blocks need Safari 16.4.
+      target: 'es2020',
+      // Vite's default browser target; es2020 would add fallbacks for every oklch color.
+      cssTarget: [
+        'chrome111',
+        'edge111',
+        'firefox114',
+        'safari16.4',
+        'ios16.4',
+      ],
     },
     server: {
       port: 6969,

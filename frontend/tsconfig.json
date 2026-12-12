@@ -42,7 +42,7 @@
     "reports/**/*.ts",
     "scripts/**/*.ts",
     "utils/**/*.ts",
-    "vite.config.ts"
+    "vite.config.mts"
   ],
   "exclude": ["node_modules"]
 }

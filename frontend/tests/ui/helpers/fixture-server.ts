@@ -22,7 +22,7 @@ export function serveFixture(name: string): () => string {
   test.beforeAll(async () => {
     const loaded = await loadConfigFromFile(
       { command: 'serve', mode: 'test' },
-      path.join(frontendRoot, 'vite.config.ts')
+      path.join(frontendRoot, 'vite.config.mts')
     );
     directory = await mkdtemp(path.join(tmpdir(), `books-${name}-`));
     const config = {
@@ -33,7 +33,7 @@ export function serveFixture(name: string): () => string {
       build: {
         ...loaded!.config.build,
         outDir: directory,
-        rollupOptions: {
+        rolldownOptions: {
           input: path.join(frontendRoot, `tests/ui/fixtures/${name}.html`),
         },
       },

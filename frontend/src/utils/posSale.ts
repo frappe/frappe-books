@@ -36,7 +36,7 @@ export interface POSSale {
   startSale(): Promise<void>;
   /** An empty customer is the POS customer again, at once. */
   setCustomer(customer: string): Promise<void>;
-  /** Opens a held or submitted sale, as saved. */
+  /** Opens a submitted sale as saved, and a held one as its save would store it now. */
   resume(name: string): Promise<void>;
   /** A return of a submitted sale. */
   startReturn(invoice: string): Promise<void>;
@@ -125,7 +125,9 @@ export function usePOSSale(getPermissions: () => POSPermissions): POSSale {
       }
 
       open(doc);
-      // A held sale's points are counted again; no preview runs as it opens.
+      // A held sale takes the server's current prices and taxes before it is paid.
+      await doc.previewSaved();
+      // A submitted sale takes no preview, so its points are counted here.
       await doc.loadLoyaltyPoints();
     },
     async startReturn(invoice: string) {

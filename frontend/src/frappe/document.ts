@@ -1155,6 +1155,15 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     return this._preview.start(this);
   }
 
+  /**
+   * Previews a saved draft now, so it shows what its save would store, as
+   * what the server fills it from may have changed since. Like
+   * `startPreview`, it never rejects; `whenFilled` tries a failed one again.
+   */
+  previewSaved(): Promise<void> {
+    return this._preview.previewSaved(this);
+  }
+
   /** Resolves once the server filled the last edit: waits for a running preview and runs a scheduled one now. */
   whenFilled(): Promise<void> {
     return this._preview.whenFilled(this);

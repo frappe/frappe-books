@@ -131,6 +131,17 @@ export class PreviewTracker {
     this.arm(doc);
   }
 
+  /** See `FrappeDoc.previewSaved`. */
+  previewSaved(doc: FrappeDoc): Promise<void> {
+    if (!doc.previewMethod || !doc.canEdit) {
+      return Promise.resolve();
+    }
+
+    this.isDue = true;
+    this.error = undefined;
+    return this.start(doc);
+  }
+
   /** Sets the timer; one that goes off during a hold sets it again, as the held change may yet be undone. */
   arm(doc: FrappeDoc) {
     this.cancelScheduled = previewScheduler(() => {
@@ -242,7 +253,8 @@ export class PreviewTracker {
     });
     const changed = this.getChanged(doc);
     const previewed = await fetchPreview(doc, document, { changed, ...kwargs });
-    if (stamp !== this.stamp(doc) || !doc.dirty) {
+    // A saved document takes only the preview asked for it.
+    if (stamp !== this.stamp(doc) || !(doc.dirty || this.isDue)) {
       return;
     }
 

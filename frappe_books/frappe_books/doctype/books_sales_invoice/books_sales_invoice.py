@@ -8,6 +8,7 @@ from frappe.utils import nowdate, nowtime
 from frappe_books.accounting.invoice import PostingInvoiceController, validate_prices
 from frappe_books.accounting.money import as_decimal, company_currency, rounded
 from frappe_books.accounting.payment import map_invoice_payment
+from frappe_books.accounting.taxes import default_template
 from frappe_books.commerce import loyalty, pos_checkout, pricing
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.inventory.availability import stock_shortfalls, validate_pos_stock
@@ -107,6 +108,23 @@ class BooksSalesInvoice(PostingInvoiceController):
 			self.loyalty_program = party.loyalty_program
 		return party
 
+	def set_prices(self, drop_invalid_coupons=False):
+		"""A POS sale that keeps the template taxes takes its tax rows from the default template and its
+		items' templates as they are now, in place of the rows it has."""
+		if self.keeps_template_taxes():
+			self.taxes_and_charges = default_template(self.doctype)
+			self.set("taxes", [])
+			for row in self.items:
+				row.item_tax_template = None
+		super().set_prices(drop_invalid_coupons)
+
+	def keeps_template_taxes(self):
+		"""A POS sale keeps the taxes the templates give when its POS profile does not allow discount changes,
+		as a tax row can take money off too."""
+		return (
+			bool(self.is_pos) and not self.return_against and not pricing.pos_setting("allow_discount_change")
+		)
+
 	def set_loyalty_amount(self):
 		"""What redeemed points pay, in the company currency; a return gives back its share of its original's."""
 		if self.return_against:
@@ -153,8 +171,6 @@ class BooksSalesInvoice(PostingInvoiceController):
 		"""Return what the sale's rows, as edited and priced with their free rows, need beyond the stock where it
 		ships from, of what the user may read."""
 		check_preview_permission(self)
-		if self.is_pos:
-			self.date_at_checkout()
 		self.calculate(drop_invalid_coupons=bool(self.is_pos))
 		return stock_shortfalls(self, as_user=True)
 
@@ -166,16 +182,17 @@ class BooksSalesInvoice(PostingInvoiceController):
 		self.preview(changed=changed)
 		validate_prices(self, [item for item in self.items if item.name == row])
 
-	def date_at_checkout(self):
-		"""A POS sale is dated, and priced, when it is checked out."""
-		self.posting_date, self.posting_time = nowdate(), nowtime()
+	def calculate(self, drop_invalid_coupons=False):
+		"""A POS sale is dated now each time it is priced, as it is checked out now: a sale held overnight
+		previews at the taxes its submit takes."""
+		if self.is_pos:
+			self.posting_date, self.posting_time = nowdate(), nowtime()
+		super().calculate(drop_invalid_coupons)
 
 	def before_validate(self):
 		if self.return_against:
 			# A return is a POS sale exactly when its original is.
 			self.is_pos = frappe.db.get_value(self.doctype, self.return_against, "is_pos")
-		if self.is_pos and self._action == "submit":
-			self.date_at_checkout()
 		super().before_validate()
 
 	def validate(self):

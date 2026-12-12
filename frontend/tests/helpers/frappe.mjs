@@ -68,7 +68,7 @@ await build({
       export { StockBalance } from './reports/inventory/StockBalance';
       export { MobileTree } from './src/components/Report/Mobile/MobileTree';
       export { getRowReference } from './src/components/Report/Mobile/mobileRows';
-      export { Importer, getGridRows, getImportableSchemaNames } from './src/importer';
+      export { Importer, foldCase, getGridRows, getImportableSchemaNames } from './src/importer';
       export {
         getCsvExportData,
         getExportFields,
@@ -209,6 +209,7 @@ export const {
   getRowReference,
   getLedgerLink,
   Importer,
+  foldCase,
   getGridRows,
   getImportableSchemaNames,
   getCsvExportData,

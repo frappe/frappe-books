@@ -52,8 +52,8 @@ def _billing_status(transfer) -> str:
 
 
 def _invoice_status(invoice) -> str:
-	"""A fully returned invoice, or a settled one with a return, shows the return; else what it owes."""
-	if invoice.is_fully_returned or (not as_decimal(invoice.outstanding_amount) and _is_returned(invoice)):
+	"""What the invoice owes; a settled invoice with a return shows the return, as in ERPNext."""
+	if not as_decimal(invoice.outstanding_amount) and (invoice.is_fully_returned or _is_returned(invoice)):
 		return RETURN_ISSUED[invoice.doctype]
 	return _payment_status(invoice)
 

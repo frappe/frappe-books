@@ -26,7 +26,7 @@ from frappe_books.accounting.invoice import (
 	PostingInvoiceController,
 )
 from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
-from frappe_books.accounting.payment import PaymentController, tax_share
+from frappe_books.accounting.payment import PaymentController, netted_references, tax_share
 from frappe_books.company import company_value
 from frappe_books.inventory.transaction import StockEntryController, StockTransferController
 from frappe_books.permissions import BOOKS_MODULE
@@ -141,7 +141,8 @@ def _payment_details(invoice) -> list[dict[str, Any]]:
 	)
 	allocated = defaultdict(as_decimal)
 	for row in allocations:
-		allocated[row.parent] += as_decimal(row.allocated_amount)
+		# A payment that nets the invoice off allocates it a negative amount; it settles it all the same.
+		allocated[row.parent] += abs(as_decimal(row.allocated_amount))
 	payments = frappe.get_list(
 		"Books Payment Entry",
 		filters={"name": ["in", list(allocated)]},
@@ -178,8 +179,11 @@ def _payment_totals(payment) -> dict[str, Any]:
 def _payment_taxes(payment) -> list[dict[str, Any]]:
 	"""Each tax of the paid invoices: what the payment realised of an invoice's tax, else the share it settles."""
 	realised = defaultdict(as_decimal)
+	netted = netted_references(payment)
 	for row in payment.realised_taxes:
-		realised[row.reference_doctype, row.reference_name, row.from_account] += as_decimal(row.amount)
+		# A realised tax counts against the payment for an invoice it nets off.
+		sign = -1 if (row.reference_doctype, row.reference_name) in netted else 1
+		realised[row.reference_doctype, row.reference_name, row.from_account] += sign * as_decimal(row.amount)
 	taxes = _invoice_taxes(payment.references)
 	shares = defaultdict(as_decimal)
 	for row in payment.references:

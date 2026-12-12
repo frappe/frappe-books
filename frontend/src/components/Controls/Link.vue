@@ -125,15 +125,15 @@ export default {
         return;
       }
 
-      const name =
-        this.searchQuery || fyo.getTemporaryName(getSchema(schemaName));
       const values = {
+        // Without a typed name, the new document gets a temporary one.
+        ...(this.searchQuery ? { name: this.searchQuery } : {}),
         ...this.getTypedTitle(schemaName),
         ...(await this.getCreateValues(schemaName)),
       };
       const { openQuickEdit } = await import('src/utils/ui');
 
-      const doc = newFrappeDoc(schemaName, { name, ...values });
+      const doc = newFrappeDoc(schemaName, values);
       openQuickEdit({ doc });
 
       linkOnSave(doc, this.doc, this.df.fieldname, (savedName) => {

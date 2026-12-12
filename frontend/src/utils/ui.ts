@@ -188,7 +188,7 @@ export function focusOrSelectFormControl(
     return;
   }
 
-  if (!doc.fyo.isTemporaryName(doc.name ?? '', doc.schema)) {
+  if (!doc.hasTemporaryName) {
     return;
   }
 

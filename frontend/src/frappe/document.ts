@@ -145,6 +145,8 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   docPermissions?: DocPermissionMap;
   _dirty = true;
   _notInserted = true;
+  /** The name is the one /books made up for the new document, not one the user gave. */
+  _temporaryName = false;
   _syncPromise?: Promise<FrappeDoc>;
 
   /** Rows the server holds; other rows are new and saved without their client names. */
@@ -196,6 +198,15 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
 
   get inserted(): boolean {
     return !this._notInserted;
+  }
+
+  get hasTemporaryName(): boolean {
+    return this._temporaryName;
+  }
+
+  /** A name the user types is theirs, even the temporary one shown. */
+  keepTypedName() {
+    this._temporaryName = false;
   }
 
   get tableFields(): TargetField[] {
@@ -784,6 +795,7 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
   ) {
     this._clearValues();
     this._setValuesWithoutChecks(data);
+    this._temporaryName = false;
     this._savedValues = data;
     this._dirty = false;
     const change = { doc: this };
@@ -848,8 +860,9 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     const { insertValues } = (this.constructor as typeof FrappeDoc)
       .presentation;
     const values = { ...insertValues, ...this.getFrappeValues() };
-    // Frappe keeps a name it is sent, so only a name the user gives goes with the document.
-    if (this.schema.naming !== 'manual') {
+    // Frappe keeps a name it is sent, so only a name the user gives goes with
+    // the document; without one, the server asks for it.
+    if (this.schema.naming !== 'manual' || this._temporaryName) {
       delete values.name;
     }
 
@@ -1066,6 +1079,10 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     // An unsaved document shows the name Frappe will give it.
     if (changed && changed === this.namingField && this.notInserted) {
       this.name = this[changed] as string;
+    }
+
+    if (changed === 'name' || (changed && changed === this.namingField)) {
+      this._temporaryName = false;
     }
 
     this.schedulePreview();

@@ -9,6 +9,7 @@ import {
   getExportFields,
   getExportTableFields,
   getGridRows,
+  foldCase,
   Importer,
   stubFrappe,
 } from './helpers/frappe.mjs';
@@ -529,4 +530,33 @@ test('an added row’s Check cell stays valid when its column gets the field aga
   importer.setTemplateField(column, 'Item.is_stock_item');
 
   assert.equal(importer.valueMatrix[0][column].error, undefined);
+});
+
+test('a header matches its field whatever its case, as an older label did', () => {
+  const importer = new Importer('Customer', fyo);
+  importer.selectFile('Customer Name,Email Id\nAda,ada@example.com\n');
+  assert.deepEqual(
+    importer.assignedTemplateFields.map((key) => key?.split('.')[1]),
+    ['customer_name', 'email_id']
+  );
+});
+
+test('a value spelled like a field key in another case is a value, not a header', () => {
+  const importer = new Importer('Customer', fyo);
+  importer.selectFile(
+    'Customer Name,Email Id\nCustomer.CUSTOMERNAME,ada@example.com\n'
+  );
+  assert.equal(importer.valueMatrix.length, 1);
+  assert.equal(importer.assignedTemplateFields[1], 'Customer.email_id');
+});
+
+test('a header in another case names its field, unless it could name two', () => {
+  const folded = foldCase(
+    new Map([
+      ['Email ID', 'Customer.email_id'],
+      ['Tax ID', 'Customer.tax_id'],
+      ['Tax Id', 'Customer.custom_tax_id'],
+    ])
+  );
+  assert.deepEqual([...folded], [['email id', 'Customer.email_id']]);
 });

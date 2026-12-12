@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 from frappe.model.document import Document
+from frappe.utils import cstr
 
 from frappe_books.customization import get_saved_definition
 
@@ -70,7 +71,8 @@ class BooksCustomField(Document):
 
 	@property
 	def default(self):
-		return self.get("default")
+		# The API can send a number.
+		return cstr(self.get("default")) or None
 
 	@property
 	def options(self):

@@ -76,6 +76,38 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		redemption.cancel()
 		self.assertEqual(frappe.db.get_value("Books Customer", self.party.name, "loyalty_points"), 180)
 
+	def test_a_sale_that_redeems_points_earns_on_what_is_left_to_pay(self):
+		program = self._loyalty_program(
+			collection_rules=[{"tier_name": "Base", "collection_factor": 10, "min_spent": 0}]
+		)
+		self._loyalty_invoice(program).submit()
+
+		redemption = self._loyalty_invoice(program, redeem_loyalty_points=1, loyalty_points=10).submit()
+
+		entries = frappe.get_all(
+			"Books Loyalty Point Entry", filters={"invoice": redemption.name}, pluck="loyalty_points"
+		)
+		# 180 less the 5.00 the points pay, at 10 a point.
+		self.assertEqual(sorted(entries), [-10, 17])
+		self.assertEqual(self._points(), 25)
+
+	def test_a_return_leaves_the_points_that_what_is_still_paid_earns(self):
+		program = self._loyalty_program(conversion_factor=30)
+		self._loyalty_invoice(program).submit()
+		redemption = self._loyalty_invoice(
+			program, items=[self._row(qty=10)], redeem_loyalty_points=1, loyalty_points=1
+		).submit()
+
+		credit_note = map_return(redemption.doctype, redemption.name)
+		credit_note.items[0].qty = -4
+		credit_note.insert().submit()
+
+		# The 30 still paid of the 70 keep 30 of the 70 points, as the return gives back no redeemed point.
+		entries = frappe.get_all(
+			"Books Loyalty Point Entry", filters={"invoice": credit_note.name}, pluck="loyalty_points"
+		)
+		self.assertEqual((credit_note.loyalty_points, entries), (0, [-40]))
+
 	def test_expiry_job_disables_program_and_expires_points(self):
 		program = self._loyalty_program()
 		frappe.db.set_value(

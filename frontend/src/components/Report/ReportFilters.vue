@@ -17,7 +17,7 @@
         :model-value="getDateRange(item)"
         :placeholder="t`Date range`"
         :required="isRequired(item)"
-        :format="getRangeFormat()"
+        :format="getDatePickerFormat()"
         :disabled="loading"
         @update:model-value="(range) => setDateRange(item, range)"
       >
@@ -118,11 +118,6 @@ function isMissing(item: DateRangeItem): boolean {
 /** Read on each open, so they follow today and the report's fiscal year. */
 function getPresets() {
   return getDateRangePresets(props.report.getFiscalYear());
-}
-
-/** frappe-ui reads the range back from its text, split at commas, on close. */
-function getRangeFormat() {
-  return getDatePickerFormat().replace(/,/g, '');
 }
 
 /** Link filters open from a pill, as Selects do, so they size to their value. */

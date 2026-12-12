@@ -291,14 +291,16 @@ def update_coupon_usage(invoice, delta):
 	name = invoice.get("coupon_code")
 	if not name:
 		return
-	coupon = frappe.db.get_value(
-		"Books Coupon Code", name, ["used", "maximum_use"], as_dict=True, for_update=True
-	)
+	fields = ["name", "used", "maximum_use", "coupon_type", "customer"]
+	coupon = frappe.db.get_value("Books Coupon Code", name, fields, as_dict=True, for_update=True)
 	used = coupon.used + delta
 	if used < 0:
 		frappe.throw(_("Coupon {0} usage cannot drop below zero.").format(name))
 	if delta > 0 and coupon.maximum_use and used > coupon.maximum_use:
 		frappe.throw(_("Coupon {0} has reached its use limit.").format(name))
+	# The coupon is locked now, so a gift card given to another customer since the sale was checked stops it.
+	if delta > 0 and (error := _customer_error(invoice, coupon)):
+		frappe.throw(error)
 	frappe.db.set_value("Books Coupon Code", name, "used", used)
 
 
@@ -318,10 +320,18 @@ def _coupon_error(invoice, coupon, order_value):
 	"""Why the coupon cannot be used on the invoice, or None."""
 	if not coupon.is_enabled:
 		return _("Coupon {0} is disabled.").format(coupon.name)
+	if error := _customer_error(invoice, coupon):
+		return error
 	if coupon.maximum_use and coupon.used >= coupon.maximum_use:
 		return _("Coupon {0} has reached its use limit.").format(coupon.name)
 	if not _within_limits(coupon, invoice.document_date, _in_company_currency(invoice, order_value)):
 		return _("Coupon {0} is not valid for this invoice.").format(coupon.name)
+	return None
+
+
+def _customer_error(invoice, coupon):
+	if coupon.coupon_type == "Gift Card" and coupon.customer != invoice.customer:
+		return _("Gift card {0} is for another customer.").format(coupon.name)
 	return None
 
 

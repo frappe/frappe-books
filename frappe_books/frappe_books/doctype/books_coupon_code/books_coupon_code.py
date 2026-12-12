@@ -26,6 +26,7 @@ class BooksCouponCode(Document):
 		coupon_code: DF.Data | None
 		coupon_name: DF.Data
 		coupon_type: DF.Literal["Promotional", "Gift Card"]
+		customer: DF.Link | None
 		is_enabled: DF.Check
 		max_amt: DF.Currency
 		maximum_use: DF.Int
@@ -49,6 +50,7 @@ class BooksCouponCode(Document):
 		require_feature("enable_coupon_code")
 		self.set_coupon_code()
 		self.used = 0 if self.is_new() else coupon_uses(self.name)
+		self.validate_gift_card()
 		validate_range(self.min_amt, self.max_amt, _("amount"), strict=True)
 		validate_dates(self.valid_from, self.valid_upto)
 		if self.maximum_use < 0:
@@ -56,6 +58,20 @@ class BooksCouponCode(Document):
 		if self.maximum_use and self.used > self.maximum_use:
 			frappe.throw(_("Coupon usage cannot exceed its maximum use limit."))
 		self.validate_against_rule(frappe.get_doc("Books Pricing Rule", self.pricing_rule))
+
+	def validate_gift_card(self):
+		"""As ERPNext: a gift card is for one customer, once. A gift card from before this rule can still be
+		disabled as it is: used more than once, or without a customer."""
+		if self.coupon_type != "Gift Card":
+			return
+		new_card = self.is_new() or self.has_value_changed("coupon_type")
+		if new_card:
+			self.maximum_use = 1
+		retiring = not (new_card or self.is_enabled)
+		if self.maximum_use != 1 and not (retiring and self.used > 1):
+			frappe.throw(_("A gift card's Maximum Use must be 1."))
+		if not self.customer and not retiring:
+			frappe.throw(_("Select the customer of the gift card."))
 
 	def set_coupon_code(self):
 		"""A coupon without a code gets the code Books makes from its name: no spaces, upper case, 8 letters."""

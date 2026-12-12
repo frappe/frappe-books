@@ -11,6 +11,7 @@
   "default_section_break_1",
   "coupon_name",
   "coupon_type",
+  "customer",
   "coupon_code",
   "is_enabled",
   "pricing_rule",
@@ -42,10 +43,17 @@
    "default": "Promotional",
    "fieldname": "coupon_type",
    "fieldtype": "Select",
-   "hidden": 1,
    "label": "Coupon Type",
    "options": "Promotional\nGift Card",
    "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.coupon_type == \"Gift Card\"",
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "mandatory_depends_on": "eval:doc.coupon_type == \"Gift Card\" && (doc.is_enabled || doc.__islocal)",
+   "options": "Books Customer"
   },
   {
    "description": "Filled from the coupon name when empty. Cashiers type it to apply the coupon.",
@@ -123,7 +131,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-30 12:00:00.000000",
+ "modified": "2026-12-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Coupon Code",

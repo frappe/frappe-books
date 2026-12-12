@@ -725,6 +725,7 @@ test('the coupon form shows what it showed and makes a new coupon a code from it
   assert.deepEqual(getLayout('CouponCode'), [
     'coupon_name | Coupon Name |  | Default',
     'coupon_type | Coupon Type |  | Default',
+    'customer | Customer |  | Default',
     'coupon_code | Coupon Code |  | Default',
     'is_enabled | Is Enabled |  | Default',
     'pricing_rule | Pricing Rule |  | Default',

@@ -72,10 +72,14 @@ class BooksQuotation(InvoiceController):
 		return self.quotation_to
 
 	def on_submit(self):
+		self.update_lead()
+
+	def on_cancel(self):
+		self.update_lead()
+
+	def update_lead(self):
 		if self.quotation_to == "Books Lead":
-			lead = frappe.get_doc("Books Lead", self.party_name)
-			lead.status = "Quotation"
-			lead.save()
+			frappe.get_doc("Books Lead", self.party_name).update_status()
 
 
 @frappe.whitelist()

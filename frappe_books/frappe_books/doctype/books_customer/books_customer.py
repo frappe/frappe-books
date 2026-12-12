@@ -58,13 +58,13 @@ class BooksCustomer(PartyController):
 			lead.status = "Converted"
 			lead.save()
 
-	def on_trash(self):
-		super().on_trash()
+	def after_delete(self):
+		"""Its lead is no longer converted; a submitted quote to the lead puts it at Quotation."""
 		if not self.lead_name:
 			return
 		lead = frappe.get_doc("Books Lead", self.lead_name)
-		lead.status = "Interested"
-		lead.save()
+		lead.db_set("status", "Interested")
+		lead.update_status()
 
 
 @frappe.whitelist()

@@ -42,6 +42,21 @@ class BooksLead(Document):
 	def validate(self):
 		require_feature("enable_lead")
 
+	def update_status(self):
+		"""Follow the lead's customer and submitted quotes, as ERPNext does; Do Not Contact stays."""
+		if self.status != "Do Not Contact" and (status := self._status()) != self.status:
+			self.db_set("status", status)
+
+	def _status(self):
+		if frappe.db.exists("Books Customer", {"lead_name": self.name}):
+			return "Converted"
+		quotes = {"quotation_to": self.doctype, "party_name": self.name, "docstatus": 1}
+		if frappe.db.exists("Books Quotation", quotes):
+			return "Quotation"
+		if self.status in ("Opportunity", "Quotation", "Lost Quotation"):
+			return "Open"
+		return self.status
+
 	def after_insert(self):
 		make_lead_address(self)
 

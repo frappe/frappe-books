@@ -19,6 +19,7 @@ from frappe_books.inventory.stock import (
 	start_row_quantities,
 	validate_batch_expiry,
 	validate_stock_available,
+	validate_stock_kept,
 	validate_transfer_rows,
 )
 from frappe_books.permissions import check_preview_permission
@@ -93,6 +94,7 @@ class StockTransactionController(SeriesNamingMixin, Document):
 
 	def on_cancel(self):
 		stock_posting.cancel(self)
+		validate_stock_kept(self.transfer_rows(), self.posting_datetime())
 
 	def on_trash(self):
 		stock_posting.delete(self)

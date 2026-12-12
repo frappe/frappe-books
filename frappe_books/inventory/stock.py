@@ -8,11 +8,12 @@ from frappe.utils import getdate
 
 from frappe_books.accounting.money import as_decimal, field_rounded, rounded
 from frappe_books.inventory.serial_numbers import (
+	parse_serial_numbers,
 	validate_row_serial_numbers,
 	validate_serial_numbers_available,
 	validate_serial_numbers_not_in_stock,
 )
-from frappe_books.inventory.stock_levels import shortages
+from frappe_books.inventory.stock_levels import entry_below_zero, serial_entry_below_zero, shortages
 from frappe_books.inventory.units import populate_units, stock_qty_field
 from frappe_books.series import new_item_names
 
@@ -78,6 +79,24 @@ def validate_stock_available(transfers, date, cancelled=None):
 	_validate_quantities_available(outgoing, date)
 	validate_serial_numbers_available(outgoing, date)
 	validate_serial_numbers_not_in_stock(incoming, date, cancelled)
+
+
+def validate_stock_kept(transfers, date):
+	"""Check, once a cancel has restated the ledger, that no entry of the stock or serial numbers it took back
+	went below zero, as ERPNext checks: an entry at the same time after the cancelled one also used its stock."""
+	incoming = [row for row in transfers if row.get("t_warehouse")]
+	keys = {(row["item_code"], row["t_warehouse"], row.get("batch_no") or "") for row in incoming}
+	serial_numbers = {
+		(row["item_code"], serial_number)
+		for row in incoming
+		for serial_number in parse_serial_numbers(row.get("serial_no"))
+	}
+	if entry := entry_below_zero(keys, date) or serial_entry_below_zero(serial_numbers, date):
+		frappe.throw(
+			_("{0} needs the stock of {1} in {2} that this cancels.").format(
+				entry.voucher_no, entry.item_code, entry.warehouse
+			)
+		)
 
 
 def reverse_transfers(transfers):

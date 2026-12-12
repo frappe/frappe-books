@@ -10,6 +10,55 @@ from frappe_books.accounting.money import as_decimal
 LEDGER = "Books Stock Ledger Entry"
 
 
+def entry_below_zero(keys, date):
+	"""Return the first ledger entry of the (item, warehouse, batch) keys, at or after the date, whose balance is
+	below zero. A cancel reads it under its items' locks, with a locking read to see the postings before it."""
+	if not keys:
+		return None
+	entries = frappe.db.get_values(
+		LEDGER,
+		{
+			"item_code": ["in", sorted({key[0] for key in keys})],
+			"warehouse": ["in", sorted({key[1] for key in keys})],
+			"posting_datetime": [">=", date],
+			"qty_after_transaction": ["<", 0],
+		},
+		["item_code", "warehouse", "batch_no", "voucher_no"],
+		as_dict=True,
+		order_by="posting_datetime asc, name asc",
+		for_update=True,
+	)
+	return next(
+		(entry for entry in entries if (entry.item_code, entry.warehouse, entry.batch_no or "") in keys), None
+	)
+
+
+def serial_entry_below_zero(serial_numbers, date):
+	"""Return the first ledger entry of the (item, serial number) pairs, at or after the date, that takes a
+	serial number out of a warehouse it is not in, in ledger order. A cancel reads them as `entry_below_zero`
+	does."""
+	if not serial_numbers:
+		return None
+	entries = frappe.db.get_values(
+		LEDGER,
+		{
+			"item_code": ["in", sorted({key[0] for key in serial_numbers})],
+			"serial_no": ["in", sorted({key[1] for key in serial_numbers})],
+		},
+		["item_code", "warehouse", "serial_no", "actual_qty", "posting_datetime", "voucher_no"],
+		as_dict=True,
+		order_by="posting_datetime asc, name asc",
+		for_update=True,
+	)
+	balances = defaultdict(as_decimal)
+	for entry in entries:
+		key = (entry.item_code, entry.warehouse, entry.serial_no)
+		balances[key] += as_decimal(entry.actual_qty)
+		if balances[key] < 0 and get_datetime(entry.posting_datetime) >= date:
+			return entry
+	return None
+
+
 def stock_levels(items, location=None, date=None, *, as_user=False):
 	"""Map (item, batch) to its stock, of every item when `items` is None, at the location and up to the date
 	when given; batch "" holds the stock without a batch. `as_user` counts only the ledger entries the user may

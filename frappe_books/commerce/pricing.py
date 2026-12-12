@@ -42,11 +42,12 @@ def clear_standard_rates(invoice):
 
 def reset_rules(invoice):
 	"""Undo what pricing rules set on a sale or quote, free rows included, so they apply afresh."""
+	applied = {rule.pricing_rule: rule.rate_or_discount for rule in invoice.pricing_rules}
 	invoice.set("items", [row for row in invoice.items if not row.is_free_item])
 	invoice.set("pricing_rules", [])
 	for row in invoice.items:
 		if row.pricing_rules:
-			_reset_row(row)
+			_reset_row(row, applied)
 
 
 def apply_rules(invoice, drop_invalid_coupons=False):
@@ -94,7 +95,11 @@ def _rate_or_discount(rule_name):
 	rule = rule_name and frappe.get_cached_value(
 		"Books Pricing Rule", rule_name, ["price_or_product_discount", "rate_or_discount"], as_dict=True
 	)
-	return rule.rate_or_discount if rule and rule.price_or_product_discount == "Price" else None
+	return _price_type(rule) if rule else None
+
+
+def _price_type(rule):
+	return rule.rate_or_discount if rule.price_or_product_discount == "Price" else None
 
 
 def price_list(invoice):
@@ -203,8 +208,9 @@ def pos_setting(fieldname):
 	return frappe.db.get_single_value("Books POS Settings", fieldname)
 
 
-def _reset_row(row):
-	price_type = _rate_or_discount(row_pricing_rule(row))
+def _reset_row(row, applied):
+	"""Undo what the row's rule set when it applied; the rule's type may have changed since."""
+	price_type = applied.get(row_pricing_rule(row))
 	row.pricing_rules = None
 	if price_type == "Rate" and not row.is_manual_rate:
 		row.price_list_rate = None
@@ -246,7 +252,10 @@ def _apply_best_rules(invoice, rows, coupons):
 			_apply_rule(invoice, row, rule)
 			applied[row.item_code, rule.name] = rule
 	for key, rule in applied.items():
-		invoice.append("pricing_rules", {"pricing_rule": rule.name, "item_code": key[0]})
+		invoice.append(
+			"pricing_rules",
+			{"pricing_rule": rule.name, "item_code": key[0], "rate_or_discount": _price_type(rule)},
+		)
 		if rule.price_or_product_discount == "Product":
 			_append_free_item(invoice, rule, totals[key].qty)
 	return applied

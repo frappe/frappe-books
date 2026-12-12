@@ -19,6 +19,7 @@ class BooksPricingRuleDetail(Document):
 		parentfield: DF.Data
 		parenttype: DF.Data
 		pricing_rule: DF.Link | None
+		rate_or_discount: DF.Data | None
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Pricing Rule Detail"

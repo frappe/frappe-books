@@ -6,23 +6,17 @@ from frappe import _
 from frappe.model.document import Document
 
 from frappe_books.accounting.accounts import PAYMENT_ACCOUNT_TYPES, validate_changed_accounts
-from frappe_books.printing import default_print_format, update_default_print_formats, validate_print_format
+from frappe_books.printing import (
+	PRINT_FORMAT_FIELDS,
+	default_print_format,
+	update_default_print_formats,
+	validate_print_format,
+)
 from frappe_books.series import NUMBER_SERIES, validate_series_type
 
 ACCOUNT_TYPES = {
 	"sales_payment_account": {"account_types": PAYMENT_ACCOUNT_TYPES},
 	"purchase_payment_account": {"account_types": PAYMENT_ACCOUNT_TYPES},
-}
-# Virtual fields that show the default print format each DocType keeps; set_print_formats sets it.
-PRINT_FORMAT_FIELDS = {
-	"quotation_print_template": "Books Quotation",
-	"sales_invoice_print_template": "Books Sales Invoice",
-	"purchase_invoice_print_template": "Books Purchase Invoice",
-	"journal_entry_print_template": "Books Journal Entry",
-	"payment_print_template": "Books Payment Entry",
-	"delivery_note_print_template": "Books Delivery Note",
-	"purchase_receipt_print_template": "Books Purchase Receipt",
-	"stock_entry_print_template": "Books Stock Entry",
 }
 
 

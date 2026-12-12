@@ -15,6 +15,7 @@ from frappe.contacts.doctype.address.address import render_address
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter, make_property_setter
 from frappe.model import no_value_fields, table_fields
 from frappe.model.meta import get_field_precision
+from frappe.permissions import validate_desk_user
 from frappe.utils import flt, formatdate, money_in_words
 from frappe.www.printview import get_font, get_print_style, get_rendered_template
 from jinja2 import TemplateError
@@ -28,10 +29,22 @@ from frappe_books.accounting.money import as_decimal, company_currency, sum_deci
 from frappe_books.accounting.payment import PaymentController, tax_share
 from frappe_books.company import company_value
 from frappe_books.inventory.transaction import StockEntryController, StockTransferController
+from frappe_books.permissions import BOOKS_MODULE
 from frappe_books.settings import is_public_image
 
 # The tax IDs print formats show, by the doctype that holds each.
 TAX_ID_FIELDS = {"gstin": "Books Accounting Settings", "tax_id": "Books Company"}
+# The DocTypes Books prints, by the virtual Books Defaults field that shows each one's default print format.
+PRINT_FORMAT_FIELDS = {
+	"quotation_print_template": "Books Quotation",
+	"sales_invoice_print_template": "Books Sales Invoice",
+	"purchase_invoice_print_template": "Books Purchase Invoice",
+	"journal_entry_print_template": "Books Journal Entry",
+	"payment_print_template": "Books Payment Entry",
+	"delivery_note_print_template": "Books Delivery Note",
+	"purchase_receipt_print_template": "Books Purchase Receipt",
+	"stock_entry_print_template": "Books Stock Entry",
+}
 
 
 def get_print_settings() -> dict[str, Any]:
@@ -271,6 +284,9 @@ def template_error_message(error: TemplateError) -> str:
 @frappe.whitelist()
 def get_print_hints(doctype: str) -> dict[str, Any]:
 	"""The values a print format for `doctype` can show, with their labels."""
+	validate_desk_user()
+	if not has_print_templates(doctype):
+		frappe.throw(_("There are no print templates for {0}.").format(_(doctype)))
 	frappe.has_permission(doctype, "read", throw=True)
 	return {
 		"doc": {"name": _("Name"), **field_hints(frappe.get_meta(doctype))},
@@ -282,6 +298,14 @@ def get_print_hints(doctype: str) -> dict[str, Any]:
 			},
 		},
 	}
+
+
+def has_print_templates(doctype: str) -> bool:
+	"""A DocType Books prints, or a Books DocType someone made a print format for."""
+	return doctype in PRINT_FORMAT_FIELDS.values() or bool(
+		frappe.db.get_value("DocType", doctype, "module") == BOOKS_MODULE
+		and frappe.db.exists("Print Format", {"doc_type": doctype})
+	)
 
 
 def field_hints(meta) -> dict[str, Any]:

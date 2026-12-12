@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.geo.country_info import get_country_info
 from frappe.model.document import Document
-from frappe.utils import add_days, add_years, getdate, momentjs
+from frappe.utils import add_days, add_years, getdate, momentjs, validate_time_zone
 
 from frappe_books.coa import chart_options, load_chart, validate_bank_name
 from frappe_books.currency import is_currency_code
@@ -76,8 +76,8 @@ class BooksSetupWizard(Document):
 					"Currency {0} is not a three-letter ISO 4217 code, such as AOA. Select another currency."
 				).format(self.currency)
 			)
-		if self.time_zone and self.time_zone not in momentjs.get_all_timezones():
-			frappe.throw(_("{0} is not a valid time zone.").format(self.time_zone))
+		if self.time_zone:
+			validate_time_zone(self.time_zone)
 		if self.bank_name and self.chart_of_accounts:
 			validate_bank_name(self.bank_name, load_chart(self.chart_of_accounts))
 

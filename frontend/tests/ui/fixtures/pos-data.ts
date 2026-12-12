@@ -215,6 +215,11 @@ function answer(path: string, body: Row, params: Row): unknown {
         ['warehouse', '=', body.location],
         ...(body.items ? [['item_code', 'in', body.items] as Filter] : []),
       ]),
+    // The fixture's items have no barcodes, so a code is an item's name.
+    scan_barcode: () => {
+      const item = getRecord('Books Item', body.code);
+      return item ? { item_code: item.name } : {};
+    },
     get_loyalty_program_details_with_points: () => ({
       loyalty_points:
         getRecord('Books Customer', body.customer)?.loyalty_points ?? 0,

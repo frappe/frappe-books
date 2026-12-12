@@ -31,7 +31,6 @@ await build({
       export * from './src/utils/filterFields';
       export { getStockTransferActions } from './models/helpers';
       export { getMappedDoc } from './src/frappe/documents';
-      export { findScannedPOSItem } from './src/utils/posItemSearch';
       export { getReportCellColorClass } from './src/components/Report/cellColor';
       export { getDateRangePresets, getFilterItems } from './src/components/Report/filterToolbar';
       export { getCellTypeStyle, getPrintedFilters } from './src/pages/PrintView/reportPrint';
@@ -105,7 +104,6 @@ export const {
   isCompleteFilter,
   getMappedDoc,
   getStockTransferActions,
-  findScannedPOSItem,
   getReportCellColorClass,
   getDateRangePresets,
   getFilterItems,

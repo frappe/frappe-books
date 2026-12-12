@@ -27,3 +27,22 @@ class IntegrationTestBooksDefaults(IntegrationTestCase):
 		]
 		for fieldname in ACCOUNT_TYPES:
 			self.assertEqual(link_filters[fieldname], account)
+
+	def test_cash_denominations_are_above_zero_and_listed_once(self):
+		for denominations, message in (
+			([10, 0], "at least the smallest currency unit"),
+			([10, -5], "at least the smallest currency unit"),
+			([0.004], "at least the smallest currency unit"),
+			([0.25, 0.25], "listed only once"),
+			([0.011, 0.014], "listed only once"),
+		):
+			with self.subTest(denominations=denominations):
+				defaults = frappe.get_single("Books Defaults")
+				defaults.set("pos_cash_denominations", [{"denomination": value} for value in denominations])
+				self.assertRaisesRegex(frappe.ValidationError, message, defaults.save)
+
+	def test_cash_denominations_are_saved_in_cash_units(self):
+		defaults = frappe.get_single("Books Defaults")
+		defaults.set("pos_cash_denominations", [{"denomination": 0.011}])
+		defaults.save()
+		self.assertEqual(float(defaults.pos_cash_denominations[0].denomination), 0.01)

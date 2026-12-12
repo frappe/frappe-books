@@ -25,6 +25,7 @@ def validate_transfer_rows(transfers):
 	for transfer in transfers:
 		_validate_row(transfer)
 	_validate_tracked_items(transfers)
+	_validate_stock_warehouses(transfers)
 	validate_batches(transfers)
 	validate_row_serial_numbers(transfers)
 
@@ -212,6 +213,17 @@ def _validate_tracked_items(transfers):
 	untracked = sorted({row["item_code"] for row in transfers if not items[row["item_code"]].is_stock_item})
 	if untracked:
 		frappe.throw(_("Item {0} does not track stock.").format(", ".join(untracked)))
+
+
+def _validate_stock_warehouses(transfers):
+	"""A group warehouse takes no stock, as ERPNext refuses it in transactions. Stock it held before this rule can
+	still leave it."""
+	names = {row.get("t_warehouse") for row in transfers} - {None, ""}
+	groups = frappe.get_all(
+		"Books Warehouse", filters={"name": ["in", sorted(names)], "is_group": 1}, pluck="name"
+	)
+	if groups:
+		frappe.throw(_("Warehouse {0} is a group and cannot hold stock.").format(", ".join(groups)))
 
 
 def _validate_batch(transfer, item, batch_items):

@@ -1,7 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-# import frappe
+import frappe
+from frappe import _
 from frappe.model.document import Document
 
 
@@ -21,3 +22,15 @@ class BooksWarehouse(Document):
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Books Warehouse"
+
+	def validate(self):
+		self.validate_group_conversion()
+
+	def validate_group_conversion(self):
+		"""A warehouse with stock transactions cannot become a group, as ERPNext refuses it."""
+		if self.is_new() or not self.is_group or not self.has_value_changed("is_group"):
+			return
+		if frappe.db.exists("Books Stock Ledger Entry", {"warehouse": self.name}):
+			frappe.throw(
+				_("Warehouse {0} has stock transactions and cannot be made a group.").format(self.name)
+			)

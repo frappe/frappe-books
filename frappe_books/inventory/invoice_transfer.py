@@ -5,7 +5,7 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import cstr, flt
 
-from frappe_books.accounting.money import as_decimal, in_invoice_currency, rounded
+from frappe_books.accounting.money import as_decimal, in_invoice_currency
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.inventory.serial_numbers import (
 	format_serial_numbers,
@@ -594,7 +594,7 @@ def _stock_rows(invoice) -> list[dict]:
 				"batch_no": row.batch_no,
 				"serial_no": row.serial_no,
 				"rate": as_decimal(row.rate) * exchange_rate,
-				"discount_amount": rounded(as_decimal(row.discount_amount) * exchange_rate),
+				"discount_amount": as_decimal(row.discount_amount) * exchange_rate,
 				"discount_percentage": row.discount_percentage,
 				"gst_hsn_code": row.gst_hsn_code,
 				link_field: invoice.name,

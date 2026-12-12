@@ -18,7 +18,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 ## Numbers
 
-- Rates per unit are stored to 9 decimals. A rate per unit can be less than the smallest currency unit, for example a gram of an item sold by the kilogram.
+- Rates and discounts per unit are stored to 9 decimals. A rate per unit can be less than the smallest currency unit, for example a gram of an item sold by the kilogram.
 - Exchange rates are stored to 9 decimals.
 - Amounts, totals, taxes and outstanding are stored to the currency precision.
 - Round only a final value: a value that is stored or compared. Round it to the precision of its field.

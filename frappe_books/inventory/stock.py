@@ -107,6 +107,7 @@ def populate_stock_rows(rows):
 			row.amount = rounded(row.basic_rate * as_decimal(row.transfer_qty))
 		else:
 			row.rate = field_rounded(row, "rate", row.rate)
+			row.discount_amount = field_rounded(row, "discount_amount", row.discount_amount)
 			row.amount = rounded(row.rate * as_decimal(row.qty))
 			row.stock_uom_rate = field_rounded(
 				row, "stock_uom_rate", row.rate / as_decimal(row.conversion_factor or 1)

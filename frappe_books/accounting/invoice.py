@@ -388,15 +388,16 @@ def _calculate_row(invoice, row):
 	"""ERPNext's row: the rate is the price list rate less the discount per unit, and the amount is
 	the rate times the quantity. Discounts after tax leave the rate at the price list rate.
 
-	Rates round to their fields' precision, finer than the currency, as a rate per unit can be less than
-	its smallest unit; the amount rounds to the currency."""
+	Rates and the discount per unit round to their fields' precision, finer than the currency, as a rate
+	per unit can be less than its smallest unit; the amount rounds to the currency."""
 	currency = invoice.get("currency")
 	if row.price_list_rate:
 		row.price_list_rate = field_rounded(row, "price_list_rate", row.price_list_rate)
 	price = as_decimal(row.price_list_rate)
 	percentage = as_decimal(row.discount_percentage)
 	if percentage and not invoice.discount_after_tax:
-		row.discount_amount = rounded(price * percentage / 100, currency)
+		row.discount_amount = price * percentage / 100
+	row.discount_amount = field_rounded(row, "discount_amount", row.discount_amount)
 	discount = 0 if invoice.discount_after_tax else _unit_discount(row, price)
 	rate = row.rate = row.net_rate = field_rounded(row, "rate", price - discount)
 	row.amount = row.net_amount = rounded(rate * as_decimal(row.qty), currency)
@@ -421,7 +422,7 @@ def _after_tax_row_discount(invoice, row, calculation):
 	percentage = as_decimal(row.discount_percentage)
 	if percentage:
 		discount = abs(taxed) * percentage / 100
-		row.discount_amount = rounded(discount / quantity, currency) if quantity else 0
+		row.discount_amount = field_rounded(row, "discount_amount", discount / quantity) if quantity else 0
 	else:
 		discount = as_decimal(row.discount_amount) * quantity
 	return rounded(-discount if taxed < 0 else discount, currency)
@@ -541,7 +542,7 @@ def _validate_row_discount(invoice, row):
 		frappe.throw(_("Item discount percent must be between 0 and 100."))
 	discount = as_decimal(row.discount_amount)
 	# A discount after tax is a share of the taxed amount, which can be more than the rate. A percentage of
-	# up to 100 cannot take more than the rate, though its amount is rounded to the currency.
+	# up to 100 cannot take more than the rate.
 	has_limit = not invoice.discount_after_tax and not as_decimal(row.discount_percentage)
 	if discount < 0 or (has_limit and discount > as_decimal(row.price_list_rate)):
 		frappe.throw(_("Item discount amount cannot exceed the row rate."))

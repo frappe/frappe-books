@@ -72,6 +72,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A number series prefix cannot contain `.`, `#`, `{` or `}`. The prefix and its digits fit in 140 characters.
 - An item price cannot be negative.
 - A new pricing rule starts as a price discount.
+- A custom field takes its fieldname from its label, as desktop Books makes it. When the label gives a name no database column can take, for example in Devanagari or a long Japanese label, the field gets a generated fieldname. Desktop Books takes such a name, because SQLite allows it.
 
 ## Reports
 

@@ -40,9 +40,13 @@ export function getRowSummary(
   labelledFields: string[] = []
 ): RowSummary {
   const [titleField, ...rest] = fields;
-  const amountField = getAmountField(fields);
+  const amountField = getAmountField(row, fields);
+  const amountFields = row.schema.mobileAmountFields ?? [];
   const metaFields = rest.filter(
-    (field) => field !== amountField && !isHiddenByCondition(row, field)
+    (field) =>
+      field !== amountField &&
+      !amountFields.includes(field.fieldname) &&
+      !isHiddenByCondition(row, field)
   );
   const state = amountField && getCalculatedState(row, amountField.fieldname);
   const detail =
@@ -83,10 +87,27 @@ function hasValue(row: FrappeDoc, field: Field): boolean {
   return value !== null && value !== undefined && value !== '';
 }
 
-/** The closing currency column, shown as the row's amount. */
-export function getAmountField(fields: Field[]): Field | undefined {
+/** The row's amount: the first of its schema's amount fields with a value, else the closing currency column. */
+export function getAmountField(
+  row: FrappeDoc,
+  fields: Field[]
+): Field | undefined {
+  const amountFields = row.schema.mobileAmountFields ?? [];
+  const withValue = fields.find(
+    (field) =>
+      amountFields.includes(field.fieldname) && !isZeroAmount(row, field)
+  );
+  if (withValue) {
+    return withValue;
+  }
+
   const last = fields.slice(1).at(-1);
   return last?.fieldtype === FieldTypeEnum.Currency ? last : undefined;
+}
+
+function isZeroAmount(row: FrappeDoc, field: Field): boolean {
+  const value = row.get(field.fieldname) as Money | undefined;
+  return !value || value.isZero();
 }
 
 function getMeta(row: FrappeDoc, fields: Field[], labelled: string[]) {

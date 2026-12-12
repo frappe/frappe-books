@@ -59,6 +59,8 @@ export interface Presentation {
   tableFields?: string[];
   /** A phone row's fields, title first and amount last, where they differ from `tableFields`. */
   mobileTableFields?: string[];
+  /** Fields that may hold a phone row's amount, like a journal row's debit or credit; the first with a value is shown. */
+  mobileAmountFields?: string[];
   /** The field a phone row shows under its amount, labelled. */
   mobileRowDetail?: string;
   /** Phone row fields shown with their labels, like a reference's Outstanding; the amount's label goes under it. */
@@ -175,6 +177,7 @@ export function toSchema(
     create: presentation.create,
     fileFields: presentation.fileFields,
     mobileTableFields: presentation.mobileTableFields,
+    mobileAmountFields: presentation.mobileAmountFields,
     mobileRowDetail: presentation.mobileRowDetail,
     mobileLabelledFields: presentation.mobileLabelledFields,
     formColumns: presentation.formColumns,

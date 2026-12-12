@@ -10,10 +10,14 @@ export class JournalEntryAccount extends FrappeDoc {
       account: { groupBy: 'root_type', create: false },
       party_type: { options: PARTY_TYPE_OPTIONS },
     },
-    // A phone row names the side of each amount.
+    // A phone row shows the side that has the amount, and names it.
     mobileTableFields: [
       'account',
       'party',
+      'debit_in_account_currency',
+      'credit_in_account_currency',
+    ],
+    mobileAmountFields: [
       'debit_in_account_currency',
       'credit_in_account_currency',
     ],

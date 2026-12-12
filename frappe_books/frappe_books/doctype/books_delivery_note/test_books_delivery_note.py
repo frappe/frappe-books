@@ -298,6 +298,16 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "exceed the quantity of 3"):
 			self._make_delivery_note(item, quantity=-2, rate=25, return_against=shipment.name)
 
+	def test_a_return_takes_stock_back_to_the_warehouse_its_row_left(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=1, rate=10)
+		shipment = self._make_delivery_note(item, quantity=1, rate=25)
+		shipment.submit()
+		credit = make_return(shipment.name)
+		credit.items[0].warehouse = make_warehouse("Other Shelf").name
+
+		self.assertRaisesRegex(frappe.ValidationError, "must use warehouse Stores", credit.insert)
+
 	def test_return_takes_back_only_the_shipped_batch_quantity(self):
 		item, _cogs, _stock = self._tracked_item(has_batch_no=1)
 		batches = [make_batch(item.name), make_batch(item.name)]

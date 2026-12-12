@@ -452,6 +452,30 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 
 		self.assertEqual(made_transfer(credit_note).return_against, units.name)
 
+	def test_return_takes_stock_back_to_the_warehouse_it_left(self):
+		invoice, item = self._sales_invoice(make_auto_stock_transfer=1)
+		invoice.submit()
+		other = make_warehouse("Other Shelf").name
+		frappe.db.set_single_value("Books Defaults", "delivery_note_location", other)
+
+		credit_note = make_sales_return(invoice.name)
+		credit_note.make_auto_stock_transfer = 1
+		credit_note.insert().submit()
+
+		self.assertEqual(stock_quantity(item, "Stores"), 5)
+		self.assertEqual(stock_quantity(item, other), 0)
+
+	def test_return_needs_no_default_warehouse_for_the_stock_it_takes_back(self):
+		invoice, item = self._sales_invoice(make_auto_stock_transfer=1)
+		invoice.submit()
+		frappe.db.set_single_value("Books Defaults", "delivery_note_location", None)
+
+		credit_note = make_sales_return(invoice.name)
+		credit_note.make_auto_stock_transfer = 1
+		credit_note.insert().submit()
+
+		self.assertEqual(stock_quantity(item, "Stores"), 5)
+
 	def test_delivery_note_of_a_return_takes_back_one_delivery_note_at_a_time(self):
 		invoice, _item = self._sales_invoice()
 		shipments = self._ship_one_at_a_time(invoice)

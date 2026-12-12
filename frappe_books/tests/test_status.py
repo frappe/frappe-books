@@ -2,6 +2,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import nowdate
 
+from frappe_books.patches import store_returned_invoice_status
 from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	make_account,
@@ -49,14 +50,25 @@ class IntegrationTestDocumentStatus(IntegrationTestCase):
 		self.assertEqual(self.invoice.db_get("status"), "Partly Paid")
 		self.assertEqual(final.db_get("status"), "Cancelled")
 
-	def test_returns_mark_both_invoices(self):
+	def test_a_fully_returned_invoice_shows_what_it_owes(self):
 		self.invoice.submit()
 		credit_note = map_return(self.invoice.doctype, self.invoice.name).insert().submit()
 		self.assertEqual(credit_note.db_get("status"), "Return")
-		self.assertEqual(self.invoice.db_get("status"), "Credit Note Issued")
+		# A fully returned invoice still owes its total until it is settled, as in ERPNext.
+		self.assertEqual(self.invoice.db_get("status"), "Unpaid")
 
 		credit_note.cancel()
 		self.assertEqual(credit_note.db_get("status"), "Cancelled")
+		self.assertEqual(self.invoice.db_get("status"), "Unpaid")
+
+	def test_patch_stores_the_status_of_invoices_with_a_return_again(self):
+		self.invoice.submit()
+		map_return(self.invoice.doctype, self.invoice.name).insert().submit()
+		# Before the patch, a fully returned invoice showed the return.
+		self.invoice.db_set("status", "Credit Note Issued", update_modified=False)
+
+		store_returned_invoice_status.execute()
+
 		self.assertEqual(self.invoice.db_get("status"), "Unpaid")
 
 	def test_a_partly_returned_invoice_shows_what_it_owes_until_settled(self):

@@ -183,12 +183,11 @@ class IntegrationTestDocumentActions(IntegrationTestCase):
 	def test_partial_and_full_return_flags_for_sales_and_purchases(self):
 		payable = make_account("Return Payable", root_type="Liability", account_type="Payable")
 		supplier = make_supplier(payable.name)
-		for doctype, party, account, item_account, returned in (
-			("Books Sales Invoice", self.party.name, self.receivable.name, self.income.name, "Credit"),
-			("Books Purchase Invoice", supplier.name, payable.name, self.expense.name, "Debit"),
+		for doctype, party, account, item_account in (
+			("Books Sales Invoice", self.party.name, self.receivable.name, self.income.name),
+			("Books Purchase Invoice", supplier.name, payable.name, self.expense.name),
 		):
 			with self.subTest(doctype=doctype):
-				returned = f"{returned} Note Issued"
 				invoice = make_invoice(
 					doctype, party, account, self.item.name, item_account, make_auto_payment=0
 				)
@@ -205,7 +204,8 @@ class IntegrationTestDocumentActions(IntegrationTestCase):
 				remaining = map_return(doctype, invoice.name)
 				remaining.items[0].qty = -1
 				remaining.insert().submit()
-				self.assertEqual(invoice.db_get("status"), returned)
+				# A fully returned invoice shows what it owes until it is settled.
+				self.assertEqual(invoice.db_get("status"), "Unpaid")
 				self.assertEqual(invoice.db_get("is_fully_returned"), 1)
 				remaining.cancel()
 				self.assertEqual(invoice.db_get("status"), "Unpaid")

@@ -248,8 +248,6 @@ def expected_statuses(invoice, outstanding, total):
 	returned = {"Credit Note Issued", "Debit Note Issued"}
 	if not outstanding:
 		return {"Paid", *returned}
-	if invoice.is_fully_returned:
-		return returned
 	return {"Unpaid"} if outstanding == total else {"Partly Paid"}
 
 

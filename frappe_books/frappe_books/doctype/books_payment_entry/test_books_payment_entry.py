@@ -14,6 +14,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_op
 )
 from frappe_books.patches import link_realised_taxes_to_invoices
 from frappe_books.returns import map_return
+from frappe_books.status import RETURN_ISSUED
 from frappe_books.tests.accounting import (
 	ensure_user,
 	ledger_entries,
@@ -214,6 +215,64 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Allocated amounts must be greater than zero"):
 			refund.insert()
 
+	def test_a_payment_nets_an_invoice_with_its_own_return(self):
+		supplier = make_supplier(self.payable.name)
+		purchase = make_invoice(
+			"Books Purchase Invoice",
+			supplier.name,
+			self.payable.name,
+			self.item.name,
+			self.expense.name,
+			make_auto_payment=0,
+		).submit()
+		for invoice, account, payment_type in (
+			(self.invoice, self.receivable, "Receive"),
+			(purchase, self.payable, "Pay"),
+		):
+			with self.subTest(doctype=invoice.doctype):
+				# 180 owed less a return of 90, settled by one payment of 90.
+				note = self._partial_return(invoice)
+				payment = self._netting_payment(invoice, note, account, payment_type).insert()
+				self.assertEqual([row.outstanding_amount for row in payment.references], [180, -90])
+				payment.submit()
+
+				self.assertEqual(
+					(invoice.db_get("outstanding_amount"), note.db_get("outstanding_amount")), (0, 0)
+				)
+				self.assertEqual(invoice.db_get("status"), RETURN_ISSUED[invoice.doctype])
+				self.assertEqual(abs(self._balance(account)), 0)
+
+				payment.cancel()
+				self.assertEqual(
+					(invoice.db_get("outstanding_amount"), note.db_get("outstanding_amount")),
+					(invoice.outstanding_amount, note.outstanding_amount),
+				)
+				note.cancel()
+
+	def test_a_netting_payment_moves_the_tax_its_return_takes_back(self):
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		# 198 with 18 tax; the return takes back 99 with 9 tax.
+		invoice = self._taxed_invoice(unrealised, realised, discount_after_tax=0)
+		note = self._partial_return(invoice)
+
+		self._netting_payment(invoice, note, self.receivable, "Receive").insert().submit()
+
+		self.assertEqual(self._balance(unrealised), 0)
+		self.assertEqual(self._balance(realised), Decimal("9"))
+
+	def test_a_netting_payment_must_settle_more_than_it_nets_off(self):
+		note = self._partial_return(self.invoice)
+		payment = self._netting_payment(self.invoice, note, self.receivable, "Receive")
+		payment.references[0].allocated_amount = 50
+		with self.assertRaisesRegex(frappe.ValidationError, "must add up to more than zero"):
+			payment.insert()
+
+		payment = self._netting_payment(self.invoice, note, self.receivable, "Receive")
+		payment.references[1].allocated_amount = 90
+		with self.assertRaisesRegex(frappe.ValidationError, "must be a Pay payment"):
+			payment.insert()
+
 	def test_number_series_cannot_change_after_insert(self):
 		payment = self._payment(self.invoice).insert()
 		payment.naming_series = make_number_series("PaymentEntry")
@@ -235,7 +294,22 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		payment = self._payment(self.invoice)
 		payment.append("references", payment.references[0].as_dict(no_default_fields=True))
 		payment.paid_amount = 360
-		with self.assertRaisesRegex(frappe.ValidationError, "exceeds the invoice outstanding amount"):
+		with self.assertRaisesRegex(frappe.ValidationError, "Row #2: Duplicate entry in References"):
+			payment.insert()
+
+	def test_an_invoice_cannot_net_against_itself(self):
+		# 10 received as 100 settled and 90 taken back on the same invoice.
+		payment = self._payment(self.invoice, paid_amount=10)
+		payment.references[0].allocated_amount = 100
+		payment.append(
+			"references",
+			{
+				"reference_doctype": self.invoice.doctype,
+				"reference_name": self.invoice.name,
+				"allocated_amount": -90,
+			},
+		)
+		with self.assertRaisesRegex(frappe.ValidationError, "Row #2: Duplicate entry in References"):
 			payment.insert()
 
 	def test_accounts_must_differ(self):
@@ -367,7 +441,8 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		payment.preview()
 		self.assertEqual(payment.references[0].allocated_amount, 100)
 
-		payment.append("references", {"reference_name": self.invoice.name, "allocated_amount": 180})
+		other = self._submitted_invoice()
+		payment.append("references", {"reference_name": other.name, "allocated_amount": 180})
 		payment.preview()
 		self.assertEqual([row.allocated_amount for row in payment.references], [100, 180])
 
@@ -824,6 +899,35 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 	def _supplier_payment(self, invoice, paid_amount=None):
 		return self._payment(
 			invoice, paid_amount, payment_type="Pay", paid_from=self.cash.name, paid_to=self.payable.name
+		)
+
+	def _partial_return(self, invoice):
+		"""A submitted return of one of the invoice's two units."""
+		note = map_return(invoice.doctype, invoice.name)
+		note.items[0].qty = -1
+		return note.insert().submit()
+
+	def _netting_payment(self, invoice, note, account, payment_type):
+		"""A payment of what the invoice owes less what its return owes back."""
+		cash, party = ("paid_to", "paid_from") if payment_type == "Receive" else ("paid_from", "paid_to")
+		owed, owed_back = (abs(Decimal(str(doc.outstanding_amount))) for doc in (invoice, note))
+		references = [(invoice, owed), (note, -owed_back)]
+		return frappe.get_doc(
+			{
+				"doctype": "Books Payment Entry",
+				"party_type": invoice.party_type,
+				"party": invoice.party,
+				"posting_date": nowdate(),
+				"payment_type": payment_type,
+				cash: self.cash.name,
+				party: account.name,
+				"mode_of_payment": "Cash",
+				"paid_amount": owed - owed_back,
+				"references": [
+					{"reference_doctype": row.doctype, "reference_name": row.name, "allocated_amount": amount}
+					for row, amount in references
+				],
+			}
 		)
 
 	def _balance(self, account):

@@ -225,6 +225,19 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, message):
 			make_journal_entry(credit)
 
+	def test_a_receivable_or_payable_row_needs_a_party(self):
+		receivable = make_account("Test Debtors", account_type="Receivable")
+		message = (
+			f"Row 1: Party Type and Party is required for Receivable / Payable account {receivable.name}"
+		)
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			make_journal_entry(
+				[
+					{"account": receivable.name, "debit_in_account_currency": 40},
+					{"account": self.equity.name, "credit_in_account_currency": 40},
+				]
+			)
+
 	def test_preview_fills_the_default_series_without_saving(self):
 		series = make_number_series("JournalEntry")
 		frappe.db.set_single_value("Books Defaults", "journal_entry_number_series", series)

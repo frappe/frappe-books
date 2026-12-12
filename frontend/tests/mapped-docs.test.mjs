@@ -116,8 +116,8 @@ function isWhitelisted(method) {
   const path = method.split('.');
   const name = path.pop();
   const file = new URL(`../../${path.join('/')}.py`, import.meta.url);
-  return readFileSync(file, 'utf8').includes(
-    `@frappe.whitelist()\ndef ${name}(`
+  return new RegExp(`@frappe\\.whitelist\\([^)]*\\)\\ndef ${name}\\(`).test(
+    readFileSync(file, 'utf8')
   );
 }
 

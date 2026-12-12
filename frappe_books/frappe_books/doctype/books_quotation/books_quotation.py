@@ -6,6 +6,8 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 
 from frappe_books.accounting.invoice import InvoiceController
+from frappe_books.accounting.money import company_currency
+from frappe_books.frappe_books.doctype.books_lead.books_lead import make_customer
 
 
 class BooksQuotation(InvoiceController):
@@ -82,7 +84,7 @@ class BooksQuotation(InvoiceController):
 			frappe.get_doc("Books Lead", self.party_name).update_status()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def make_sales_invoice(source_name: str):
 	return get_mapped_doc(
 		"Books Quotation",
@@ -90,12 +92,49 @@ def make_sales_invoice(source_name: str):
 		{
 			"Books Quotation": {
 				"doctype": "Books Sales Invoice",
-				"validation": {"docstatus": ["=", 1], "quotation_to": ["=", "Books Customer"]},
-				"field_map": {"party_name": "customer"},
+				"validation": {"docstatus": ["=", 1]},
 				"field_no_map": ["naming_series"],
 			},
 			"Books Quotation Item": {"doctype": "Books Sales Invoice Item"},
 			"Books Sales Taxes and Charges": {"doctype": "Books Sales Taxes and Charges"},
 		},
-		postprocess=lambda _quote, invoice: invoice.fill_mapped_values(),
+		postprocess=_set_invoice,
 	)
+
+
+def _set_invoice(quote, invoice):
+	invoice.customer = _customer_of(quote)
+	frappe.has_permission("Books Customer", "read", invoice.customer, throw=True)
+	_validate_customer_currency(quote, invoice.customer)
+	invoice.fill_mapped_values()
+
+
+def _validate_customer_currency(quote, customer):
+	"""Refuse a customer who bills in another currency, as quoted charges and discounts would not convert."""
+	currency = frappe.db.get_value("Books Customer", customer, "default_currency") or company_currency()
+	if currency != quote.currency:
+		frappe.throw(
+			_("Customer {0} bills in {1}, but quotation {2} is in {3}. Make a new quotation in {1}.").format(
+				customer, currency, quote.name, quote.currency
+			)
+		)
+
+
+def _customer_of(quote):
+	"""The quote's customer. A lead's quote goes to the lead's customer, made first if missing, as in ERPNext."""
+	if quote.quotation_to == "Books Customer":
+		return quote.party_name
+	customer = frappe.db.get_value("Books Customer", {"lead_name": quote.party_name})
+	return customer or _make_lead_customer(quote.party_name)
+
+
+def _make_lead_customer(lead):
+	"""Make the lead's customer, unless a customer of its name is not the lead's."""
+	customer = make_customer(lead)
+	if frappe.db.exists("Books Customer", customer.name):
+		frappe.throw(
+			_(
+				"Customer {0} already exists and is not linked to lead {1}. Rename the lead or that customer, then try again."
+			).format(customer.name, lead)
+		)
+	return customer.insert().name

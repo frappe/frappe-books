@@ -811,9 +811,15 @@ test('a submitted quote makes a Frappe-backed sales invoice from its mapper', as
   }));
 
   assert.equal(makeInvoice.condition(quote), true);
-  // The mapper invoices only customers, not leads.
+  // A lead's quote bills the lead's customer, which the server makes if missing.
   quote.quotation_to = 'Books Lead';
-  assert.equal(makeInvoice.condition(quote), false);
+  assert.equal(makeInvoice.condition(quote), true);
+  // Only a submitted quote is invoiced.
+  assert.equal(makeInvoice.condition(newInvoice('Quotation')), false);
+  assert.equal(
+    makeInvoice.condition(newInvoice('Quotation', { docstatus: 2 })),
+    false
+  );
   quote.quotation_to = 'Books Customer';
   const invoice = await getMappedDoc(
     quote,

@@ -140,9 +140,9 @@ export function getMakeInvoiceAction(
     label: isPurchase ? fyo.t`Purchase Invoice` : fyo.t`Sales Invoice`,
     group: fyo.t`Create`,
     condition: (doc: FrappeDoc) => {
-      // Quotes to leads are not invoiced.
+      // A lead's quote bills the lead's customer, which the server makes if missing.
       if (schemaName === ModelNameEnum.Quotation) {
-        return doc.isSubmitted && doc.quotation_to === 'Books Customer';
+        return doc.isSubmitted;
       }
 
       // A transfer made from an invoice is fully billed, and a fully returned one has nothing to bill.

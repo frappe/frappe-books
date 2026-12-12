@@ -52,6 +52,29 @@ function setSettings({ accounting = {}, inventory = {}, defaults = {} } = {}) {
   fyo.singles.Defaults = defaults;
 }
 
+test('a duplicated invoice or journal entry is dated today, as in ERPNext', async () => {
+  const today = new Date().toDateString();
+  for (const schemaName of ['SalesInvoice', 'JournalEntry']) {
+    const doc = newFrappeDoc(schemaName, {
+      posting_date: new Date(2026, 2, 12),
+    });
+
+    const copy = await doc.duplicate();
+    assert.equal(copy.posting_date.toDateString(), today, schemaName);
+  }
+});
+
+test("a duplicate sends its new date as edited, so the server takes that date's exchange rate", async () => {
+  const doc = newFrappeDoc('SalesInvoice', {
+    posting_date: new Date(2026, 2, 12),
+    conversion_rate: 1.25,
+  });
+
+  const copy = await doc.duplicate();
+  assert.ok(copy.getChanged().includes('posting_date'));
+  assert.ok(copy._preview.isDue, 'a save previews the new date first');
+});
+
 test('a new sales invoice shows the fields it showed, in its sections', () => {
   setSettings();
   assert.deepEqual(getLayout(newInvoice('SalesInvoice')), {

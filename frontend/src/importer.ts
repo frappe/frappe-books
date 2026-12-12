@@ -125,6 +125,9 @@ export class Importer {
    */
   templateFieldKeysByHeader: Map<string, string>;
 
+  /** The same, by lowercased header, for a header whose case differs; an ambiguous one is left out. */
+  templateFieldKeysByFoldedLabel: Map<string, string>;
+
   /**
    * Maps template field keys to the headers used in generated CSV files.
    */
@@ -177,9 +180,10 @@ export class Importer {
       this.templateFieldsPicked.set(f.fieldKey, true);
     });
 
-    const { fieldKeysByHeader, headersByFieldKey } =
+    const { fieldKeysByHeader, fieldKeysByFoldedLabel, headersByFieldKey } =
       getTemplateHeaderMaps(templateFields);
     this.templateFieldKeysByHeader = fieldKeysByHeader;
+    this.templateFieldKeysByFoldedLabel = fieldKeysByFoldedLabel;
     this.templateHeadersByFieldKey = headersByFieldKey;
   }
 
@@ -630,9 +634,14 @@ export class Importer {
 
   /** The template field that a field key, a list export's key or a header names. */
   getFieldKey(value: string): string | undefined {
-    return this.templateFieldsMap.has(value)
-      ? value
-      : this.templateFieldKeysByHeader.get(value);
+    if (this.templateFieldsMap.has(value)) {
+      return value;
+    }
+
+    return (
+      this.templateFieldKeysByHeader.get(value) ??
+      this.templateFieldKeysByFoldedLabel.get(value.toLowerCase())
+    );
   }
 
   addRow() {
@@ -700,8 +709,10 @@ function getTemplateHeaderMaps(fields: TemplateField[]) {
     headersByFieldKey.set(field.fieldKey, header);
   }
 
+  // Only labels match in any case; a key in another case is a value, not a header.
+  const fieldKeysByFoldedLabel = foldCase(fieldKeysByHeader);
   setCsvKeys(fieldKeysByHeader, fields);
-  return { fieldKeysByHeader, headersByFieldKey };
+  return { fieldKeysByHeader, fieldKeysByFoldedLabel, headersByFieldKey };
 }
 
 /** A list export's CSV names its columns by key, e.g. `SalesInvoice.numberSeries`. */
@@ -715,6 +726,24 @@ function setCsvKeys(
       fieldKeysByHeader.set(key, field.fieldKey);
     }
   }
+}
+
+/** Field keys by lowercased header, leaving out a lowercased header that names two fields. */
+export function foldCase(
+  fieldKeysByHeader: Map<string, string>
+): Map<string, string> {
+  const folded = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const [header, fieldKey] of fieldKeysByHeader) {
+    const key = header.toLowerCase();
+    if (folded.has(key) && folded.get(key) !== fieldKey) {
+      ambiguous.add(key);
+    }
+    folded.set(key, fieldKey);
+  }
+
+  ambiguous.forEach((key) => folded.delete(key));
+  return folded;
 }
 
 function getTemplateFields(schemaName: string): TemplateField[] {

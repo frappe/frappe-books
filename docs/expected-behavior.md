@@ -58,6 +58,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A shift closing has a row for every mode of payment that the shift opened with or took.
 - An open shift that took payments cannot be cancelled. Close it.
 - A refund cannot be more than the return owes.
+- A POS sale is in the company currency. A customer who buys in another currency is billed outside the POS, as Books has no payments in the party currency.
 - A new sale starts for the POS customer.
 
 ## Masters and settings

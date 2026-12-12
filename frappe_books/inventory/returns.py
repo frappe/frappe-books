@@ -7,6 +7,7 @@ from frappe.utils import flt
 from frappe_books.accounting.money import as_decimal
 from frappe_books.inventory.serial_numbers import serial_numbers_in
 from frappe_books.returns import (
+	RETURN_LINK_FIELDS,
 	locked_original,
 	returned_rows,
 	validate_return_party,
@@ -24,6 +25,7 @@ def validate_transfer_return(transfer):
 		frappe.throw(_("A return cannot be dated before its original {0}.").format(original.name))
 	returned = returned_rows(original, exclude=transfer.name, for_update=transfer.docstatus == 1)
 	validate_returned_rows(original, returned, transfer.items)
+	_validate_warehouses(original, transfer.items)
 
 
 def _validate_serial_numbers_exist(transfer):
@@ -37,6 +39,20 @@ def _validate_serial_numbers_exist(transfer):
 	)
 	if missing := sorted(serial_numbers - set(existing)):
 		frappe.throw(_("Serial number {0} does not exist.").format(", ".join(missing)))
+
+
+def _validate_warehouses(original, rows):
+	"""A return row linked to an original row moves its stock back through that row's warehouse."""
+	link_field = RETURN_LINK_FIELDS[original.doctype]
+	warehouses = {row.name: row.warehouse for row in original.items}
+	for row in rows:
+		warehouse = warehouses.get(row.get(link_field))
+		if warehouse and row.warehouse != warehouse:
+			frappe.throw(
+				_("Row #{0}: A return of {1} must use warehouse {2}, as its original row does.").format(
+					row.idx, row.item_code, warehouse
+				)
+			)
 
 
 def update_returned_percent(transfer):

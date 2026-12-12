@@ -350,7 +350,6 @@ def _create_auto_transfer(invoice) -> bool:
 	rows = _stock_rows(invoice)
 	if not rows:
 		return False
-	warehouse = _stock_location(invoice)
 	for return_against, transfer_rows in _transfer_groups(invoice, rows):
 		transfer = frappe.get_doc(
 			{
@@ -359,7 +358,7 @@ def _create_auto_transfer(invoice) -> bool:
 				"posting_date": invoice.posting_date,
 				"posting_time": invoice.posting_time,
 				"return_against": return_against,
-				"items": [{**row, "warehouse": warehouse} for row in transfer_rows],
+				"items": _located_rows(invoice, transfer_rows),
 			}
 		).insert(ignore_permissions=True)
 		transfer.submit()
@@ -543,7 +542,7 @@ def _transfer_pending_stock(invoice, transfer):
 	warehouse = default_location(invoice)
 	# A return reverses one transfer; the stock it takes back to the others is mapped once this one is in.
 	transfer.return_against, rows = _transfer_groups(invoice, rows)[0]
-	transfer.set("items", [{**row, "warehouse": warehouse} for row in rows])
+	transfer.set("items", [{"warehouse": warehouse, **row} for row in rows])
 	transfer.calculate()
 
 
@@ -591,6 +590,7 @@ def _returnable(original, name):
 			key=(row.item_code, row.batch_no or ""),
 			invoice_row=row.get(source_field) or billing_rows.get(row.name),
 			left=left[row.name],
+			warehouse=row.warehouse,
 			serials=[serial for serial in parse_serial_numbers(row.serial_no) if serial not in taken],
 		)
 		for row in transfer.items
@@ -619,7 +619,8 @@ def _split_return_row(row, originals, invoice_row):
 			serials = source.serials[: int(count)]
 		if not count:
 			continue
-		parts.append((original.name, _return_part(row, count, serials, {original.link_field: source.name})))
+		link = {original.link_field: source.name, "warehouse": source.warehouse}
+		parts.append((original.name, _return_part(row, count, serials, link)))
 		source.left -= count
 		source.serials = [serial for serial in source.serials if serial not in serials]
 		listed = [serial for serial in listed if serial not in serials]
@@ -637,6 +638,14 @@ def _return_part(row, stock_qty, serials, link):
 		"stock_qty": -stock_qty,
 		"serial_no": format_serial_numbers(serials),
 	}
+
+
+def _located_rows(invoice, rows):
+	"""Move each row through the warehouse of the original row it returns, else the default location."""
+	if all(row.get("warehouse") for row in rows):
+		return rows
+	warehouse = _stock_location(invoice)
+	return [{"warehouse": warehouse, **row} for row in rows]
 
 
 def _stock_location(invoice) -> str:

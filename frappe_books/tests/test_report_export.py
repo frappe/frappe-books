@@ -31,18 +31,21 @@ class IntegrationTestReportExport(IntegrationTestCase):
 			}
 		).insert(ignore_links=True)
 
-	def test_a_report_file_gives_amounts_to_the_currency_precision_and_types_by_books_name(self):
+	def test_a_report_file_gives_amounts_to_the_currency_precision_and_types_by_label(self):
 		filters = {**FILTERS, "account": self.cash.name, "voucher_type": "Books Journal Entry"}
 
 		with self.change_settings("System Settings", currency_precision="0"):
 			data = json.loads(export_report("Books General Ledger", filters, "json", "general-ledger"))
 			lines = list(csv.reader(StringIO(export_report("Books General Ledger", filters, "csv"))))
+		party_filters = {**FILTERS, "party_type": "Books Customer"}
+		party_data = json.loads(export_report("Books General Ledger", party_filters, "json"))
 
-		entry = next(row for row in data["rows"] if row["Ref Type"] == "JournalEntry")
-		self.assertEqual((entry["Debit"], data["filters"]["voucher_type"]), ("13", "JournalEntry"))
+		entry = next(row for row in data["rows"] if row["Ref Type"] == "Journal Entry")
+		self.assertEqual((entry["Debit"], data["filters"]["voucher_type"]), ("13", "Journal Entry"))
 		self.assertEqual(data["reportName"], "general-ledger")
+		self.assertEqual(party_data["filters"]["party_type"], "Customer")
 		header = lines[0]
-		row = next(line for line in lines if "JournalEntry" in line)
+		row = next(line for line in lines if "Journal Entry" in line)
 		self.assertEqual(row[header.index("Debit")], "13")
 
 	def test_a_report_file_keeps_the_decimals_amounts_show_with(self):
@@ -51,7 +54,7 @@ class IntegrationTestReportExport(IntegrationTestCase):
 		with self.change_settings("System Settings", currency_precision="2"):
 			lines = list(csv.reader(StringIO(export_report("Books General Ledger", filters, "csv"))))
 
-		self.assertIn("12.50", next(line for line in lines if "JournalEntry" in line))
+		self.assertIn("12.50", next(line for line in lines if "Journal Entry" in line))
 
 	def test_a_csv_file_writes_negative_amounts_as_numbers(self):
 		self.cash_entry(credit=20, posting_date="2047-01-06")

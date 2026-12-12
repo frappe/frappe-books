@@ -169,10 +169,11 @@ def account_balance(account, date):
 
 
 def validate_leaf_accounts(accounts):
+	"""Refuse missing and group accounts; return each account's group flag and type, by name."""
 	rows = frappe.get_all(
 		"Books Account",
 		filters={"name": ["in", list(accounts)]},
-		fields=["name", "is_group"],
+		fields=["name", "is_group", "account_type"],
 	)
 	account_map = {row.name: row for row in rows}
 	for account in accounts:
@@ -180,6 +181,7 @@ def validate_leaf_accounts(accounts):
 			frappe.throw(_("Account {0} does not exist.").format(account))
 		if account_map[account].is_group:
 			frappe.throw(_("Group account {0} cannot receive a posting.").format(account))
+	return account_map
 
 
 def _posting_date(voucher):

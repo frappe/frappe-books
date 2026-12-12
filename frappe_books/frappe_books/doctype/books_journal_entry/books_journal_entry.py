@@ -80,13 +80,13 @@ class BooksJournalEntry(SeriesNamingMixin, Document):
 	def validate(self):
 		if len(self.accounts) < 2:
 			frappe.throw(_("Journal entry requires at least two account rows."))
-		validate_leaf_accounts({row.account for row in self.accounts})
+		accounts = validate_leaf_accounts({row.account for row in self.accounts})
 		_validate_stock_accounts(self)
 		validate_number_sizes(self)
 		for row in self.accounts:
 			_set_amounts(row)
 			_validate_amounts(row)
-			_validate_party(row)
+			_validate_party(row, accounts[row.account].account_type)
 		self.total_debit = sum((as_decimal(row.debit) for row in self.accounts), as_decimal(0))
 		self.total_credit = sum((as_decimal(row.credit) for row in self.accounts), as_decimal(0))
 		if self.total_debit == 0:
@@ -133,16 +133,23 @@ def _validate_stock_accounts(doc):
 			frappe.throw(_("Account: {0} can only be updated via Stock Transactions").format(account))
 
 
-def _validate_party(row):
-	"""A row's party is optional; when set, it is a customer or supplier that suits a receivable or payable."""
+def _validate_party(row, account_type):
+	"""A receivable or payable row needs a party, as ERPNext requires; a party is a customer or supplier
+	that suits its account."""
+	is_party_account = account_type in PARTY_ACCOUNT_TYPES.values()
 	if not (row.party_type or row.party):
+		if is_party_account:
+			frappe.throw(
+				_("Row {0}: Party Type and Party is required for Receivable / Payable account {1}").format(
+					row.idx, row.account
+				)
+			)
 		return
 	if row.party_type not in PARTY_ACCOUNT_TYPES:
 		frappe.throw(_("Row {0}: Party Type must be Customer or Supplier.").format(row.idx))
 	if not row.party:
 		frappe.throw(_("Row {0}: Party is mandatory.").format(row.idx))
-	account_type = frappe.get_cached_value("Books Account", row.account, "account_type")
-	if account_type in PARTY_ACCOUNT_TYPES.values() and account_type != PARTY_ACCOUNT_TYPES[row.party_type]:
+	if is_party_account and account_type != PARTY_ACCOUNT_TYPES[row.party_type]:
 		frappe.throw(
 			_("Row {0}: Account {1} and Party Type {2} have different account types").format(
 				row.idx, row.account, _(row.party_type.removeprefix("Books "))

@@ -142,7 +142,8 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 			row.amount = rounded(row.amount)
 
 	def settle_only_reference(self):
-		"""In the form, a payment's only reference takes all it settles, as the Books app kept them equal.
+		"""In the form, a payment's only reference takes all it settles, up to what its invoice owes, as a
+		save allocates it; the rest stays unallocated, as in ERPNext.
 
 		A write-off that would settle more than the invoice owes comes off the paid amount, as in the Books app.
 		"""
@@ -153,7 +154,8 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		excess = self.party_amount - outstanding
 		if row.reference_name and excess > 0 and as_decimal(self.paid_amount) <= outstanding:
 			self.paid_amount = rounded(as_decimal(self.paid_amount) - excess)
-		row.allocated_amount = rounded(self.party_amount)
+		allocated = min(self.party_amount, outstanding) if row.reference_name else self.party_amount
+		row.allocated_amount = rounded(allocated)
 
 	def set_missing_values(self):
 		"""Fill the party, payment type, accounts and amounts the way the Books app does while editing."""
@@ -334,7 +336,8 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 
 
 def validate_reference_allocations(payment):
-	"""No invoice may be referenced twice, nor take more than it owes, either way, as ERPNext checks each row."""
+	"""No invoice may be referenced twice, nor take more than it owes, either way, as ERPNext checks each row;
+	one that owes nothing must go."""
 	references = set()
 	for row in payment.references:
 		key = (row.reference_doctype, row.reference_name)
@@ -342,6 +345,10 @@ def validate_reference_allocations(payment):
 			frappe.throw(_("Row #{0}: Duplicate entry in References {1} {2}").format(row.idx, *key))
 		references.add(key)
 		allocated, outstanding = as_decimal(row.allocated_amount), as_decimal(row.outstanding_amount)
+		if row.reference_name and not outstanding:
+			frappe.throw(
+				_("Row #{0}: Invoice {1} is already settled. Remove it.").format(row.idx, row.reference_name)
+			)
 		if row.reference_name and abs(allocated) > abs(outstanding):
 			frappe.throw(
 				_("Row #{0}: Allocated Amount cannot be greater than outstanding amount.").format(row.idx)

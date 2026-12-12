@@ -12,6 +12,7 @@
       :series-config="chartData.seriesConfig"
       :x-axis="chartData.xAxis"
       :y-axis="chartData.yAxis"
+      :echart-options="axisChartOptions"
     >
       <template #empty>
         <span class="text-p-sm text-ink-gray-5">

@@ -58,6 +58,13 @@ export default defineComponent({
     axisLabels() {
       return getAxisLabels(this.locale, this.isMobile);
     },
+    /**
+     * frappe-ui's grid fits the x labels to an 11px line, which cuts off
+     * their descenders; leave room under them until frappe-ui does.
+     */
+    axisChartOptions() {
+      return { grid: { bottom: 4 } };
+    },
     /** Amounts short enough for a small space, e.g. "₹ 1.2L". */
     compactCurrency(): (value: number) => string {
       const currency =

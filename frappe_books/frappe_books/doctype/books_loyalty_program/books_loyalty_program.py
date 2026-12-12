@@ -59,9 +59,18 @@ class BooksLoyaltyProgram(Document):
 		self.status = program_status(self)
 
 	def validate_tiers(self):
-		minimums = [as_decimal(row.min_spent) for row in self.collection_rules]
+		minimums = _minimums(self)
 		if len(minimums) != len(set(minimums)):
 			frappe.throw(_("Each loyalty tier must have a unique minimum spend."))
 		for row in self.collection_rules:
 			if as_decimal(row.collection_factor) < 0 or as_decimal(row.min_spent) < 0:
 				frappe.throw(_("Loyalty tier values cannot be negative."))
+		# As ERPNext: every customer in the program is in a tier from their first sale. A program saved
+		# before this rule keeps its tiers until they change, so it can still be disabled.
+		before = self.get_doc_before_save()
+		if minimums and minimums[0] != 0 and (not before or _minimums(before) != minimums):
+			frappe.throw(_("The lowest loyalty tier must have a minimum spend of 0."))
+
+
+def _minimums(program):
+	return sorted(as_decimal(row.min_spent) for row in program.collection_rules)

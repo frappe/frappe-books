@@ -116,6 +116,36 @@ class IntegrationTestFeatureSwitches(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, f"Loyalty Point Program {OFF}"):
 			self.party.save()
 
+	def test_records_need_their_features(self):
+		new_price_list = {
+			"doctype": "Books Price List",
+			"price_list_name": unique_name("Price List"),
+			"selling": 1,
+		}
+		price_list = frappe.get_doc(new_price_list).insert()
+		rule = {
+			"doctype": "Books Pricing Rule",
+			"title": unique_name("Promotion"),
+			"items": [{"item_code": self.item.name}],
+			"price_or_product_discount": "Price",
+			"rate_or_discount": "Discount Amount",
+			"discount_amount": 10,
+		}
+		item_price = {"price_list": price_list.name, "item_code": self.item.name, "price_list_rate": 10}
+		for feature, values in (
+			("enable_item_group", {"doctype": "Books Item Group", "item_group_name": unique_name("Group")}),
+			("enable_price_list", {**new_price_list, "price_list_name": unique_name("Price List")}),
+			("enable_price_list", {"doctype": "Books Item Price", **item_price}),
+			("enable_pricing_rule", rule),
+			("enable_item_enquiry", {"doctype": "Books Item Enquiry", "item": self.item.name}),
+			("enable_point_of_sale", {"doctype": "Books Item Enquiry", "item": self.item.name}),
+		):
+			with self.subTest(feature=feature, doctype=values["doctype"]):
+				enable_features()
+				self.switch_off(feature)
+				with self.assertRaisesRegex(frappe.ValidationError, OFF):
+					frappe.get_doc(values).insert()
+
 	def test_stock_entrys_need_inventory(self):
 		self.switch_off("enable_inventory")
 		movement = frappe.get_doc({"doctype": "Books Stock Entry", "purpose": "Material Receipt"})

@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.base_document import get_controller
 from frappe.utils import add_months, create_batch, getdate
 
-from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
+from frappe_books.accounting.money import as_decimal, currency_unit, rounded, sum_decimal
 from frappe_books.accounting.party_contacts import party_field
 from frappe_books.regional import INDIAN_STATES, gst_state
 from frappe_books.reports.filters import datetime_conditions
@@ -71,7 +71,9 @@ def get_data(doctype, filters) -> list[dict]:
 		return []
 	names = [invoice.name for invoice in invoices]
 	items = _items(doctype, names)
-	details = _tax_details(doctype, names)
+	taxes = _gst_taxes(doctype, names)
+	details = _tax_details(doctype, names, taxes)
+	posted = _posted_taxes(invoices, taxes)
 	party_type = get_controller(doctype).party_type
 	places = _party_places(party_type, {invoice.party for invoice in invoices})
 	company_state = _company_state()
@@ -85,7 +87,7 @@ def get_data(doctype, filters) -> list[dict]:
 	for invoice in invoices:
 		gstin, place = places[invoice.party]
 		header = _row_header(invoice, gstin, place, company_state, originals.get(invoice.return_against))
-		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header, company_state)
+		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, posted, header, company_state)
 	transfer_type = _purchase_transfer_type if doctype == "Books Purchase Invoice" else _transfer_type
 	return [row for row in rows if _matches(row, filters, transfer_type)]
 
@@ -132,19 +134,40 @@ def _items(doctype, names):
 	return _child_rows(doctype, "items", names, ["parent", "name", "amount"], order_by="idx asc")
 
 
-def _tax_details(doctype, names):
-	"""Map each item row to its GST taxes: their head, rate and amount in the company currency."""
-	heads = {
-		row.name: row.gst_head
-		for row in _child_rows(doctype, "taxes", names, ["name", "account_head.gst_head as gst_head"])
-	}
+def _gst_taxes(doctype, names):
+	"""The invoices' tax rows on accounts with a GST head."""
+	fields = ["name", "parent", "tax_amount", "account_head", "account_head.gst_head as gst_head"]
+	return [row for row in _child_rows(doctype, "taxes", names, fields) if row.gst_head]
+
+
+def _tax_details(doctype, names, taxes):
+	"""Map each item row to its GST taxes: their account, head, rate and amount in the company currency."""
+	taxes = {row.name: row for row in taxes}
 	details = defaultdict(list)
 	for detail in _child_rows(
 		doctype, "item_wise_tax_details", names, ["item_row", "tax_row", "rate", "amount", "taxable_amount"]
 	):
-		if heads.get(detail.tax_row):
-			details[detail.item_row].append(frappe._dict(detail, gst_head=heads[detail.tax_row]))
+		if tax := taxes.get(detail.tax_row):
+			details[detail.item_row].append(
+				frappe._dict(detail, gst_head=tax.gst_head, account_head=tax.account_head)
+			)
 	return details
+
+
+def _posted_taxes(invoices, taxes):
+	"""Each invoice's tax on each GST account, as the ledger posts it.
+
+	The ledger converts the tax rows of each account and side together, then rounds them.
+	"""
+	rates = {invoice.name: as_decimal(invoice.conversion_rate or 1) for invoice in invoices}
+	entries = defaultdict(as_decimal)
+	for row in taxes:
+		amount = as_decimal(row.tax_amount)
+		entries[row.parent, row.account_head, amount > 0] += amount * rates[row.parent]
+	posted = defaultdict(as_decimal)
+	for (invoice, account, _side), amount in entries.items():
+		posted[invoice, account] += rounded(amount)
+	return posted
 
 
 def _child_rows(doctype, fieldname, names, fields, **kwargs):
@@ -218,23 +241,56 @@ def _is_above_b2c_limit(invoice):
 	return as_decimal(invoice.base_grand_total) > limit
 
 
-def _invoice_rows(invoice, items, details, header, company_state):
-	"""One row per tax rate: its rows' amounts, and their taxes from the item-wise tax details."""
+def _invoice_rows(invoice, items, details, posted, header, company_state):
+	"""One row per tax rate: its rows' amounts, and their share of the posted taxes."""
 	rows = {}
+	# The item-wise tax of each rate on each GST account, which weighs its share of the account's tax.
+	weights = defaultdict(lambda: defaultdict(as_decimal))
 	for item in items:
 		item_details = details[item.name]
 		rate = sum_decimal(detail.rate for detail in item_details)
 		row = rows.setdefault(rate, {**header, "rate": rate, "taxable_value": as_decimal(0)})
 		row["taxable_value"] += as_decimal(item.amount)
 		for detail in item_details:
-			_add_tax(row, detail)
+			if field := _add_head(row, detail.gst_head):
+				weights[detail.account_head, field][rate] += _unrounded_tax(detail)
+	_set_posted_taxes(invoice, rows, weights, posted)
 	for row in rows.values():
 		row["taxable_value"] = rounded(row["taxable_value"] * as_decimal(invoice.conversion_rate or 1))
-		for field in TAX_AMOUNT_FIELDS.values():
-			if field in row:
-				row[field] = rounded(row[field])
 		_set_in_state_place(row, company_state)
 	return list(rows.values())
+
+
+def _set_posted_taxes(invoice, rows, weights, posted):
+	"""Share each GST account's tax as the ledger posts it among the rates it taxes, by their item-wise tax."""
+	for (account, field), rate_weights in weights.items():
+		shares = _shares(posted[invoice.name, account], list(rate_weights.values()))
+		for rate, share in zip(rate_weights, shares, strict=True):
+			rows[rate][field] += share
+
+
+def _shares(total, weights):
+	"""Split `total` by `weights` in whole units by largest remainder, every share in the sign of `total`.
+
+	Weights against the sign of their sum get nothing; weights that sum to zero split it equally.
+	"""
+	weights = _aligned(weights)
+	units = int(abs(total) / currency_unit())
+	exact = [units * weight / sum_decimal(weights) for weight in weights]
+	counts = [int(value) for value in exact]
+	by_remainder = sorted(range(len(exact)), key=lambda index: (counts[index] - exact[index], index))
+	for index in by_remainder[: units - sum(counts)]:
+		counts[index] += 1
+	sign = -1 if total < 0 else 1
+	return [sign * count * currency_unit() for count in counts]
+
+
+def _aligned(weights):
+	"""Weights in the sign of their sum, the rest zero; all ones when they sum to zero."""
+	weight_total = sum_decimal(weights)
+	if not weight_total:
+		return [as_decimal(1) for _weight in weights]
+	return [max(as_decimal(weight) / weight_total, as_decimal(0)) for weight in weights]
 
 
 def _set_in_state_place(row, company_state):
@@ -251,14 +307,15 @@ def _supply_place(place, heads, company_state):
 	return company_state
 
 
-def _add_tax(row, detail):
-	"""Add a GST head's amount, unrounded, as the tax row sums it before it rounds."""
-	field = TAX_AMOUNT_FIELDS.get(detail.gst_head)
+def _add_head(row, head):
+	"""Show a GST head's tax on the row, from zero, and return its field."""
+	field = TAX_AMOUNT_FIELDS.get(head)
 	if not field:
-		return
-	row[field] = row.get(field, as_decimal(0)) + _unrounded_tax(detail)
-	if detail.gst_head == "IGST":
+		return None
+	row.setdefault(field, as_decimal(0))
+	if head == "IGST":
 		row["in_state"] = False
+	return field
 
 
 def _unrounded_tax(detail):

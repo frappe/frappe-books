@@ -294,13 +294,20 @@ class PostingInvoiceController(InvoiceController):
 		posting = InvoicePosting(self)
 		posting.on_party_side(self.get(self.party_account_field), self.grand_total, self.party)
 		for row in self.items:
-			posting.on_item_side(row.get(self.item_account_field), gross_amount(self, row))
+			posting.on_item_side(row.get(self.item_account_field), self.posted_row_amount(row))
 		for tax in self.taxes:
 			posting.on_item_side(tax.account_head, tax.tax_amount)
-		discount = item_discount(self)
+		discount = self.posted_discount()
 		if discount:
 			posting.on_party_side(_discount_account(), discount)
 		return posting
+
+	def posted_row_amount(self, row):
+		"""A sale posts its rows before their discounts, which post to the discount account."""
+		return gross_amount(self, row)
+
+	def posted_discount(self):
+		return item_discount(self)
 
 	def before_submit(self):
 		invoice_transfer.validate_invoice(self)

@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 
 import frappe
 from frappe import _
+from frappe.model.naming import NamingSeries, parse_naming_series
 from frappe.query_builder.functions import Min, Sum
 from frappe.utils import get_datetime
 
@@ -71,17 +72,50 @@ def validate_serial_numbers_not_gone(rows):
 
 
 def create_series_serial_numbers(rows):
-	"""Top up the serial numbers of rows of serialised items to their quantity from the item's series.
+	"""Keep the serial numbers of rows of items with a serial number series in step with their quantity: add the
+	missing ones from the series, and drop the last ones past the quantity that the series made.
 
 	The serial numbers themselves are created when the stock arrives, on submit.
 	"""
-	serialised = _serialised_items({row.item_code for row in rows if row.item_code})
+	series = _item_series({row.item_code for row in rows if row.item_code})
 	for row in rows:
+		if row.item_code not in series:
+			continue
 		serial_numbers = parse_serial_numbers(row.serial_no)
-		missing = int(abs(as_decimal(row.get(stock_qty_field(row))))) - len(serial_numbers)
-		if row.item_code in serialised and missing > 0:
-			added = new_item_names("Books Serial No", row.item_code, missing)
+		quantity = int(abs(as_decimal(row.get(stock_qty_field(row)))))
+		if len(serial_numbers) < quantity:
+			added = new_item_names("Books Serial No", row.item_code, quantity - len(serial_numbers))
 			row.serial_no = format_serial_numbers(serial_numbers + added)
+		elif len(serial_numbers) > quantity:
+			row.serial_no = format_serial_numbers(
+				_drop_series_names(serial_numbers, quantity, series[row.item_code])
+			)
+
+
+def _drop_series_names(serial_numbers, quantity, pattern):
+	"""Drop serial numbers past the quantity from the end while the series made them for a draft: named from it
+	with a number it gave out, and not created yet. Others stay, for the quantity check to refuse."""
+	past = serial_numbers[quantity:]
+	existing = set(frappe.get_all("Books Serial No", filters={"name": ["in", past]}, pluck="name"))
+	made = _given_out(past, pattern) - existing
+	kept = list(serial_numbers)
+	while len(kept) > quantity and kept[-1] in made:
+		kept.pop()
+	return kept
+
+
+def _given_out(names, pattern):
+	"""The names the series gave out: its prefix and suffix around a number it has counted up to."""
+	marker = "\0"
+	template = parse_naming_series(pattern, number_generator=lambda _name, _digits: marker)
+	prefix, _, suffix = template.partition(marker)
+	counted = NamingSeries(pattern).get_current_value()
+	given = set()
+	for name in names:
+		number = name[len(prefix) : len(name) - len(suffix)]
+		if name.startswith(prefix) and name.endswith(suffix) and number.isdigit() and int(number) <= counted:
+			given.add(name)
+	return given
 
 
 def fill_serial_numbers(rows, warehouse=None):
@@ -241,6 +275,20 @@ def _serialised_items(names):
 		return set()
 	return set(
 		frappe.get_all("Books Item", filters={"name": ["in", names], "has_serial_no": 1}, pluck="name")
+	)
+
+
+def _item_series(names):
+	"""Map the named items that name their serial numbers from a series to its pattern."""
+	if not names:
+		return {}
+	return dict(
+		frappe.get_all(
+			"Books Item",
+			filters={"name": ["in", sorted(names)], "has_serial_no": 1, "serial_no_series": ["is", "set"]},
+			fields=["name", "serial_no_series"],
+			as_list=True,
+		)
 	)
 
 

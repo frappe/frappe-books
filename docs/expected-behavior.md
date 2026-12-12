@@ -58,6 +58,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - Only a return takes quantities back. Another document refuses a negative quantity. A return makes its quantities negative.
 - Stock cannot move through an expired batch. A material issue can take it, to write it off.
 - A material receipt can bring in stock at a rate of zero, for example free samples. ERPNext refuses it unless the row allows a zero valuation rate. Books has no such flag. The maintainer decided this.
+- A receipt of an item with a serial number series keeps its serial numbers in step with its quantity. It adds the missing ones from the series and drops the last ones past the quantity that the series made. It refuses other serial numbers past the quantity. ERPNext makes these serial numbers only on submit, so it has no rule for a draft.
 
 ## Point of Sale
 

@@ -54,9 +54,11 @@ class IntegrationTestLedgerReports(IntegrationTestCase):
 			self.assertEqual(rows[-2:], [{}, _row("closing", "Closing", 50, 20, 130)])
 
 	def test_general_ledger_groups_include_accounts_with_only_an_opening(self):
+		# Income opens at each fiscal year start, so a liability carries the opening.
+		loan = make_account("Report Loan", root_type="Liability")
 		voucher = unique_name("JV")
 		_post("2044-12-31", self.cash.name, 100, 0, voucher)
-		_post("2044-12-31", self.sales.name, 0, 100, voucher)
+		_post("2044-12-31", loan.name, 0, 100, voucher)
 		_post("2045-01-01", self.cash.name, 20, 0, voucher)
 
 		rows = self._ledger(voucher_no=voucher, group_by="account", ascending=True)
@@ -65,7 +67,7 @@ class IntegrationTestLedgerReports(IntegrationTestCase):
 		self.assertEqual(totals, [Decimal(120), Decimal(-100)])
 		self.assertEqual(
 			[row["account"] for row in rows if row.get("type") == "opening"],
-			[f"Opening: {self.cash.name}", f"Opening: {self.sales.name}"],
+			[f"Opening: {self.cash.name}", f"Opening: {loan.name}"],
 		)
 		self.assertEqual(rows[-1], _row("closing", "Closing", 20, 0, 20))
 
@@ -835,6 +837,40 @@ class IntegrationTestReportPeriods(IntegrationTestCase):
 
 		self.assertEqual(defaults, {"from_date": getdate("2026-04-01"), "to_date": getdate("2027-03-31")})
 		self.assertEqual(rows[account.name]["closing_debit"], Decimal(10))
+
+	def test_income_and_expense_open_at_the_fiscal_year_start(self):
+		cash = make_account("Year Cash")
+		sales = make_account("Year Sales", root_type="Income")
+		for date in ("2026-03-31", "2026-04-30"):
+			voucher = unique_name("JV")
+			_post(date, cash.name, 100, 0, voucher)
+			_post(date, sales.name, 0, 100, voucher)
+		dates = {"from_date": "2026-05-01", "to_date": "2027-03-31"}
+
+		rows = _rows_by_account(_run("Books Trial Balance", **dates))
+		ledger = _run("Books General Ledger", account=sales.name, **dates)
+
+		self.assertEqual(_values(rows[sales.name], TRIAL_BALANCE_KEYS), _decimals(0, 100, 0, 0, 0, 100))
+		self.assertEqual(_values(rows[cash.name], TRIAL_BALANCE_KEYS), _decimals(200, 0, 0, 0, 200, 0))
+		self.assertEqual(
+			_values(rows["Profit / Loss of Earlier Years"], TRIAL_BALANCE_KEYS),
+			_decimals(0, 100, 0, 0, 0, 100),
+		)
+		self.assertEqual(rows["Total"]["opening_debit"], rows["Total"]["opening_credit"])
+		self.assertEqual(ledger[0]["balance"], Decimal(-100))
+
+	def test_a_whole_ledger_opens_with_the_income_of_earlier_years(self):
+		cash = make_account("Year Cash")
+		sales = make_account("Year Sales", root_type="Income")
+		voucher = unique_name("JV")
+		# Tests in the class share a transaction; later years leave their Trial Balances alone.
+		_post("2098-03-31", cash.name, 100, 0, voucher)
+		_post("2098-03-31", sales.name, 0, 100, voucher)
+		_post("2098-04-30", cash.name, 20, 0, voucher)
+
+		rows = _run("Books General Ledger", voucher_no=voucher, from_date="2098-04-01", to_date="2099-03-31")
+
+		self.assertEqual((rows[0]["account"], rows[0]["balance"]), ("Opening", Decimal(0)))
 
 	def test_defaults_before_the_fiscal_year_ends_open_the_current_one(self):
 		with self.freeze_time("2027-02-15"):

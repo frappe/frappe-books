@@ -14,7 +14,7 @@
         :model-value="dateRange"
         :placeholder="t`Date range`"
         :required="item.from.required || item.to.required"
-        :format="getRangeFormat()"
+        :format="getDatePickerFormat()"
         :disabled="loading"
         @update:model-value="setDateRange"
       >
@@ -101,11 +101,6 @@ function getPresets() {
     start: settings?.fiscal_year_start,
     end: settings?.fiscal_year_end,
   });
-}
-
-/** frappe-ui reads the range back from its text, split at commas, on close. */
-function getRangeFormat() {
-  return getDatePickerFormat().replace(/,/g, '');
 }
 
 /** Link filters open from a pill, as Selects do, so they size to their value. */

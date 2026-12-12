@@ -62,7 +62,8 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 			(redemption.grand_total, redemption.loyalty_amount, redemption.outstanding_amount), (180, 10, 170)
 		)
 		redemption.submit()
-		self.assertEqual(frappe.db.get_value("Books Customer", self.party.name, "loyalty_points"), 160)
+		# 180 less the 20 redeemed, plus the 170 the rest of the sale earns.
+		self.assertEqual(frappe.db.get_value("Books Customer", self.party.name, "loyalty_points"), 330)
 		entries = ledger_entries(redemption.doctype, redemption.name)
 		self.assertEqual(sum(Decimal(str(row.debit or 0)) for row in entries), Decimal("210"))
 		self.assertEqual(sum(Decimal(str(row.credit or 0)) for row in entries), Decimal("210"))
@@ -226,9 +227,10 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 			self._point_entry(program, invoice, points, add_days(nowdate(), days))
 		self._loyalty_invoice(program, redeem_loyalty_points=1, loyalty_points=120).submit()
 
-		self.assertEqual(get_available_points(self.party.name, program.name), 30)
+		# 30 of the 50 left, and the 120 the sale earns on its 120 left to pay.
+		self.assertEqual(get_available_points(self.party.name, program.name), 150)
 		later = add_days(nowdate(), 10)
-		self.assertEqual(get_available_points(self.party.name, program.name, on_date=later), 30)
+		self.assertEqual(get_available_points(self.party.name, program.name, on_date=later), 150)
 
 	def test_return_cannot_take_back_points_already_redeemed(self):
 		program = self._loyalty_program()
@@ -243,7 +245,8 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		program = self._loyalty_program()
 		self._loyalty_invoice(program).submit()
 		redemption = self._loyalty_invoice(program, redeem_loyalty_points=1, loyalty_points=40).submit()
-		self.assertEqual(self._points(), 140)
+		# 180 less the 40 redeemed, plus the 160 the rest of the sale earns.
+		self.assertEqual(self._points(), 300)
 
 		partial = map_return(redemption.doctype, redemption.name)
 		partial.items[0].qty = -1
@@ -252,7 +255,8 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 			(partial.loyalty_points, partial.grand_total, partial.loyalty_amount, partial.outstanding_amount),
 			(-20, -90, -10, -80),
 		)
-		self.assertEqual(self._points(), 160)
+		# Half the redeemed points back, half the earned ones taken back.
+		self.assertEqual(self._points(), 240)
 		entries = ledger_entries(partial.doctype, partial.name)
 		self.assertEqual(sum(row.debit for row in entries), sum(row.credit for row in entries))
 
@@ -261,7 +265,7 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		self.assertEqual(self._points(), 180)
 
 		rest.cancel()
-		self.assertEqual(self._points(), 160)
+		self.assertEqual(self._points(), 240)
 		self.assertEqual(program.db_get("used"), 1)
 
 	def test_returns_in_parts_take_back_all_the_earned_points(self):

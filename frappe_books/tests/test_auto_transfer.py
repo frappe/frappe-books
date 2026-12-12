@@ -659,6 +659,20 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		entries = ledger_entries(receipt.doctype, receipt.name)
 		self.assertEqual(sum(Decimal(str(row.debit)) for row in entries if row.account == stock.name), 8000)
 
+	def test_foreign_currency_receipt_is_worth_what_its_invoice_posts(self):
+		# 3 at 0.335 is 1.01, or 1.35 in the company currency; at 0.335 x 1.3333 each it would be 1.34.
+		# 7 at 0.002 is 0.01, which posts 0.02 at 1.5; 0.01 x 1.5 / 7 a unit would value the receipt at 0.01.
+		# Two rows of 0.01 post 0.03 at 1.5 in one total; valued on their own, each would be worth 0.02.
+		# 1 at 0.004 rounds to 0, so the receipt is worth 0, not the item's standard rate.
+		for rows, conversion_rate in (
+			([(3, 0.335)], 1.3333),
+			([(7, 0.002)], 1.5),
+			([(1, 0.01), (1, 0.01)], 1.5),
+			([(1, 0.004)], 1.5),
+		):
+			with self.subTest(rows=rows, conversion_rate=conversion_rate):
+				self.assertEqual(self._received_not_billed_after_auto_receipt(rows, conversion_rate), 0)
+
 	def test_invoice_cancel_keeps_auto_receipt_once_its_stock_is_used(self):
 		payable = make_account("Used Payable", root_type="Liability", account_type="Payable")
 		stock = make_account("Used Stock", account_type="Stock")
@@ -744,6 +758,50 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			is_pos=1,
 		)
 		return invoice, item, location
+
+	def _received_not_billed_after_auto_receipt(self, rows, conversion_rate):
+		"""The Stock Received But Not Billed balance a foreign currency invoice and its receipt leave."""
+		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")
+		received = make_account("FX Received", root_type="Liability")
+		set_inventory_accounts(
+			make_account("FX Stock", account_type="Stock").name,
+			received.name,
+			make_account("FX Expense", root_type="Expense").name,
+		)
+		frappe.db.set_single_value("Books Defaults", "purchase_receipt_location", "Stores")
+		income = make_account("Income", root_type="Income").name
+		item = make_item(income, received.name, is_stock_item=1, standard_rate=10)
+		invoice = make_invoice(
+			"Books Purchase Invoice",
+			make_supplier(payable.name, default_currency=foreign_currency()).name,
+			payable.name,
+			item.name,
+			received.name,
+			make_auto_stock_transfer=1,
+			conversion_rate=conversion_rate,
+		)
+		invoice.set(
+			"items",
+			[
+				{
+					"item_code": item.name,
+					"qty": qty,
+					"price_list_rate": price,
+					"expense_account": received.name,
+				}
+				for qty, price in rows
+			],
+		)
+		invoice.save().submit()
+		entries = [
+			*ledger_entries(invoice.doctype, invoice.name),
+			*ledger_entries("Books Purchase Receipt", made_transfer(invoice).name),
+		]
+		return sum(
+			Decimal(str(row.debit)) - Decimal(str(row.credit))
+			for row in entries
+			if row.account == received.name
+		)
 
 
 def made_transfer(invoice):

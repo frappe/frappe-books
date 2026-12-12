@@ -65,8 +65,9 @@ def create_series_batches(rows):
 			row.batch_no = names[0]
 
 
-def validate_stock_available(transfers, date):
-	"""Lock the items, then check that outgoing rows have the stock they take at the date.
+def validate_stock_available(transfers, date, cancelled=None):
+	"""Lock the items, then check that outgoing rows have the stock they take at the date; a cancel names its
+	transaction as `cancelled`, a (doctype, name).
 
 	The lock is held until commit, so concurrent postings of an item check and
 	post one at a time; the checks read the ledger with locking reads to see the postings before them.
@@ -76,7 +77,7 @@ def validate_stock_available(transfers, date):
 	incoming = [row for row in transfers if not row.get("s_warehouse")]
 	_validate_quantities_available(outgoing, date)
 	validate_serial_numbers_available(outgoing, date)
-	validate_serial_numbers_not_in_stock(incoming)
+	validate_serial_numbers_not_in_stock(incoming, date, cancelled)
 
 
 def reverse_transfers(transfers):

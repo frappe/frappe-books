@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Min, Sum
+from frappe.utils import get_datetime
 
 from frappe_books.accounting.money import as_decimal, plain_number
 from frappe_books.inventory.stock_levels import LEDGER
@@ -134,20 +135,44 @@ def validate_serial_numbers_available(outgoing, date):
 			frappe.throw(_("Serial number {0} is not available at the source.").format(key[2]))
 
 
-def validate_serial_numbers_not_in_stock(incoming):
-	"""Reject incoming serial numbers that are already in stock."""
+def validate_serial_numbers_not_in_stock(incoming, date, cancelled=None):
+	"""Reject incoming serial numbers that are already in stock, or that move after the date, as ERPNext refuses
+	them: a back-dated receipt would hold one serial number twice until its later movement.
+
+	A cancel, `cancelled` being its (doctype, name), takes them back in at its own ledger position instead.
+	"""
 	serial_numbers = sorted(serial_numbers_in(incoming))
 	if not serial_numbers:
 		return
 	sle = frappe.qb.DocType(LEDGER)
 	items = {row["item_code"] for row in incoming}
-	entries = _serial_entries(sle, items, serial_numbers).select(sle.serial_no, sle.actual_qty).run()
+	entries = (
+		_serial_entries(sle, items, serial_numbers)
+		.select(sle.serial_no, sle.actual_qty, sle.posting_datetime, sle.voucher_type, sle.voucher_no)
+		.orderby(sle.posting_datetime)
+		.orderby(sle.name)
+	).run(as_dict=True)
 	balances = defaultdict(as_decimal)
-	for serial_number, quantity in entries:
-		balances[serial_number] += as_decimal(quantity)
-	in_stock = [serial_number for serial_number, balance in balances.items() if balance > 0]
+	last_entries = {}
+	for entry in entries:
+		balances[entry.serial_no] += as_decimal(entry.actual_qty)
+		last_entries[entry.serial_no] = entry
+	later = sorted(
+		serial_number for serial_number, entry in last_entries.items() if _moves_after(entry, date, cancelled)
+	)
+	if later:
+		frappe.throw(_("Serial number {0} has later transactions.").format(", ".join(later)))
+	in_stock = sorted(serial_number for serial_number, balance in balances.items() if balance > 0)
 	if in_stock:
-		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(sorted(in_stock))))
+		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(in_stock)))
+
+
+def _moves_after(entry, date, cancelled):
+	"""Whether a serial number's last entry comes after the posting: after the date, or after the cancelled
+	transaction's own entry, which may share its date."""
+	if cancelled:
+		return (entry.voucher_type, entry.voucher_no) != cancelled
+	return get_datetime(entry.posting_datetime) > date
 
 
 def _serial_numbers_available(wanted, date):

@@ -84,7 +84,9 @@ class StockTransactionController(SeriesNamingMixin, Document):
 		return not self.get("return_against")
 
 	def before_cancel(self):
-		validate_stock_available(reverse_transfers(self.transfer_rows()), self.posting_datetime())
+		validate_stock_available(
+			reverse_transfers(self.transfer_rows()), self.posting_datetime(), (self.doctype, self.name)
+		)
 
 	def on_submit(self):
 		stock_posting.post(self)

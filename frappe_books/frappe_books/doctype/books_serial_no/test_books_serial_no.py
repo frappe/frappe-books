@@ -3,9 +3,11 @@
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, now_datetime
 
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import seed_stock
-from frappe_books.tests.accounting import make_account, make_item, unique_name
+from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import movement_values
+from frappe_books.tests.accounting import make_account, make_item, posting_values, unique_name
 
 
 class IntegrationTestBooksSerialNo(IntegrationTestCase):
@@ -32,6 +34,15 @@ class IntegrationTestBooksSerialNo(IntegrationTestCase):
 		).insert()
 
 		self.assertEqual(serial.status, "Inactive")
+
+	def test_a_back_dated_receipt_cannot_take_in_a_serial_number_that_moves_later(self):
+		row = {"item_code": self.item, "qty": 1, "basic_rate": 10, "serial_no": self.serial_number}
+		issue = movement_values("Material Issue", [{**row, "s_warehouse": "Stores"}])
+		frappe.get_doc({**issue, **posting_values(add_days(now_datetime(), 1))}).insert().submit()
+		receipt = movement_values("Material Receipt", [{**row, "t_warehouse": "Stores"}])
+		receipt = frappe.get_doc({**receipt, **posting_values(add_days(now_datetime(), -1))}).insert()
+
+		self.assertRaisesRegex(frappe.ValidationError, "has later transactions", receipt.submit)
 
 	def test_item_cannot_change(self):
 		serial = frappe.get_doc("Books Serial No", self.serial_number)

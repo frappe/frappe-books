@@ -19,7 +19,7 @@ test('a new customer saves its contact and address as its primary ones', async (
     .getByRole('textbox', { name: 'Customer Name (required)', exact: true })
     .fill(name);
   await page
-    .getByRole('textbox', { name: 'Email Id', exact: true })
+    .getByRole('textbox', { name: 'Email ID', exact: true })
     .fill('asha@example.com');
   await page
     .getByRole('textbox', { name: 'Address Line 1', exact: true })
@@ -41,7 +41,7 @@ test('a new customer saves its contact and address as its primary ones', async (
   await expect(address).toContainText(`${name}-Billing`);
   await expect(address).toContainText('7 Hill Road');
   await expect(
-    page.getByRole('textbox', { name: 'Email Id', exact: true })
+    page.getByRole('textbox', { name: 'Email ID', exact: true })
   ).toBeHidden();
   expect(await getValue(page, 'Books Customer', name, 'email_id')).toBe(
     'asha@example.com'
@@ -89,7 +89,7 @@ test('a customer email is checked as Frappe checks it, with the Books message', 
 }) => {
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await page
-    .getByRole('textbox', { name: 'Email Id', exact: true })
+    .getByRole('textbox', { name: 'Email ID', exact: true })
     .fill('asha@');
   await page.keyboard.press('Tab');
   await expect(

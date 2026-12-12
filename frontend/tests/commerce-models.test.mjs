@@ -342,7 +342,7 @@ test('customer and supplier forms and lists show what they showed, without GST f
     'image | Image |  | Default',
     'customer_name | Customer Name | Full Name | Default',
     'customer_primary_contact | Customer Primary Contact | No primary contact | Contact',
-    'email_id | Email Id | john@doe.com | Contact',
+    'email_id | Email ID | john@doe.com | Contact',
     'mobile_no | Mobile No | Mobile No | Contact',
     'customer_primary_address | Customer Primary Address | No primary address | Address',
     'primary_address | Primary Address |  | Address',

@@ -7,6 +7,7 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.money import company_currency
 from frappe_books.permissions import check_preview_permission
+from frappe_books.settings import require_feature
 
 
 class BooksPriceList(Document):
@@ -31,6 +32,7 @@ class BooksPriceList(Document):
 		self.set_missing_values()
 
 	def validate(self):
+		require_feature("enable_price_list")
 		if not self.buying and not self.selling:
 			frappe.throw(_("Price List must be applicable for Buying or Selling"))
 

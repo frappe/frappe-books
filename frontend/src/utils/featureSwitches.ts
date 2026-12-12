@@ -32,6 +32,7 @@ const FEATURE_SCHEMAS: [Feature, string[]][] = [
     [ModelNameEnum.LoyaltyProgram, ModelNameEnum.LoyaltyPointEntry],
   ],
   ['enable_item_group', [ModelNameEnum.ItemGroup]],
+  ['enable_item_enquiry', [ModelNameEnum.ItemEnquiry]],
   ['enable_form_customization', [ModelNameEnum.CustomForm]],
   [
     'enable_point_of_sale',

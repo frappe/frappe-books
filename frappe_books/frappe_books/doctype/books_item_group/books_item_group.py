@@ -4,6 +4,7 @@
 from frappe.model.document import Document
 
 from frappe_books.regional import validate_hsn_codes
+from frappe_books.settings import require_feature
 
 
 class BooksItemGroup(Document):
@@ -26,4 +27,5 @@ class BooksItemGroup(Document):
 	_DOCTYPE_NAME = "Books Item Group"
 
 	def validate(self):
+		require_feature("enable_item_group")
 		validate_hsn_codes([self], "gst_hsn_code")

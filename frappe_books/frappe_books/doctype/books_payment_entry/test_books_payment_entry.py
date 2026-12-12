@@ -446,6 +446,14 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		payment.preview()
 		self.assertEqual([row.allocated_amount for row in payment.references], [100, 180])
 
+	def test_preview_leaves_what_the_only_invoice_does_not_owe_unallocated(self):
+		payment = self._payment(self.invoice, paid_amount=200)
+		payment.preview(changed=["paid_amount"])
+		self.assertEqual((payment.references[0].allocated_amount, payment.unallocated_amount), (180, 20))
+
+		payment.insert()
+		self.assertEqual((payment.references[0].allocated_amount, payment.unallocated_amount), (180, 20))
+
 	def test_preview_takes_a_write_off_off_the_paid_amount(self):
 		set_company_value("write_off_account", make_account("Rules Write Off", root_type="Expense").name)
 		payment = self._payment(self.invoice, deductions=[{"amount": 10}])
@@ -810,13 +818,20 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 
 	def test_an_allocation_cannot_exceed_what_the_invoice_owes(self):
 		message = "Row #1: Allocated Amount cannot be greater than outstanding amount."
-		with self.assertRaisesRegex(frappe.ValidationError, message):
-			self._payment(self.invoice, paid_amount=200).preview()
-
 		payment = self._payment(self.invoice)
 		payment.references[0].allocated_amount = 200
 		with self.assertRaisesRegex(frappe.ValidationError, message):
 			payment.insert()
+
+	def test_a_reference_settled_elsewhere_must_be_removed(self):
+		draft = self._payment(self.invoice).insert()
+		self._payment(self.invoice).insert().submit()
+
+		message = f"Row #1: Invoice {self.invoice.name} is already settled. Remove it."
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			draft.preview()
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			draft.reload().save()
 
 	def test_a_receipt_or_payment_needs_a_party(self):
 		for payment_type, party_type, paid_to in (

@@ -27,7 +27,7 @@ test('a transfer hides the party, the write-off and the references', async ({
 test('a reference shows the invoice total and what it owes, and a submit what is left', async ({
   page,
 }) => {
-  const payment = await insertPayment(page, 400);
+  const { payment } = await insertPayment(page, 400);
   await page.goto(`/books/edit/PaymentEntry/${payment}`);
   await waitForBooks(page);
 
@@ -46,10 +46,10 @@ test('a reference shows the invoice total and what it owes, and a submit what is
   await expect(amount('₹ 600.00')).toBeVisible();
 });
 
-test('an allocation above what the invoice owes shows the server error', async ({
+test('a paid amount above what the invoice owes leaves the rest unallocated', async ({
   page,
 }) => {
-  const payment = await insertPayment(page, 400);
+  const { payment } = await insertPayment(page, 400);
   await page.goto(`/books/edit/PaymentEntry/${payment}`);
   await waitForBooks(page);
 
@@ -57,9 +57,27 @@ test('an allocation above what the invoice owes shows the server error', async (
   await paid.fill('1500');
   await paid.press('Tab');
 
+  const row = page.getByRole('row', { name: /Open linked entry/ });
+  await expect(row.getByRole('textbox', { name: 'Allocated' })).toHaveValue(
+    '1,000.00'
+  );
+});
+
+test('a reference settled elsewhere shows the server error', async ({
+  page,
+}) => {
+  const { payment, ...invoice } = await insertPayment(page, 400);
+  await settle(page, invoice);
+  await page.goto(`/books/edit/PaymentEntry/${payment}`);
+  await waitForBooks(page);
+
+  const paid = page.getByRole('textbox', { name: /Paid Amount/ });
+  await paid.fill('500');
+  await paid.press('Tab');
+
   const alert = page.getByRole('alert').filter({ hasText: 'Not saved' });
   await expect(alert).toContainText(
-    'Row #1: Allocated Amount cannot be greater than outstanding amount.'
+    `Row #1: Invoice ${invoice.invoice} is already settled. Remove it.`
   );
 });
 
@@ -73,12 +91,13 @@ test.describe('on a phone', () => {
   test('a reference row reads its outstanding and allocation, and marks an error', async ({
     page,
   }) => {
-    const payment = await insertPayment(page, 400);
+    const { payment, ...invoice } = await insertPayment(page, 400);
     await page.goto(`/books/edit/PaymentEntry/${payment}`);
     await waitForBooks(page);
 
     const row = page.getByRole('listitem').filter({ hasText: 'Sales Invoice' });
     await expect(row).toContainText('Sales Invoice · Outstanding ₹ 1,000.00');
+    await settle(page, invoice);
     await expect(row).toContainText('Allocated');
 
     await row.tap();
@@ -92,7 +111,10 @@ test.describe('on a phone', () => {
 });
 
 /** A draft receipt of `amount` against a new customer's 1,000 invoice. */
-async function insertPayment(page: Page, amount: number): Promise<string> {
+async function insertPayment(
+  page: Page,
+  amount: number
+): Promise<{ payment: string; invoice: string; customer: string }> {
   const stamp = Date.now();
   const customer = await insertDocument(page, 'Books Customer', {
     customer_name: `Payment Customer ${stamp}`,
@@ -122,5 +144,31 @@ async function insertPayment(page: Page, amount: number): Promise<string> {
       },
     ],
   });
-  return payment.name as string;
+  return {
+    payment: payment.name as string,
+    invoice: invoice.name as string,
+    customer: customer.name as string,
+  };
+}
+
+/** Submit a payment that settles all the invoice owes. */
+async function settle(
+  page: Page,
+  { invoice, customer }: { invoice: string; customer: string }
+) {
+  await insertDocument(page, 'Books Payment Entry', {
+    payment_type: 'Receive',
+    party_type: 'Books Customer',
+    party: customer,
+    mode_of_payment: 'Cash',
+    paid_amount: 1000,
+    references: [
+      {
+        reference_doctype: 'Books Sales Invoice',
+        reference_name: invoice,
+        allocated_amount: 1000,
+      },
+    ],
+    docstatus: 1,
+  });
 }

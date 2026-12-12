@@ -80,6 +80,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 - A link to a report opens it with only the filters of the link. Back keeps the filters that the user set.
 - A General Ledger grouped by reference has no opening balance in its Closing row.
+- Income and expense accounts open at the start of the fiscal year of the From Date, as in ERPNext. Books has no period closing, so a Trial Balance shows the income and expense of earlier years as one "Profit / Loss of Earlier Years" row, and its openings balance. A General Ledger not filtered or grouped by account or party opens with every year, as its opening is the balance of the whole ledger.
 - A dated report (Trial Balance, General Ledger, Stock Balance, Stock Ledger) needs a From Date on or before its To Date.
 - Report years start in 2000. This limit is a Books decision, because ERPNext has none. It stops a report from building thousands of period columns.
 

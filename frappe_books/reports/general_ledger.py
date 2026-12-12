@@ -4,6 +4,8 @@ import frappe
 from frappe import _
 
 from frappe_books.accounting.money import as_decimal, sum_decimal
+from frappe_books.reports.financial_statements import PROFIT_AND_LOSS
+from frappe_books.reports.periods import get_fiscal_year
 
 DOCTYPE = "Books GL Entry"
 BALANCE = {"SUB": [{"SUM": "debit"}, {"SUM": "credit"}], "as": "balance"}
@@ -101,11 +103,23 @@ def _opening_balances(conditions, filters, group_field):
 	rows = frappe.get_list(
 		DOCTYPE,
 		filters=[*conditions, ["posting_date", "<", filters["from_date"]]],
+		or_filters=_carried_forward(filters, group_field),
 		fields=[group_field, BALANCE] if group_field else [BALANCE],
 		group_by=group_field,
 		order_by=group_field,
 	)
 	return {(row.get(group_field) if group_field else "") or "": as_decimal(row.balance) for row in rows}
+
+
+def _carried_forward(filters, group_field):
+	"""An account's or party's income and expense carry forward only from the fiscal year start.
+
+	ERPNext opens only such ledgers; the opening of the whole ledger keeps every year, so it balances.
+	"""
+	if not (filters.get("account") or filters.get("party") or group_field):
+		return None
+	year_start = get_fiscal_year(filters["from_date"])[0]
+	return [["account.root_type", "not in", PROFIT_AND_LOSS], ["posting_date", ">=", year_start]]
 
 
 def _period_entries(conditions, filters):

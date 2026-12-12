@@ -6,7 +6,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, nowdate
 
 from frappe_books.accounting.money import as_decimal, company_currency
-from frappe_books.commerce.pricing import row_pricing_rule
+from frappe_books.commerce.pricing import row_pricing_rule, update_coupon_usage
 from frappe_books.frappe_books.doctype.books_pos_opening_entry.test_books_pos_opening_entry import (
 	start_pos_shift,
 )
@@ -791,6 +791,95 @@ class IntegrationTestPricing(IntegrationTestCase):
 		coupon.min_amt = 1
 		with self.assertRaises(frappe.TimestampMismatchError):
 			coupon.save()
+
+	def test_a_gift_card_is_for_one_customer_once(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		rule = self._pricing_rule(coupon_code_based=1)
+		self.assertRaisesRegex(
+			frappe.ValidationError, "customer of the gift card", self._coupon, rule, coupon_type="Gift Card"
+		)
+		# As ERPNext: a gift card is used once, whatever its maximum use says.
+		gift_card = self._coupon(rule, coupon_type="Gift Card", customer=self.party.name, maximum_use=0)
+		self.assertEqual(gift_card.maximum_use, 1)
+		for maximum_use in (0, 2):
+			with self.subTest(maximum_use=maximum_use):
+				gift_card.reload().maximum_use = maximum_use
+				self.assertRaisesRegex(frappe.ValidationError, "Maximum Use must be 1", gift_card.save)
+
+		other = make_customer(self.receivable.name)
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"for another customer",
+			make_invoice,
+			"Books Sales Invoice",
+			other.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			coupon_code=gift_card.name,
+		)
+		make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			coupon_code=gift_card.name,
+		).submit()
+		self.assertEqual(gift_card.db_get("used"), 1)
+
+	def test_a_gift_card_given_to_another_customer_since_the_sale_was_checked_is_refused(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		rule = self._pricing_rule(coupon_code_based=1)
+		gift_card = self._coupon(rule, coupon_type="Gift Card", customer=self.party.name)
+		sale = make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			coupon_code=gift_card.name,
+		)
+		gift_card.db_set("customer", make_customer(self.receivable.name).name)
+
+		self.assertRaisesRegex(frappe.ValidationError, "for another customer", update_coupon_usage, sale, 1)
+
+	def test_a_gift_card_used_more_than_once_before_the_rule_can_be_disabled(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		coupon = self._coupon(self._pricing_rule(coupon_code_based=1), maximum_use=0)
+		for _sale in range(2):
+			make_invoice(
+				"Books Sales Invoice",
+				self.party.name,
+				self.receivable.name,
+				self.item.name,
+				self.income.name,
+				coupon_code=coupon.name,
+			).submit()
+		coupon.db_set("coupon_type", "Gift Card")
+		coupon.reload()
+
+		self.assertRaisesRegex(frappe.ValidationError, "Maximum Use must be 1", coupon.save)
+		coupon.reload().is_enabled = 0
+		coupon.save()
+
+		self.assertEqual(
+			(coupon.used, coupon.maximum_use, coupon.is_enabled, coupon.customer), (2, 0, 0, None)
+		)
+
+	def test_a_gift_card_without_a_customer_from_before_the_rule_needs_one_to_be_enabled(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		coupon = self._coupon(self._pricing_rule(coupon_code_based=1), maximum_use=1)
+		coupon.db_set("coupon_type", "Gift Card")
+		coupon.reload()
+
+		coupon.is_enabled = 0
+		coupon.save()
+		coupon.is_enabled = 1
+		self.assertRaisesRegex(frappe.ValidationError, "customer of the gift card", coupon.save)
+		coupon.reload().update({"customer": self.party.name, "is_enabled": 1})
+		coupon.save()
+		self.assertEqual(coupon.db_get("is_enabled"), 1)
 
 	def test_return_does_not_use_a_coupon(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)

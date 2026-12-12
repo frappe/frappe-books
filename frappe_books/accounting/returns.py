@@ -7,7 +7,13 @@ from frappe import _
 
 from frappe_books.accounting.money import as_decimal, currency_unit
 from frappe_books.inventory.invoice_transfer import transferred_rows
-from frappe_books.returns import RETURN_LINK_FIELDS, locked_original, returned_rows, validate_returned_rows
+from frappe_books.returns import (
+	RETURN_LINK_FIELDS,
+	locked_original,
+	returned_rows,
+	validate_return_party,
+	validate_returned_rows,
+)
 
 
 def sold_rates(return_doc):
@@ -36,8 +42,7 @@ def validate_no_submitted_returns(doctype, name):
 
 def validate_return(invoice):
 	original = locked_original(invoice)
-	if original.party != invoice.party:
-		frappe.throw(_("A return must use the same party as the original invoice."))
+	validate_return_party(invoice, original)
 	returned = returned_rows(original, exclude=invoice.name)
 	# The serial numbers are the original's, or those the transfers made from it picked.
 	validate_returned_rows(original, returned, invoice.items, [*original.items, *transferred_rows(original)])

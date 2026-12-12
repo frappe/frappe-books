@@ -5,12 +5,18 @@ from frappe import _
 from frappe.utils import flt
 
 from frappe_books.accounting.money import as_decimal
-from frappe_books.returns import locked_original, returned_rows, validate_returned_rows
+from frappe_books.returns import (
+	locked_original,
+	returned_rows,
+	validate_return_party,
+	validate_returned_rows,
+)
 
 
 def validate_transfer_return(transfer):
-	"""Stop a return from taking back more than its original transfer moved, or before it moved it."""
+	"""Stop a return from taking back more than its original transfer moved, before it moved it, or for another party."""
 	original = locked_original(transfer)
+	validate_return_party(transfer, original)
 	# A sales return is valued at its shipment's cost, which must not depend on the return.
 	if transfer.posting_datetime() < original.posting_datetime():
 		frappe.throw(_("A return cannot be dated before its original {0}.").format(original.name))

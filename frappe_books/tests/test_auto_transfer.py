@@ -617,6 +617,21 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		)
 		return invoice, item.name
 
+	def test_a_discounted_purchase_and_its_receipt_clear_stock_received_but_not_billed(self):
+		# 2 x 100 less 10%: the invoice and its receipt both post 180.
+		invoice, _item = self._purchase_invoice(make_auto_stock_transfer=1)
+		invoice.submit()
+		received = invoice.items[0].expense_account
+		receipt = made_transfer(invoice)
+		entries = [
+			*ledger_entries(invoice.doctype, invoice.name),
+			*ledger_entries(receipt.doctype, receipt.name),
+		]
+		balance = sum(
+			Decimal(str(row.debit)) - Decimal(str(row.credit)) for row in entries if row.account == received
+		)
+		self.assertEqual(balance, 0)
+
 	def test_foreign_currency_receipt_uses_base_currency_rate(self):
 		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")
 		stock = make_account("FX Stock", account_type="Stock")

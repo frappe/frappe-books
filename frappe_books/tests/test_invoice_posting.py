@@ -36,23 +36,35 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 		self.item = make_item(self.income, self.expense, make_tax(self.tax_account).name).name
 
 	def test_party_and_discount_post_opposite_the_items_and_taxes(self):
-		# 2 x 100 less 10% is 180, with 10% tax 198.
-		for doctype, is_return, party_side in (
-			("Books Sales Invoice", False, "debit"),
-			("Books Purchase Invoice", False, "credit"),
-			("Books Sales Invoice", True, "credit"),
-			("Books Purchase Invoice", True, "debit"),
-		):
-			with self.subTest(doctype=doctype, is_return=is_return):
+		# 2 x 100 less 10% is 180, with 10% tax 198. A sale posts its discount on its own.
+		for is_return, party_side in ((False, "debit"), (True, "credit")):
+			with self.subTest(is_return=is_return):
+				invoice = self.submit_invoice("Books Sales Invoice", is_return)
+				item_side = "credit" if party_side == "debit" else "debit"
+				self.assertEqual(
+					posted_amounts(invoice),
+					{
+						(self.ledgers["Books Sales Invoice"], party_side): Decimal("198"),
+						(self.discount, party_side): Decimal("20"),
+						(self.income, item_side): Decimal("200"),
+						(self.tax_account, item_side): Decimal("18"),
+					},
+				)
+				outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
+				self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
+
+	def test_a_purchase_posts_its_rows_net_of_their_discount(self):
+		# 2 x 100 less 10% is 180, with 10% tax 198, as ERPNext posts a purchase.
+		doctype = "Books Purchase Invoice"
+		for is_return, party_side in ((False, "credit"), (True, "debit")):
+			with self.subTest(is_return=is_return):
 				invoice = self.submit_invoice(doctype, is_return)
-				item_account = self.expense if doctype == "Books Purchase Invoice" else self.income
 				item_side = "credit" if party_side == "debit" else "debit"
 				self.assertEqual(
 					posted_amounts(invoice),
 					{
 						(self.ledgers[doctype], party_side): Decimal("198"),
-						(self.discount, party_side): Decimal("20"),
-						(item_account, item_side): Decimal("200"),
+						(self.expense, item_side): Decimal("180"),
 						(self.tax_account, item_side): Decimal("18"),
 					},
 				)
@@ -122,6 +134,39 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 			frappe.ValidationError, f"The ledger amount for {self.expense} is too large"
 		):
 			invoice.submit()
+
+	def test_entries_that_round_to_zero_leave_their_cents_to_round_off(self):
+		round_off = make_account("Round Off", root_type="Expense", account_type="Round Off").name
+		set_company_value("round_off_account", round_off)
+		doctype = "Books Purchase Invoice"
+		item = make_item(self.income, self.expense).name
+		freight = make_account("Freight In", root_type="Expense", account_type="Expense Account").name
+		# Each row's 0.01 is 0.004 in the company currency, so posts nothing, but their 0.02 is 0.01.
+		rows = [
+			{
+				"item_code": item,
+				"qty": 1,
+				"price_list_rate": 0.1,
+				"discount_percentage": 90,
+				"expense_account": account,
+			}
+			for account in (self.expense, freight)
+		]
+		party = make_supplier(self.ledgers[doctype], default_currency=foreign_currency()).name
+		invoice = make_invoice(
+			doctype,
+			party,
+			self.ledgers[doctype],
+			item,
+			self.expense,
+			conversion_rate=0.4,
+			items=rows,
+			**NO_FOLLOW_UPS,
+		).submit()
+		self.assertEqual(
+			posted_amounts(invoice),
+			{(self.ledgers[doctype], "credit"): Decimal("0.01"), (round_off, "debit"): Decimal("0.01")},
+		)
 
 	def submit_invoice(self, doctype, is_return):
 		is_purchase = doctype == "Books Purchase Invoice"

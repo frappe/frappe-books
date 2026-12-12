@@ -103,7 +103,7 @@
         <Skeleton class="h-4 rounded-4" :class="width" />
       </div>
     </div>
-    <!-- Not dialog.prompt: it neither focuses the field nor submits on Enter (frappe/frappe-ui#1264). -->
+    <!-- Not dialog.prompt: Escape still closes it while the account saves, which hides a late error and allows a second insert. -->
     <FrappeDialog
       :open="!!addingParent"
       :title="newAccountTitle"

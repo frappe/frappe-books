@@ -5,9 +5,11 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate, set_request
 
 from frappe_books.accounting.money import company_currency
+from frappe_books.returns import map_return
 from frappe_books.tests.accounting import (
 	ensure_user,
 	foreign_currency,
+	ledger_entries,
 	make_account,
 	make_customer,
 	make_invoice,
@@ -207,6 +209,54 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		}
 
 		self.assertEqual(_rates(_preview(values, changed=["posting_date"])), [95])
+
+	def test_a_return_keeps_its_original_currency_and_exchange_rate(self):
+		currency = foreign_currency()
+		party = make_customer(self.receivable.name, default_currency=currency)
+		original = make_invoice(
+			"Books Sales Invoice",
+			party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			conversion_rate=1.25,
+		).submit()
+		frappe.db.set_value(party.doctype, party.name, "default_currency", company_currency())
+		values = {
+			**self._draft([{"item_code": self.item.name, "qty": -1, "price_list_rate": 90}]),
+			"customer": party.name,
+			"return_against": original.name,
+		}
+
+		for changed in ([], ["posting_date"]):
+			preview = _preview(values, changed=changed)
+			self.assertEqual((preview["currency"], preview["conversion_rate"]), (currency, 1.25), changed)
+		missing = _preview({**values, "return_against": "SINV-MISSING"})
+		self.assertEqual(missing["currency"], company_currency())
+
+		credit_note = map_return(original.doctype, original.name)
+		credit_note.items[0].qty = -1
+		credit_note.insert().submit()
+		self.assertEqual((credit_note.currency, credit_note.conversion_rate), (currency, 1.25))
+		# 99 in the original's currency, 90 with its tax, credited at its rate.
+		entries = ledger_entries(credit_note.doctype, credit_note.name)
+		self.assertIn(
+			(self.receivable.name, 0, 123.75), [(row.account, row.debit, row.credit) for row in entries]
+		)
+
+	def test_a_return_preview_needs_read_access_to_its_original(self):
+		original = make_invoice(
+			"Books Sales Invoice", self.party.name, self.receivable.name, self.item.name, self.income.name
+		).submit()
+		role = frappe.get_doc({"doctype": "Role", "role_name": unique_name("Books Return Creator")}).insert()
+		add_permission("Books Sales Invoice", role.name)
+		update_permission_property("Books Sales Invoice", role.name, 0, "read", 0)
+		update_permission_property("Books Sales Invoice", role.name, 0, "create", 1)
+		values = {**self._draft([{"item_code": self.item.name, "qty": -1}]), "return_against": original.name}
+
+		with self.set_user(ensure_user(CREATOR, role.name)):
+			invoice = frappe.get_doc(_new_document(values))
+			self.assertRaises(frappe.PermissionError, invoice.preview)
 
 	def test_a_row_edit_fills_what_follows_it(self):
 		other = make_item(self.income.name, self.expense.name, standard_rate=40)

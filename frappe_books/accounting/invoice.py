@@ -159,9 +159,11 @@ class InvoiceController(PartyDocumentMixin, StatusMixin, SeriesNamingMixin, Docu
 		self.populate_rows(self.get("items", []))
 
 	def populate_party_defaults(self):
-		"""Bill in the party's currency to its ledger, and return the party's defaults."""
+		"""Bill in the party's currency, or a return in its original's, to the party's ledger, and return
+		the party's defaults."""
 		party = _party_defaults(self)
-		_populate_currency(self, party.default_currency)
+		if not (self.get("return_against") and _populate_return_currency(self)):
+			_populate_currency(self, party.default_currency)
 		if party and self.party_account_type:
 			account = self.get(self.party_account_field) or _party_account(
 				self, party_account(self.party_type, self.party)
@@ -652,6 +654,19 @@ def _populate_currency(invoice, party_currency):
 		invoice.conversion_rate = exchange_rate(invoice.currency, company, invoice.document_date)
 	if invoice.conversion_rate:
 		invoice.conversion_rate = field_rounded(invoice, "conversion_rate", invoice.conversion_rate)
+
+
+def _populate_return_currency(invoice):
+	"""A return credits in its original's currency at its exchange rate, as ERPNext requires; only the
+	original's readers see them. Return whether the original exists; the save refuses a missing one."""
+	original = frappe.db.get_value(
+		invoice.doctype, invoice.return_against, ["currency", "conversion_rate"], as_dict=True
+	)
+	if not original:
+		return False
+	frappe.has_permission(invoice.doctype, "read", doc=invoice.return_against, throw=True)
+	invoice.currency, invoice.conversion_rate = original.currency, original.conversion_rate
+	return True
 
 
 def _populate_row(invoice, row, item):

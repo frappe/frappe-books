@@ -4,7 +4,10 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from frappe_books.accounting.money import as_decimal
+from frappe_books.accounting.money import as_decimal, field_rounded
+
+# A row's rates per its unit; a stock entry row's rate is per stock unit.
+UNIT_RATE_FIELDS = ("price_list_rate", "rate", "discount_amount")
 
 
 def stock_qty_field(row) -> str:
@@ -49,12 +52,35 @@ def _populate_row_units(row, unit, factors, source_row):
 	stock_qty_fieldname = stock_qty_field(row)
 	stock_qty = row.get(stock_qty_fieldname)
 	if stock_qty and not row.qty:
-		row.qty = as_decimal(stock_qty) / row.conversion_factor
-	else:
-		row.set(
-			stock_qty_fieldname,
-			flt(as_decimal(row.qty) * row.conversion_factor, row.precision(stock_qty_fieldname)),
-		)
+		_set_qty_from_stock_qty(row, stock_qty)
+	elif not _follows_stock_qty(row, stock_qty):
+		row.qty = field_rounded(row, "qty", row.qty) if row.qty else row.qty
+		stock_qty = as_decimal(row.qty) * row.conversion_factor
+	row.set(stock_qty_fieldname, flt(stock_qty, row.precision(stock_qty_fieldname)))
+
+
+def _follows_stock_qty(row, stock_qty):
+	"""Whether the row's quantity is its stock quantity rounded, as a mapped row's is once filled; the stock
+	quantity then stays, so rounding the quantity loses none of it."""
+	if not stock_qty:
+		return False
+	return field_rounded(row, "qty", as_decimal(stock_qty) / row.conversion_factor) == as_decimal(row.qty)
+
+
+def _set_qty_from_stock_qty(row, stock_qty):
+	"""Derive the row's quantity in its unit; one too small for that unit's precision takes the stock unit."""
+	row.qty = field_rounded(row, "qty", as_decimal(stock_qty) / row.conversion_factor)
+	if not row.qty:
+		_use_stock_unit(row)
+		row.qty = field_rounded(row, "qty", stock_qty)
+
+
+def _use_stock_unit(row):
+	for fieldname in UNIT_RATE_FIELDS:
+		if row.get(fieldname):
+			row.set(fieldname, as_decimal(row.get(fieldname)) / row.conversion_factor)
+	row.uom = row.stock_uom
+	row.conversion_factor = 1
 
 
 def _conversion_factor(row, factors, source_row):
@@ -68,14 +94,23 @@ def _conversion_factor(row, factors, source_row):
 
 
 def validate_source_unit(row, source_row, source_name):
-	"""A row made from another row has its item, unit and conversion factor, as ERPNext compares them."""
+	"""A row made from another row has its item, unit and conversion factor, as ERPNext compares them. A
+	remainder too small for that unit takes the stock unit instead."""
 	precision = row.precision("conversion_factor")
-	if _unit(row, precision) != _unit(source_row, precision):
+	if _unit(row, precision) != _unit(source_row, precision) and not _is_small_remainder(row, source_row):
 		frappe.throw(
 			_("Row #{0}: {1} must have the item and unit of its row in {2}.").format(
 				row.idx, row.item_code, source_name
 			)
 		)
+
+
+def _is_small_remainder(row, source_row):
+	"""Whether the row is in the stock unit because its quantity rounds to zero in its source row's unit."""
+	if (row.item_code, row.uom, flt(row.conversion_factor)) != (source_row.item_code, row.stock_uom, 1):
+		return False
+	stock_qty = as_decimal(row.get(stock_qty_field(row)))
+	return not field_rounded(row, "qty", stock_qty / as_decimal(source_row.conversion_factor))
 
 
 def _unit(row, precision):

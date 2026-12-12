@@ -138,7 +138,7 @@ def return_unreturned_rows(original, return_doc):
 
 def _negate_row(row, quantity, returned_serials):
 	row.stock_qty = -quantity
-	row.qty = -quantity / as_decimal(row.conversion_factor or 1)
+	row.qty = None  # populate_units derives it from the stock quantity
 	serials = [serial for serial in parse_serial_numbers(row.serial_no) if serial not in returned_serials]
 	row.serial_no = format_serial_numbers(serials)
 

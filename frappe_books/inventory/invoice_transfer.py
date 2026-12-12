@@ -479,7 +479,7 @@ def _bill_transfer(transfer, invoice):
 
 def _bill_row(invoice, row, source, stock_qty):
 	row.stock_qty = stock_qty
-	row.qty = stock_qty / as_decimal(row.conversion_factor or 1)
+	row.qty = None  # populate_units derives it from the stock quantity
 	# A transfer row's rate is net of its discount per unit, as an invoice row's is, in the company currency.
 	price = as_decimal(source.rate) + as_decimal(source.discount_amount)
 	row.price_list_rate = in_invoice_currency(invoice, price)
@@ -634,7 +634,7 @@ def _return_part(row, stock_qty, serials, link):
 	return {
 		**row,
 		**link,
-		"qty": -stock_qty / as_decimal(row["conversion_factor"]),
+		"qty": None,
 		"stock_qty": -stock_qty,
 		"serial_no": format_serial_numbers(serials),
 	}
@@ -690,7 +690,7 @@ def _stock_rows(invoice) -> list[dict]:
 				"item_name": row.item_name,
 				"description": row.description,
 				"uom": row.uom or row.stock_uom,
-				"qty": sign * pending[row.name] / as_decimal(row.conversion_factor or 1),
+				"qty": None,
 				"stock_uom": row.stock_uom,
 				"stock_qty": sign * pending[row.name],
 				"conversion_factor": row.conversion_factor or 1,

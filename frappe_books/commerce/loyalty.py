@@ -1,5 +1,6 @@
 """Loyalty-program validation, accrual, redemption, and expiry."""
 
+from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -44,7 +45,7 @@ def _validate_redemption(invoice):
 	program = frappe.get_doc("Books Loyalty Program", invoice.loyalty_program)
 	_validate_redeemable(program, invoice.posting_date)
 	_lock_customer(invoice.customer)
-	available = get_available_points(invoice.customer, program.name)
+	available = get_available_points(invoice.customer, program.name, for_update=True)
 	if points > available:
 		frappe.throw(
 			_("Customer {0} has only {1} available loyalty points.").format(invoice.customer, available)
@@ -112,21 +113,25 @@ def reverse_invoice(invoice):
 	update_customer_points(invoice.customer)
 
 
-def get_available_points(customer, loyalty_program=None, on_date=None):
+def get_available_points(customer, loyalty_program=None, on_date=None, for_update=False):
+	"""The customer's live points. `for_update` reads the latest ones, for a caller holding the customer's lock."""
 	entry = frappe.qb.DocType(ENTRY)
 	query = (
 		frappe.qb.from_(entry)
-		.select(Sum(entry.loyalty_points))
+		.select(entry.loyalty_points)
 		.where(entry.customer == customer)
 		.where(_is_live(entry, on_date))
 	)
 	if loyalty_program:
 		query = query.where(entry.loyalty_program == loyalty_program)
-	return int(query.run()[0][0] or 0)
+	if for_update:
+		query = query.for_update()
+	return sum(int(points) for (points,) in query.run())
 
 
 def update_customer_points(customer):
-	frappe.db.set_value("Books Customer", customer, "loyalty_points", get_available_points(customer))
+	points = get_available_points(customer, for_update=True)
+	frappe.db.set_value("Books Customer", customer, "loyalty_points", points)
 
 
 def program_uses(program):
@@ -295,19 +300,22 @@ def _live_balances(customer, loyalty_program):
 	entry = frappe.qb.DocType(ENTRY)
 	rows = (
 		frappe.qb.from_(entry)
-		.select(entry.expiry_date, Sum(entry.loyalty_points))
+		.select(entry.expiry_date, entry.loyalty_points)
 		.where(entry.customer == customer)
 		.where(entry.loyalty_program == loyalty_program)
 		.where(_is_live(entry))
-		.groupby(entry.expiry_date)
+		.for_update()
 		.run()
 	)
-	balances = [(expiry_date, int(points)) for expiry_date, points in rows if points > 0]
+	totals = defaultdict(int)
+	for expiry_date, points in rows:
+		totals[expiry_date] += int(points)
+	balances = [(expiry_date, points) for expiry_date, points in totals.items() if points > 0]
 	return sorted(balances, key=lambda row: (row[0] is None, row[0] or date.min))
 
 
 def _validate_balance(customer, loyalty_program):
-	if get_available_points(customer, loyalty_program) < 0:
+	if get_available_points(customer, loyalty_program, for_update=True) < 0:
 		frappe.throw(_("Customer {0} has already redeemed these loyalty points.").format(customer))
 
 
@@ -316,6 +324,7 @@ def _is_live(entry, on_date=None):
 
 
 def _lock_customer(customer):
+	"""Run point changes of a customer one at a time; their point reads then lock too, to see the latest."""
 	frappe.db.get_value("Books Customer", customer, "name", for_update=True)
 
 

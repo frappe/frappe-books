@@ -1,5 +1,5 @@
 <template>
-  <div v-bind="phoneChartListeners" :class="cardClass">
+  <div :class="cardClass">
     <FrappeDonutChart
       :title="t`Top expenses`"
       :subtitle="totalSpending"

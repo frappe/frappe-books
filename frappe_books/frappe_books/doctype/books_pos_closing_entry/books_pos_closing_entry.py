@@ -13,6 +13,8 @@ from frappe_books.commerce.pos import (
 	cash_total,
 	count_payments,
 	is_cash_method,
+	is_open_shift,
+	latest_shift,
 	lock_pos_settings,
 	make_cash_journal,
 	open_shift_name,
@@ -65,7 +67,7 @@ class BooksPOSClosingEntry(Document):
 
 	def before_submit(self):
 		lock_pos_settings()
-		if open_shift_name(self.shift_owner()) != self.pos_opening_entry:
+		if not self.is_shift_open():
 			frappe.throw(_("POS shift {0} is not open.").format(self.pos_opening_entry))
 		self.set_closing_amounts(count=True)
 
@@ -83,8 +85,15 @@ class BooksPOSClosingEntry(Document):
 
 	def before_cancel(self):
 		lock_pos_settings()
-		if open_shift := open_shift_name(self.shift_owner()):
-			frappe.throw(_("Close POS shift {0} before reopening another shift.").format(open_shift))
+		later_shift = self.later_shift()
+		if later_shift and is_open_shift(later_shift):
+			frappe.throw(_("Close POS shift {0} before reopening another shift.").format(later_shift))
+		if later_shift:
+			frappe.throw(
+				_("POS shift {0} opened after this one. Only the latest shift can be reopened.").format(
+					later_shift
+				)
+			)
 
 	def on_cancel(self):
 		uncount_payments(self.name)
@@ -134,9 +143,22 @@ class BooksPOSClosingEntry(Document):
 			"Books POS Opening Entry", self.pos_opening_entry, ["owner", "pos_profile"]
 		)
 
-	def shift_owner(self):
-		"""The cashier whose shift this closes."""
-		return frappe.db.get_value("Books POS Opening Entry", self.pos_opening_entry, "owner")
+	def later_shift(self):
+		"""The cashier's latest shift that opened after this one, whose payments a reopened shift would count.
+
+		Only a cashier's latest shift can be open, so this also finds their open shift."""
+		owner, start = frappe.db.get_value(
+			"Books POS Opening Entry", self.pos_opening_entry, ["owner", "period_start_date"]
+		)
+		return latest_shift(owner, after=start)
+
+	def is_shift_open(self):
+		"""Whether the shift is submitted and has no submitted closing. Reads lock, to see a closing
+		submitted after this request's first read."""
+		docstatus = frappe.db.get_value(
+			"Books POS Opening Entry", self.pos_opening_entry, "docstatus", for_update=True
+		)
+		return docstatus == 1 and is_open_shift(self.pos_opening_entry)
 
 	def set_closing_amounts(self, count=False):
 		"""Close the shift now: a row per method it opened with or took, expecting its opening amount plus the shift's POS payments.

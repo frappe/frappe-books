@@ -2,6 +2,7 @@
 # See license.txt
 
 from decimal import Decimal
+from unittest.mock import patch
 
 import frappe
 from frappe.permissions import add_permission, add_user_permission, update_permission_property
@@ -557,6 +558,20 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		self.assertEqual(invoice.db_get("outstanding_amount"), 0)
 		self.assertEqual(self._balance(realised), Decimal("18"))
 		self.assertEqual(self._balance(unrealised), 0)
+
+	def test_a_payment_reads_the_tax_realised_so_far_with_a_locking_read(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		invoice = self._taxed_invoice(unrealised, realised, discount_after_tax=0)
+		payment = self._payment(invoice, amount=99)
+
+		with patch.object(frappe.db, "get_values", wraps=frappe.db.get_values) as get_values:
+			payment.insert()
+
+		reads = [call for call in get_values.call_args_list if call.args[0] == "Books Tax Summary"]
+		self.assertTrue(reads)
+		self.assertTrue(all(call.kwargs.get("for_update") for call in reads))
 
 	def test_patch_links_realised_taxes_saved_without_their_invoice(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)

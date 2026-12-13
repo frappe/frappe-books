@@ -17,6 +17,7 @@ from frappe_books.returns import map_return
 from frappe_books.status import RETURN_ISSUED
 from frappe_books.tests.accounting import (
 	ensure_user,
+	foreign_currency,
 	ledger_entries,
 	make_account,
 	make_customer,
@@ -603,6 +604,36 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		self.assertEqual(invoice.db_get("outstanding_amount"), 0)
 		self.assertEqual(self._balance(realised), Decimal("18"))
 		self.assertEqual(self._balance(unrealised), 0)
+
+	def test_a_payment_realises_the_tax_its_invoice_posts(self):
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		tax = frappe.get_doc(
+			{
+				"doctype": "Books Item Tax Template",
+				"title": unique_name("Deferred Tax"),
+				"taxes": [{"tax_type": unrealised.name, "payment_account": realised.name, "tax_rate": 0}],
+			}
+		).insert()
+		rebate = {"charge_type": "Actual", "account_head": unrealised.name, "tax_amount": -0.01}
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			make_customer(self.receivable.name, default_currency=foreign_currency()).name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			conversion_rate=1.4,
+			taxes=[rebate, dict(rebate)],
+		)
+		invoice.items[0].item_tax_template = tax.name
+		invoice.save().submit()
+		# The ledger posts the two rebates of 0.014 as one entry of 0.03.
+		self.assertEqual(self._balance(unrealised), Decimal("-0.03"))
+
+		self._payment(invoice, paid_amount=invoice.base_grand_total).insert().submit()
+
+		self.assertEqual(self._balance(unrealised), 0)
+		self.assertEqual(self._balance(realised), Decimal("-0.03"))
 
 	def test_a_negative_tax_is_realised_as_a_negative_amount(self):
 		withheld, settled, (invoice,) = self._withheld_invoices(1)

@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_datetime, get_system_timezone
 
-from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
+from frappe_books.accounting.money import as_decimal, rate_rounded, sum_decimal
 from frappe_books.reports.filters import datetime_conditions
 
 DOCTYPE = "Books Stock Ledger Entry"
@@ -250,7 +250,7 @@ def _matches_serial_filter(row, serial_filter):
 
 def _valuation_rate(value, quantity):
 	quantity = as_decimal(quantity)
-	return rounded(as_decimal(value) / quantity) if quantity else as_decimal(0)
+	return rate_rounded(as_decimal(value) / quantity) if quantity else as_decimal(0)
 
 
 def _value_fields(fields):

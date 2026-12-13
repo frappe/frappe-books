@@ -456,10 +456,12 @@ def _returnable(doctype, name):
 			name=row.name,
 			key=(row.item, row.batch or ""),
 			left=left[row.name],
-			# What a return part takes from the row: its unit, and the location its stock left.
+			# What a return part takes from the row: its unit, the rate it is valued at, and the location its
+			# stock left.
 			row_values={
 				"transfer_unit": row.transfer_unit,
 				"unit_conversion_factor": row.unit_conversion_factor,
+				"rate": row.rate,
 				"location": row.location,
 			},
 			serials=[serial for serial in parse_serial_numbers(row.serial_number) if serial not in taken],

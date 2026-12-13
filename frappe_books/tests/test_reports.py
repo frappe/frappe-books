@@ -7,6 +7,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, add_years, getdate, now_datetime, nowdate
 
 from frappe_books.accounting.returns import map_return
+from frappe_books.frappe_books.doctype.books_batch.test_books_batch import make_batch
 from frappe_books.frappe_books.doctype.books_shipment.test_books_shipment import seed_stock
 from frappe_books.patches import spell_chhattisgarh
 from frappe_books.reports import gst
@@ -432,8 +433,18 @@ class IntegrationTestStockReports(IntegrationTestCase):
 
 		self.assertEqual([row["balance_quantity"] for row in rows], [1])
 
-	def _item(self):
-		return make_item(self.income.name, self.received.name, track_item=1).name
+	def test_stock_balance_has_a_row_per_item_and_location_while_batches_are_off(self):
+		item = self._item(has_batch=1)
+		for _batch in range(2):
+			seed_stock(item, quantity=3, rate=10, batch=make_batch(item=item).name)
+		frappe.db.set_single_value("Books Inventory Settings", "enable_batches", 0)
+
+		rows = _run("Books Stock Balance", item=item)
+
+		self.assertEqual([row["balance_quantity"] for row in rows], [6])
+
+	def _item(self, **values):
+		return make_item(self.income.name, self.received.name, track_item=1, **values).name
 
 
 class IntegrationTestGSTR(IntegrationTestCase):

@@ -9,11 +9,14 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, nowdate, set_request
 
 from frappe_books.accounting.money import as_decimal
+from frappe_books.company import company_value
+from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import make_movement
 from frappe_books.tests.accounting import (
 	ensure_user,
 	ledger_entries,
 	make_account,
 	make_customer,
+	make_item,
 	make_number_series,
 	make_supplier,
 )
@@ -193,6 +196,34 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 							{"account": self.equity.name, "credit_in_account_currency": 40},
 						]
 					)
+
+	def test_a_journal_entry_posts_to_a_stock_account_only_to_correct_it(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_inventory", 1)
+		income = make_account("Test Income", root_type="Income")
+		received = make_account("Test Received", root_type="Liability")
+		item = make_item(income.name, received.name, is_stock_item=1)
+		receipt = [{"item_code": item.name, "t_warehouse": "Stores", "qty": 5, "basic_rate": 10}]
+		make_movement("Material Receipt", receipt).submit()
+		stock = company_value("default_inventory_account")
+		debit = [
+			{"account": stock, "debit_in_account_currency": 30},
+			{"account": self.equity.name, "credit_in_account_currency": 30},
+		]
+		credit = [
+			{"account": stock, "credit_in_account_currency": 30},
+			{"account": self.equity.name, "debit_in_account_currency": 30},
+		]
+		message = f"Account: {stock} can only be updated via Stock Transactions"
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			make_journal_entry(debit)
+
+		# Posted while inventory is off, it puts the account out of step with the stock ledger.
+		frappe.db.set_single_value("Books Accounting Settings", "enable_inventory", 0)
+		make_journal_entry(debit).submit()
+		frappe.db.set_single_value("Books Accounting Settings", "enable_inventory", 1)
+		make_journal_entry(credit).submit()
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			make_journal_entry(credit)
 
 	def test_preview_fills_the_default_series_without_saving(self):
 		series = make_number_series("JournalEntry")

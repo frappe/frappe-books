@@ -59,6 +59,7 @@ def validate_transfer_return(transfer):
 	)
 	validate_returned_row_quantities(original, returned, transfer.items)
 	_validate_serial_numbers(original, returned, transfer.items)
+	_validate_locations(original, transfer.items)
 
 
 def _validate_serial_numbers_exist(transfer):
@@ -72,6 +73,19 @@ def _validate_serial_numbers_exist(transfer):
 	)
 	if missing := sorted(serial_numbers - set(existing)):
 		frappe.throw(_("Serial number {0} does not exist.").format(", ".join(missing)))
+
+
+def _validate_locations(original, rows):
+	"""A return row linked to an original row moves its stock back through that row's location."""
+	locations = {row.name: row.location for row in original.items}
+	for row in rows:
+		location = locations.get(row.get(RETURN_ROW_FIELD))
+		if location and row.location != location:
+			frappe.throw(
+				_("Row #{0}: A return of {1} must use location {2}, as its original row does.").format(
+					row.idx, row.item, location
+				)
+			)
 
 
 def returned_rows(original, exclude=None, *, for_update=False):

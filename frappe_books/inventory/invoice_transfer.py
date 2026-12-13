@@ -235,7 +235,6 @@ def _create_auto_transfer(invoice) -> bool:
 	rows = _stock_rows(invoice)
 	if not rows:
 		return False
-	location = _stock_location(invoice)
 	for return_against, transfer_rows in _transfer_groups(invoice, rows):
 		transfer = frappe.get_doc(
 			{
@@ -244,7 +243,7 @@ def _create_auto_transfer(invoice) -> bool:
 				"date": invoice.date,
 				"back_reference": invoice.name,
 				"return_against": return_against,
-				"items": [{**row, "location": location} for row in transfer_rows],
+				"items": _located_rows(invoice, transfer_rows),
 			}
 		).insert(ignore_permissions=True)
 		transfer.submit()
@@ -405,7 +404,7 @@ def _transfer_pending_stock(invoice, transfer):
 	location = default_location(invoice)
 	# A return reverses one transfer; the stock it takes back to the others is mapped once this one is in.
 	transfer.return_against, rows = _transfer_groups(invoice, rows)[0]
-	transfer.set("items", [{**row, "location": location} for row in rows])
+	transfer.set("items", [{"location": location, **row} for row in rows])
 	transfer.calculate()
 
 
@@ -457,7 +456,12 @@ def _returnable(doctype, name):
 			name=row.name,
 			key=(row.item, row.batch or ""),
 			left=left[row.name],
-			unit={"transfer_unit": row.transfer_unit, "unit_conversion_factor": row.unit_conversion_factor},
+			# What a return part takes from the row: its unit, and the location its stock left.
+			row_values={
+				"transfer_unit": row.transfer_unit,
+				"unit_conversion_factor": row.unit_conversion_factor,
+				"location": row.location,
+			},
 			serials=[serial for serial in parse_serial_numbers(row.serial_number) if serial not in taken],
 		)
 		for row in transfer.items
@@ -486,7 +490,9 @@ def _split_return_row(row, originals):
 				serials = source.serials[: int(count)]
 			if not count:
 				continue
-			parts.append((original.name, _return_part({**row, **source.unit}, count, serials, source.name)))
+			parts.append(
+				(original.name, _return_part({**row, **source.row_values}, count, serials, source.name))
+			)
 			source.left -= count
 			source.serials = [serial for serial in source.serials if serial not in serials]
 			listed = [serial for serial in listed if serial not in serials]
@@ -497,7 +503,8 @@ def _split_return_row(row, originals):
 
 
 def _return_part(row, quantity, serials, source_row):
-	"""A part of a return row; one linked to a transfer row has that row's unit, as its return checks."""
+	"""A part of a return row; one linked to a transfer row has that row's unit and location, as its return
+	checks."""
 	return {
 		**row,
 		RETURN_ROW_FIELD: source_row,
@@ -505,6 +512,14 @@ def _return_part(row, quantity, serials, source_row):
 		"transfer_quantity": -quantity / as_decimal(row["unit_conversion_factor"]),
 		"serial_number": "\n".join(serials) or None,
 	}
+
+
+def _located_rows(invoice, rows):
+	"""Move each row through the location of the original row it returns, else the default location."""
+	if all(row.get("location") for row in rows):
+		return rows
+	location = _stock_location(invoice)
+	return [{"location": location, **row} for row in rows]
 
 
 def _stock_location(invoice) -> str:

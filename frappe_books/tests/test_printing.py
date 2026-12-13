@@ -422,6 +422,23 @@ class IntegrationTestPrinting(IntegrationTestCase):
 		self.assertTrue(frappe.db.get_value("File", logo.name, "is_private"))
 		self.assertTrue(frappe.db.get_value("File", attachment.name, "is_private"))
 
+	def test_patch_leaves_a_logo_with_the_content_of_an_attachment_private(self):
+		logo = make_file("png", is_private=1)
+		attachment = make_file("png", is_private=1)
+		attachment.db_set(
+			{
+				"content_hash": logo.content_hash,
+				"attached_to_doctype": "Books Customer",
+				"attached_to_name": self.party.name,
+			}
+		)
+		frappe.db.set_single_value("Books Print Settings", "logo", logo.file_url)
+
+		make_logos_public.execute()
+
+		self.assertEqual(frappe.db.get_single_value("Books Print Settings", "logo"), logo.file_url)
+		self.assertTrue(frappe.db.get_value("File", attachment.name, "is_private"))
+
 	def test_built_in_formats_escape_what_they_print(self):
 		unit = make_uom("Parts &copy;")
 		item = make_item(self.income.name, self.expense.name, uoms=[{"uom": unit, "conversion_factor": 1}])

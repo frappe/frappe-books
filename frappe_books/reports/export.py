@@ -16,7 +16,7 @@ from frappe_books.frappe_books.doctype.books_system_settings.books_system_settin
 )
 from frappe_books.reports.gstr_json import GSTR_REPORTS, validate_gstin_set
 
-# Columns that hold a doctype, which a file names as the Books app does, e.g. `SalesInvoice`.
+# Columns and filters that hold a doctype, which a file names as the report shows it, e.g. `Sales Invoice`.
 REFERENCE_FIELDNAMES = ("reference_type",)
 
 
@@ -89,7 +89,7 @@ def _precisions():
 
 
 def _value(column, value, precisions):
-	"""A cell as a file holds it: numbers to their precision without zero decimals, doctypes by Books name.
+	"""A cell as a file holds it: numbers to their precision without zero decimals, doctypes by label.
 
 	Numbers stay numbers, so a CSV does not escape a negative one as text.
 	"""
@@ -107,5 +107,5 @@ def _value(column, value, precisions):
 
 
 def _reference(doctype):
-	"""A doctype by its Books name, e.g. `SalesInvoice`."""
-	return str(doctype).removeprefix("Books ").replace(" ", "")
+	"""A doctype as /books labels it, e.g. `Sales Invoice` for `Books Sales Invoice`."""
+	return _(str(doctype).removeprefix("Books "))

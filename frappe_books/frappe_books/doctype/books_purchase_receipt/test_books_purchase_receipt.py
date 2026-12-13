@@ -281,47 +281,27 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		self.assertEqual(receipt.items[1].serial_no, f"{prefix}1003")
 
 	def test_receipt_drops_the_series_serial_numbers_past_a_lowered_quantity(self):
+		for series, suffix in (("", ""), (".####.-X", "-X")):
+			prefix = f"S{frappe.generate_hash(length=6)}-"
+			receipt = series_receipt(prefix + series, qty=3).insert()
+
+			receipt.items[0].update({"qty": 2, "stock_qty": None})
+			receipt.save()
+
+			self.assertEqual(
+				receipt.items[0].serial_no.splitlines(), [f"{prefix}1001{suffix}", f"{prefix}1002{suffix}"]
+			)
+
+	def test_receipt_keeps_a_scanned_serial_number_named_like_its_series(self):
 		prefix = f"S{frappe.generate_hash(length=6)}-"
-		item = make_item(
-			make_account("Income", root_type="Income").name,
-			make_account("Received", root_type="Liability").name,
-			is_stock_item=1,
-			has_serial_no=1,
-			serial_no_series=prefix,
-		)
-		payable = make_account("Payable", root_type="Liability", account_type="Payable")
-		receipt = frappe.get_doc(
-			{
-				"doctype": "Books Purchase Receipt",
-				"supplier": make_supplier(payable.name).name,
-				"items": [{"item_code": item.name, "warehouse": "Stores", "qty": 3, "rate": 10}],
-			}
-		).insert()
+		receipt = series_receipt(prefix, qty=1).insert()
+		receipt.items[0].serial_no += f"\n{prefix}4000"
 
-		receipt.items[0].update({"qty": 2, "stock_qty": None})
-		receipt.save()
-
-		self.assertEqual(receipt.items[0].serial_no.splitlines(), [f"{prefix}1001", f"{prefix}1002"])
+		self.assertRaisesRegex(frappe.ValidationError, "Need 1 Serial Numbers", receipt.save)
 
 	def test_receipt_refuses_typed_serial_numbers_past_its_quantity(self):
-		item = make_item(
-			make_account("Income", root_type="Income").name,
-			make_account("Received", root_type="Liability").name,
-			is_stock_item=1,
-			has_serial_no=1,
-			serial_no_series=f"S{frappe.generate_hash(length=6)}-",
-		)
-		payable = make_account("Payable", root_type="Liability", account_type="Payable")
 		typed = "\n".join(unique_name("SER") for _ in range(3))
-		receipt = frappe.get_doc(
-			{
-				"doctype": "Books Purchase Receipt",
-				"supplier": make_supplier(payable.name).name,
-				"items": [
-					{"item_code": item.name, "warehouse": "Stores", "qty": 2, "rate": 10, "serial_no": typed}
-				],
-			}
-		)
+		receipt = series_receipt(f"S{frappe.generate_hash(length=6)}-", qty=2, serial_no=typed)
 
 		self.assertRaisesRegex(frappe.ValidationError, "Need 2 Serial Numbers", receipt.insert)
 
@@ -341,6 +321,25 @@ def receive_a_box_of_12_now_6(received_account):
 	item.uoms[0].conversion_factor = 6
 	item.save()
 	return receipt
+
+
+def series_receipt(series, **row):
+	"""An unsaved receipt of an item that names its serial numbers from the series."""
+	item = make_item(
+		make_account("Income", root_type="Income").name,
+		make_account("Received", root_type="Liability").name,
+		is_stock_item=1,
+		has_serial_no=1,
+		serial_no_series=series,
+	)
+	payable = make_account("Payable", root_type="Liability", account_type="Payable")
+	return frappe.get_doc(
+		{
+			"doctype": "Books Purchase Receipt",
+			"supplier": make_supplier(payable.name).name,
+			"items": [{"item_code": item.name, "warehouse": "Stores", "rate": 10, **row}],
+		}
+	)
 
 
 def make_receipt(item, quantity, rate, return_against=None, date=None, **row):

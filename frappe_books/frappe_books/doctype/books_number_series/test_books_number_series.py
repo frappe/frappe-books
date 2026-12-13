@@ -53,6 +53,35 @@ class IntegrationTestBooksNumberSeries(IntegrationTestCase):
 
 		self.assertEqual(make_autoname(series.pattern), f"{new_prefix}1001")
 
+	def test_rename_checks_the_new_prefix(self):
+		series = make_series(f"TEST-{frappe.generate_hash(length=6)}-")
+		for prefix, error in (("QT.#-", "cannot be used"), ("BAD/", "cannot be used"), ("L" * 101, "100")):
+			with self.subTest(prefix=prefix):
+				self.assertRaisesRegex(frappe.ValidationError, error, series.rename, prefix)
+
+	def test_merge_keeps_the_series_it_merges_into(self):
+		target = make_series(f"TEST-{frappe.generate_hash(length=6)}-".ljust(100, "X"))
+		# Its own digits would not fit after the target's prefix.
+		source = make_series(f"TEST-{frappe.generate_hash(length=6)}-", pad_zeros=41).name
+
+		frappe.rename_doc("Books Number Series", source, target.name, merge=True)
+
+		self.assertFalse(frappe.db.exists("Books Number Series", source))
+
+	def test_merge_needs_the_same_reference_type(self):
+		target = make_series(f"TEST-{frappe.generate_hash(length=6)}-", reference_type="Payment")
+		source = make_series(f"TEST-{frappe.generate_hash(length=6)}-").name
+
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"same Reference Type",
+			frappe.rename_doc,
+			"Books Number Series",
+			source,
+			target.name,
+			merge=True,
+		)
+
 	def test_rejects_unsafe_prefix(self):
 		self.assertRaisesRegex(
 			frappe.ValidationError,
@@ -69,6 +98,9 @@ class IntegrationTestBooksNumberSeries(IntegrationTestCase):
 	def test_names_must_fit_the_name_column(self):
 		self.assertRaisesRegex(
 			frappe.ValidationError, "cannot be longer than 140", make_series, "LONG-", pad_zeros=200
+		)
+		self.assertRaisesRegex(
+			frappe.ValidationError, "cannot be longer than 100", make_series, "L" * 101, pad_zeros=1
 		)
 
 	def test_rejects_prefix_frappe_cannot_name_with(self):
@@ -89,13 +121,13 @@ class IntegrationTestBooksNumberSeries(IntegrationTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "is not for Books Journal Entry", journal.insert)
 
 
-def make_series(prefix, start=1, pad_zeros=4):
+def make_series(prefix, start=1, pad_zeros=4, reference_type="SalesInvoice"):
 	return frappe.get_doc(
 		{
 			"doctype": "Books Number Series",
 			"name": prefix,
 			"start": start,
 			"pad_zeros": pad_zeros,
-			"reference_type": "SalesInvoice",
+			"reference_type": reference_type,
 		}
 	).insert()

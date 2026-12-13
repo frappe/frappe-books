@@ -119,6 +119,24 @@ def validate_stock_available(transfers, date, cancelled=None):
 	_validate_serial_numbers_not_in_stock(incoming, get_datetime(date), cancelled)
 
 
+def validate_stock_kept(transfers, date):
+	"""Check, once a cancel has restated the ledger, that no entry of the stock or serial numbers it took back
+	went below zero, as ERPNext checks: an entry at the same time after the cancelled one also used its stock."""
+	incoming = [row for row in transfers if row.get("to_location")]
+	keys = {(row["item"], row["to_location"], row.get("batch") or "") for row in incoming}
+	serial_numbers = {
+		(row["item"], serial_number)
+		for row in incoming
+		for serial_number in parse_serial_numbers(row.get("serial_number"))
+	}
+	if entry := _entry_below_zero(keys, date) or _serial_entry_below_zero(serial_numbers, date):
+		frappe.throw(
+			_("{0} needs the stock of {1} in {2} that this cancels.").format(
+				entry.reference_name, entry.item, entry.location
+			)
+		)
+
+
 def reverse_transfers(transfers):
 	"""Return the rows that undo the given transfers, to check stock before cancelling."""
 	return [
@@ -311,6 +329,54 @@ def _key_values(keys, field, date):
 	for item, location, batch, value in rows:
 		values[item, location, batch or ""].append(as_decimal(value))
 	return values
+
+
+def _entry_below_zero(keys, date):
+	"""Return the first ledger entry of the (item, location, batch) keys, at or after the date, whose balance is
+	below zero. A cancel reads it under its items' locks, with a locking read to see the postings before it."""
+	if not keys:
+		return None
+	entries = frappe.db.get_values(
+		LEDGER,
+		{
+			"item": ["in", sorted({key[0] for key in keys})],
+			"location": ["in", sorted({key[1] for key in keys})],
+			"date": [">=", date],
+			"balance_quantity": ["<", 0],
+		},
+		["item", "location", "batch", "reference_name"],
+		as_dict=True,
+		order_by="date asc, name asc",
+		for_update=True,
+	)
+	return next((entry for entry in entries if (entry.item, entry.location, entry.batch or "") in keys), None)
+
+
+def _serial_entry_below_zero(serial_numbers, date):
+	"""Return the first ledger entry of the (item, serial number) pairs, at or after the date, that takes a
+	serial number out of a location it is not in, in ledger order. A cancel reads them as `_entry_below_zero`
+	does."""
+	if not serial_numbers:
+		return None
+	entries = frappe.db.get_values(
+		LEDGER,
+		{
+			"item": ["in", sorted({key[0] for key in serial_numbers})],
+			"serial_number": ["in", sorted({key[1] for key in serial_numbers})],
+		},
+		["item", "location", "serial_number", "quantity", "date", "reference_name"],
+		as_dict=True,
+		order_by="date asc, name asc",
+		for_update=True,
+	)
+	date = get_datetime(date)
+	balances = defaultdict(as_decimal)
+	for entry in entries:
+		key = (entry.item, entry.location, entry.serial_number)
+		balances[key] += as_decimal(entry.quantity)
+		if balances[key] < 0 and get_datetime(entry.date) >= date:
+			return entry
+	return None
 
 
 def _validate_serial_numbers_available(outgoing, date):

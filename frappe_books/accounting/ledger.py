@@ -166,5 +166,16 @@ def validate_leaf_accounts(accounts):
 			frappe.throw(_("Group account {0} cannot receive a posting.").format(account))
 
 
+def account_balance(account, date):
+	"""Return the account's debit minus credit up to the date, rounded to the currency."""
+	totals = frappe.get_all(
+		"Books Ledger Entry",
+		filters={"account": account, "posting_date": ["<=", date], "reverted": 0},
+		fields=[{"SUM": "debit", "as": "debit"}, {"SUM": "credit", "as": "credit"}],
+		order_by=None,
+	)[0]
+	return rounded(as_decimal(totals.debit) - as_decimal(totals.credit))
+
+
 def _posting_date(voucher):
 	return getdate(voucher.get("date") or voucher.get("posting_date"))

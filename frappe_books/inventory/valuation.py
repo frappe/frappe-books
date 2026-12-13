@@ -10,6 +10,7 @@ from decimal import ROUND_HALF_UP
 
 import frappe
 from frappe.query_builder import Order
+from frappe.utils import add_days, getdate
 
 from frappe_books.accounting.money import as_decimal, currency_unit, plain_number, rounded
 
@@ -116,6 +117,17 @@ def transaction_stock_value(transaction):
 		for_update=True,
 	)
 	return rounded(sum((as_decimal(value) for value in values), as_decimal(0)))
+
+
+def stock_value_on(date):
+	"""Return the value of all stock up to the end of the date, rounded to the currency."""
+	rows = frappe.get_all(
+		DOCTYPE,
+		filters={"date": ["<", add_days(getdate(date), 1)]},
+		fields=[{"SUM": "value_change", "as": "value"}],
+		order_by=None,
+	)
+	return rounded(rows[0].value)
 
 
 def transaction_entries(reference_type, reference_names):

@@ -53,6 +53,16 @@ def delete(transaction):
 	ledger.delete_entries(transaction)
 
 
+def stock_account_balances(account, date):
+	"""Return a stock account's ledger balance and the stock value it holds up to the date.
+
+	All stock value posts to the Stock In Hand account, so another stock account holds none.
+	"""
+	holds_stock = account == frappe.db.get_single_value("Books Inventory Settings", "stock_in_hand")
+	stock_value = valuation.stock_value_on(date) if holds_stock else as_decimal(0)
+	return ledger.account_balance(account, date), stock_value
+
+
 def _valued_rows(transaction):
 	"""Return the transaction's rows, with a return valued at the cost its original moved.
 

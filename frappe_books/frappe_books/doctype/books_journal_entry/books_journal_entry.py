@@ -13,6 +13,7 @@ from frappe_books.accounting.ledger import (
 	validate_leaf_accounts,
 )
 from frappe_books.accounting.money import as_decimal, rounded, sum_decimal, validate_number_sizes
+from frappe_books.inventory.stock_posting import stock_account_balances
 from frappe_books.permissions import check_preview_permission
 from frappe_books.series import SeriesNamingMixin
 from frappe_books.status import StatusMixin
@@ -84,6 +85,7 @@ class BooksJournalEntry(StatusMixin, SeriesNamingMixin, Document):
 		if len(self.accounts) < 2:
 			frappe.throw(_("Journal entry requires at least two account rows."))
 		validate_leaf_accounts({row.account for row in self.accounts})
+		_validate_stock_accounts(self)
 		validate_number_sizes(self)
 		for row in self.accounts:
 			_set_amounts(row)
@@ -107,6 +109,22 @@ class BooksJournalEntry(StatusMixin, SeriesNamingMixin, Document):
 
 	def on_trash(self):
 		delete_entries(self)
+
+
+def _validate_stock_accounts(doc):
+	"""While inventory is on, a journal entry posts to a stock account only to correct a balance that disagrees
+	with the stock ledger, as in ERPNext."""
+	if not frappe.db.get_single_value("Books Accounting Settings", "enable_inventory"):
+		return
+	accounts = frappe.get_all(
+		"Books Account",
+		filters={"name": ["in", [row.account for row in doc.accounts]], "account_type": "Stock"},
+		pluck="name",
+	)
+	for account in accounts:
+		balance, stock_value = stock_account_balances(account, doc.posting_date)
+		if balance == stock_value:
+			frappe.throw(_("Account: {0} can only be updated via Stock Transactions").format(account))
 
 
 def _set_amounts(row):

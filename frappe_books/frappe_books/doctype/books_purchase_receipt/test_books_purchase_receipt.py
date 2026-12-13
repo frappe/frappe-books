@@ -127,6 +127,33 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 
 		self.assertEqual(stock_value_change(purchase_return), Decimal("-0.33"))
 
+	def test_purchase_return_of_free_stock_sends_it_back_at_zero(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+		).name
+		now = now_datetime()
+		move_stock(
+			item, "Material Receipt", 1, add_to_date(now, hours=-3), t_warehouse="Stores", basic_rate=100
+		)
+		receipt = make_receipt(item, quantity=1, rate=0, date=add_to_date(now, hours=-1))
+
+		purchase_return = make_receipt(item, quantity=-1, rate=0, return_against=receipt.name)
+
+		# The free unit goes back at zero, not at the 100 of the older unit, also once a repost restates it.
+		self.assertEqual(stock_value_change(purchase_return), 0)
+		move_stock(
+			item, "Material Receipt", 1, add_to_date(now, hours=-2), t_warehouse="Stores", basic_rate=50
+		)
+		self.assertEqual(stock_value_change(purchase_return), 0)
+		self.assertEqual(stock_value(item), Decimal("150"))
+
 	def test_purchase_return_row_takes_back_stock_at_its_own_receipt_rows_rate(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,

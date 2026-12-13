@@ -572,7 +572,7 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			with self.subTest(rows=rows, exchange_rate=exchange_rate):
 				self.assertEqual(self._received_not_billed_after_auto_receipt(rows, exchange_rate), 0)
 
-	def _received_not_billed_after_auto_receipt(self, rows, exchange_rate):
+	def _received_not_billed_after_auto_receipt(self, rows, exchange_rate, **item_values):
 		"""The Stock Received But Not Billed balance a foreign currency invoice and its receipt leave."""
 		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")
 		received = make_account("FX Received", root_type="Liability")
@@ -583,7 +583,7 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		)
 		frappe.db.set_single_value("Books Defaults", "purchase_receipt_location", "Stores")
 		income = make_account("Income", root_type="Income").name
-		item = make_item(income, received.name, track_item=1, rate=10)
+		item = make_item(income, received.name, track_item=1, rate=10, **item_values)
 		invoice = make_invoice(
 			"Books Purchase Invoice",
 			make_party(payable.name, role="Supplier", currency=foreign_currency()).name,
@@ -610,6 +610,11 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			for row in entries
 			if row.account == received.name
 		)
+
+	def test_foreign_currency_receipt_of_serial_numbers_is_worth_what_its_invoice_posts(self):
+		# 100 at 1 is 123.40 at 1.234; each serial number on its own would be worth 1.23, or 123.00 in all.
+		series = {"has_serial_number": 1, "serial_number_series": unique_name("FXSN")}
+		self.assertEqual(self._received_not_billed_after_auto_receipt([(100, 1)], 1.234, **series), 0)
 
 	def test_invoice_cancel_keeps_auto_receipt_once_its_stock_is_used(self):
 		payable = make_account("Used Payable", root_type="Liability", account_type="Payable")

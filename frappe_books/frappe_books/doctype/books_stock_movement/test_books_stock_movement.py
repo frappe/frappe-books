@@ -3,6 +3,7 @@
 
 import re
 from decimal import Decimal
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -199,6 +200,30 @@ class IntegrationTestBooksStockMovement(IntegrationTestCase):
 		self.assertRaisesRegex(
 			frappe.ValidationError, "already in stock", self._receive_serial, item, serial_number
 		)
+
+	def test_a_posting_reads_the_stock_it_checks_with_locking_reads(self):
+		item, serial_number = self._serial_item(), unique_name("SER")
+		self._receive_serial(item, serial_number)
+		row = {
+			"item": item,
+			"from_location": "Stores",
+			"quantity": 1,
+			"rate": 5,
+			"serial_number": serial_number,
+		}
+		issue = make_movement("MaterialIssue", [row])
+
+		with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
+			issue.submit()
+
+		reads = [
+			str(call.args[0])
+			for call in sql.call_args_list
+			if "Books Stock Ledger Entry" in str(call.args[0])
+			and str(call.args[0]).lstrip().upper().startswith("SELECT")
+		]
+		self.assertTrue(reads)
+		self.assertEqual([read for read in reads if "FOR UPDATE" not in read.upper()], [])
 
 	def _receive_serial(self, item, serial_number, date=None):
 		row = {

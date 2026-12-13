@@ -300,7 +300,7 @@ test('an unreadable file leaves the last file in place', () => {
 
   assert.throws(
     () => importer.selectFile([header('item_name'), '"Ink'].join('\n')),
-    /no rows that can be read/
+    /quote that is never closed/
   );
   assert.deepEqual(importer.assignedTemplateFields, [
     'Item.item_name',

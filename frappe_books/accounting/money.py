@@ -11,6 +11,9 @@ from frappe_books.currency import smallest_unit
 # Frappe stores numbers as decimal(21,9), which holds 12 digits before the point.
 NUMBER_LIMIT = Decimal(10) ** 12
 NUMBER_FIELDTYPES = ("Currency", "Float", "Percent")
+# Rate fields store a rate per unit to 9 decimals, as it can be less than the smallest currency unit.
+RATE_PRECISION = 9
+RATE_UNIT = Decimal(1).scaleb(-RATE_PRECISION)
 
 
 def as_decimal(value=0) -> Decimal:
@@ -24,6 +27,11 @@ def sum_decimal(values) -> Decimal:
 def rounded(value, currency=None) -> Decimal:
 	"""Round to the smallest unit of `currency`, or of the company currency."""
 	return as_decimal(value).quantize(currency_unit(currency), rounding=ROUND_HALF_UP)
+
+
+def rate_rounded(value) -> Decimal:
+	"""Round a rate per unit to the precision of the rate fields."""
+	return as_decimal(value).quantize(RATE_UNIT, rounding=ROUND_HALF_UP)
 
 
 def field_rounded(doc, fieldname, value) -> Decimal:

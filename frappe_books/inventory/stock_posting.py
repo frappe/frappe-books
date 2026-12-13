@@ -120,19 +120,21 @@ def _create_entries(transaction, rows):
 
 def _create_location_entries(transaction, row, quantity, serial_number):
 	restated = set()
-	rate = as_decimal(row["rate"])
+	rate, value = as_decimal(row["rate"]), None
 	if row.get("from_location"):
 		entry, taken = _create_entry(transaction, row, row["from_location"], -quantity, serial_number, rate)
 		restated |= taken
-		# Stock moved between locations keeps the cost it left with.
-		rate = -as_decimal(entry.value_change) / quantity
+		# Stock moved between locations keeps the rate it left at and the value it took out.
+		rate, value = as_decimal(entry.rate), -as_decimal(entry.value_change)
 	if row.get("to_location"):
-		_entry, added = _create_entry(transaction, row, row["to_location"], quantity, serial_number, rate)
+		_entry, added = _create_entry(
+			transaction, row, row["to_location"], quantity, serial_number, rate, value
+		)
 		restated |= added
 	return restated
 
 
-def _create_entry(transaction, row, location, quantity, serial_number, rate):
+def _create_entry(transaction, row, location, quantity, serial_number, rate, value=None):
 	return valuation.insert_entry(
 		{
 			"date": transaction.date,
@@ -147,7 +149,8 @@ def _create_entry(transaction, row, location, quantity, serial_number, rate):
 			"reference_type": transaction.doctype,
 			"reference_name": transaction.name,
 			"reference_row": row["reference_row"],
-		}
+		},
+		value,
 	)
 
 
@@ -257,14 +260,14 @@ def _revalue_transfers(references):
 	if not transfers:
 		return set()
 	entries = valuation.transaction_entries("Books Stock Movement", transfers)
-	rates = {}
+	rates, values = {}, {}
 	for entry in entries:
-		# Each incoming entry follows the outgoing entry it takes its cost from.
+		# Each incoming entry follows the outgoing entry it takes its rate and value from.
 		if as_decimal(entry.quantity) < 0:
-			rate = as_decimal(entry.value_change) / as_decimal(entry.quantity)
+			rate, value = as_decimal(entry.rate), -as_decimal(entry.value_change)
 		else:
-			rates[entry.name] = rate
-	return valuation.revalue_entries([entry for entry in entries if entry.name in rates], rates)
+			rates[entry.name], values[entry.name] = rate, value
+	return valuation.revalue_entries([entry for entry in entries if entry.name in rates], rates, values)
 
 
 def _revalue_returns(references):

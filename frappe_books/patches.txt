@@ -17,6 +17,7 @@ frappe_books.patches.link_realised_taxes_to_invoices
 frappe_books.patches.link_return_rows_to_original_rows
 frappe_books.patches.set_new_default_print_formats
 frappe_books.patches.link_stock_ledger_entries_to_rows
+frappe_books.patches.store_outgoing_entry_rates
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

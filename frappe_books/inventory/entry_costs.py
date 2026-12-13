@@ -4,7 +4,7 @@ from collections import defaultdict
 
 import frappe
 
-from frappe_books.accounting.money import as_decimal, field_rounded, rounded
+from frappe_books.accounting.money import as_decimal, field_rounded, rate_rounded, rounded
 from frappe_books.inventory import valuation
 
 DOCTYPE = "Books Stock Movement"
@@ -61,7 +61,7 @@ def stock_movements(references, movement_type):
 
 def store_costs(movement):
 	"""Show on a submitted movement's rows the cost its stock ledger entries moved, where the ledger sets it."""
-	rates = _ledger_rates(movement)
+	rates, values = _ledger_costs(movement)
 	rated_products = movement.movement_type == "Manufacture" and _one_item(
 		row.item for row in movement.items if row.to_location
 	)
@@ -73,7 +73,8 @@ def store_costs(movement):
 		else:
 			continue
 		row.rate = field_rounded(row, "rate", rates[key])
-		row.amount = rounded(rates[key] * as_decimal(row.quantity))
+		# The row is worth what its entries posted; entries from before they named their rows give its rate.
+		row.amount = values.get((row.name, key[3]), rounded(rates[key] * as_decimal(row.quantity)))
 		row.db_update()
 	movement.db_set("amount", total_amount(movement.items), update_modified=False)
 
@@ -92,20 +93,26 @@ def _product_entry_rates(entries):
 
 def _product_rate(items, consumed_value, quantity):
 	"""One produced item takes the consumed cost per unit, as ERPNext's repack; several keep their own rates."""
-	return consumed_value / quantity if quantity and _one_item(items) else None
+	return rate_rounded(consumed_value / quantity) if quantity and _one_item(items) else None
 
 
 def _one_item(items):
 	return len(set(items)) == 1
 
 
-def _ledger_rates(movement):
-	"""Map (item, location, batch, incoming) to the average rate the movement's stock ledger entries moved at."""
+def _ledger_costs(movement):
+	"""Map (item, location, batch, incoming) to the average rate the movement's stock ledger entries moved at,
+	and (row, incoming) to the value they moved."""
 	values = defaultdict(as_decimal)
 	quantities = defaultdict(as_decimal)
+	row_values = defaultdict(as_decimal)
 	for entry in valuation.transaction_entries(DOCTYPE, [movement.name]):
 		quantity = as_decimal(entry.quantity)
-		key = (entry.item, entry.location, entry.batch or "", quantity > 0)
-		values[key] += as_decimal(entry.value_change)
+		incoming = quantity > 0
+		key = (entry.item, entry.location, entry.batch or "", incoming)
+		values[key] += as_decimal(entry.rate) * quantity
 		quantities[key] += quantity
-	return {key: values[key] / quantities[key] for key in values}
+		if entry.reference_row:
+			value = as_decimal(entry.value_change)
+			row_values[entry.reference_row, incoming] += value if incoming else -value
+	return {key: values[key] / quantities[key] for key in values}, dict(row_values)

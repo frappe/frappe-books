@@ -188,7 +188,8 @@ def _ledger_row(entry):
 		"serial_number": entry.serial_number or "",
 		"quantity": quantity,
 		"balance_quantity": as_decimal(entry.balance_quantity),
-		"incoming_rate": _incoming_rate(entry.rate, entry.value_change, quantity),
+		# Stock in shows its own rate, and stock out the FIFO rate it left at.
+		"incoming_rate": as_decimal(entry.rate),
 		"valuation_rate": _valuation_rate(entry.balance_value, entry.balance_quantity),
 		"balance_value": as_decimal(entry.balance_value),
 		"value_change": as_decimal(entry.value_change),
@@ -200,13 +201,6 @@ def _ledger_row(entry):
 def _system_time(value):
 	"""An entry's time with the system time zone, which /books shows in the browser's."""
 	return get_datetime(value).replace(tzinfo=ZoneInfo(get_system_timezone())).isoformat()
-
-
-def _incoming_rate(rate, value_change, quantity):
-	"""Return the entry's own rate for stock in, and the FIFO rate it left at for stock out."""
-	if quantity > 0:
-		return as_decimal(rate)
-	return rounded(as_decimal(value_change) / quantity) if quantity else as_decimal(0)
 
 
 def _add_movement(balances, key_fields, conditions, column):

@@ -243,18 +243,28 @@ def update_return_status(return_invoice, *, include_current):
 	returned_rows = _submitted_returns(original, exclude=return_invoice.name, for_update=True)[1]
 	if include_current:
 		returned_rows += return_invoice.items
-	returned_quantities = _item_quantities(returned_rows)
-	original_quantities = _item_quantities(original.items)
-	is_returned = any(returned_quantities.values())
-	is_fully_returned = bool(original_quantities) and all(
-		returned_quantities[item] >= quantity for item, quantity in original_quantities.items()
-	)
+	is_returned = any(_item_quantities(returned_rows).values())
+	is_fully_returned = returns_all(original, returned_rows)
 	frappe.db.set_value(
 		original.doctype,
 		original.name,
 		{"is_returned": int(is_returned), "is_fully_returned": int(is_fully_returned)},
 		update_modified=False,
 	)
+
+
+def returns_all(original, rows):
+	"""Whether the return `rows` take back all of each item the original billed."""
+	returned_quantities = _item_quantities(rows)
+	original_quantities = _item_quantities(original.items)
+	return bool(original_quantities) and all(
+		returned_quantities[item] >= quantity for item, quantity in original_quantities.items()
+	)
+
+
+def returned_rows(original, exclude=None, for_update=False):
+	"""Return the item rows of the submitted returns against an original, but the excluded one."""
+	return _submitted_returns(original, exclude=exclude, for_update=for_update)[1]
 
 
 def _submitted_returns(original, *, exclude=None, for_update=False):

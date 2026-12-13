@@ -38,6 +38,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A return row with a fixed discount takes its share of the fixed discount of its original row.
 - A return of serial numbered items takes the serial numbers that the original shipment or purchase receipt moved.
 - An invoice return moves stock back to each shipment or purchase receipt that moved it.
+- Returns of a sale that redeemed loyalty points give back its points by the share of the sale that they return, rounded down. The return that takes back the last item gives back the rest. A return gives back only the points that its own credit pays for, so it never leaves the customer owing. Returns with points cancel latest first, because each one counts the earlier ones. This is a Books decision, because ERPNext does not settle it.
 
 ## Payments and journal entries
 

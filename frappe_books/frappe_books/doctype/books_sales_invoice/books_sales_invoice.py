@@ -209,6 +209,10 @@ class BooksSalesInvoice(PostingInvoiceController):
 		loyalty.process_invoice(self)
 		self.pay_at_counter(self.payments)
 
+	def before_cancel(self):
+		super().before_cancel()
+		loyalty.validate_return_cancel(self)
+
 	def on_cancel(self):
 		super().on_cancel()
 		self.update_coupon_usage(-1)

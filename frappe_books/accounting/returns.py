@@ -140,14 +140,19 @@ def validate_return(invoice):
 	original = frappe.get_doc(invoice.doctype, invoice.return_against, for_update=True)
 	if original.docstatus != 1 or original.get("return_against"):
 		frappe.throw(_("Returns can only reference a submitted original invoice."))
-	if original.party != invoice.party:
-		frappe.throw(_("A return must use the same party as the original invoice."))
+	validate_return_party(invoice, original)
 	returns, returned_rows = _submitted_returns(
 		original, exclude=invoice.name, for_update=invoice.docstatus == 1
 	)
 	_validate_returned_rows(original, returned_rows, invoice.items)
 	_validate_returned_rates(invoice, original)
 	_validate_value(invoice, original, returns, len(returned_rows))
+
+
+def validate_return_party(return_doc, original):
+	"""A return goes back to the party of its original, as ERPNext checks."""
+	if return_doc.party != original.party:
+		frappe.throw(_("A return must use the same party as its original {0}.").format(original.name))
 
 
 def _validate_returned_rows(original, returned_rows, rows):

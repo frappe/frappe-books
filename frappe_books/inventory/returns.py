@@ -6,7 +6,7 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import get_datetime
 
 from frappe_books.accounting.money import as_decimal
-from frappe_books.accounting.returns import RETURN_ROW_FIELD, return_unreturned_rows
+from frappe_books.accounting.returns import RETURN_ROW_FIELD, return_unreturned_rows, validate_return_party
 from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
 from frappe_books.inventory.units import validate_source_unit
 from frappe_books.settings import require_feature
@@ -43,11 +43,13 @@ def _prepare_return(transfer, return_transfer):
 
 
 def validate_transfer_return(transfer):
-	"""Stop a return from taking back more than its original transfer moved, or before it moved it."""
+	"""Stop a return from taking back more than its original transfer moved, before it moved it, or for another
+	party."""
 	_validate_serial_numbers_exist(transfer)
 	original = frappe.get_doc(transfer.doctype, transfer.return_against, for_update=True)
 	if original.docstatus != 1 or original.return_against:
 		frappe.throw(_("A return must reference a submitted original {0}.").format(_(transfer.doctype)))
+	validate_return_party(transfer, original)
 	# A sales return is valued at its shipment's cost, which must not depend on the return.
 	if get_datetime(transfer.date) < get_datetime(original.date):
 		frappe.throw(_("A return cannot be dated before its original {0}.").format(original.name))

@@ -149,7 +149,9 @@ class StockTransferController(StockTransactionController):
 		fill_default_location(self.items, "location")
 		start_row_quantities(self.items)
 		set_quantity_signs(self.items, bool(self.return_against))
-		self.grand_total = populate_stock_rows(self.items, *original_rows(self))
+		self.grand_total = populate_stock_rows(
+			self.items, *original_rows(self), rated_items=invoice_transfer.invoice_items(self)
+		)
 		if self.transfer_type == "sales" and not self.return_against:
 			fill_serial_numbers(self.items)
 

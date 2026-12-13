@@ -182,16 +182,20 @@ def reverse_transfers(transfers):
 	]
 
 
-def populate_stock_rows(rows, source_field=None, source_rows=None):
+def populate_stock_rows(rows, source_field=None, source_rows=None, rated_items=()):
 	"""Fill item defaults and units on stock rows and return their total amount; a return's rows take the units
-	of the `source_rows` they link to by `source_field`."""
+	of the `source_rows` they link to by `source_field`. Rows of `rated_items`, an invoice's, keep their rate,
+	even a zero one."""
 	populate_units(rows, source_field, source_rows)
 	items = _item_defaults(rows)
 	for row in rows:
 		item = items.get(row.item)
 		if not item:
 			continue
-		for fieldname in ("description", "rate", "hsn_code"):
+		defaults = (
+			("description", "hsn_code") if row.item in rated_items else ("description", "rate", "hsn_code")
+		)
+		for fieldname in defaults:
 			df = row.meta.get_field(fieldname)
 			if df and not row.get(fieldname):
 				row.set(fieldname, row.cast(item.get(fieldname), df))

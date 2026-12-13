@@ -548,8 +548,11 @@ def _pos_location() -> str | None:
 
 
 def _stock_rows(invoice) -> list[dict]:
-	"""Return the rows still to transfer, negative for a return like the invoice's own."""
+	"""Return the rows still to transfer, negative for a return like the invoice's own. A row's rate is per
+	stock unit, in the company currency: the invoice row's amount per unit, so the transfer is worth what the
+	invoice posts, as in ERPNext."""
 	pending = pending_quantities(invoice)
+	amounts = _company_amounts(invoice, pending)
 	sign = -1 if invoice.get("return_against") else 1
 	exchange_rate = as_decimal(invoice.exchange_rate or 1)
 	return [
@@ -562,7 +565,7 @@ def _stock_rows(invoice) -> list[dict]:
 			"serial_number": row.serial_number,
 			"quantity": sign * pending[row.name],
 			"unit_conversion_factor": row.unit_conversion_factor or 1,
-			"rate": as_decimal(row.rate) * exchange_rate,
+			"rate": amounts[row.name] / pending[row.name],
 			"description": row.description,
 			"hsn_code": row.hsn_code,
 			"item_discount_amount": rounded(as_decimal(row.item_discount_amount) * exchange_rate),
@@ -571,3 +574,32 @@ def _stock_rows(invoice) -> list[dict]:
 		for row in invoice.items
 		if pending.get(row.name)
 	]
+
+
+def _company_amounts(invoice, pending):
+	"""Each pending row's share of its amount in the company currency. The invoice posts its rows in one
+	rounded total, so each share rounds with the running total and the shares add up to that total."""
+	exchange_rate = as_decimal(invoice.exchange_rate or 1)
+	amounts, total, posted = {}, as_decimal(0), as_decimal(0)
+	for row in invoice.items:
+		if not pending.get(row.name):
+			continue
+		share = pending[row.name] / abs(as_decimal(row.quantity))
+		total += abs(as_decimal(row.amount)) * exchange_rate * share
+		amounts[row.name] = rounded(total) - posted
+		posted += amounts[row.name]
+	return amounts
+
+
+def invoice_items(transfer) -> set:
+	"""Return the items of the invoice a transfer was made from, whose rows keep the invoice's rates."""
+	if not transfer.get("back_reference"):
+		return set()
+	doctype = linked_doctype(transfer.doctype)
+	return set(
+		frappe.get_all(
+			_items_doctype(doctype),
+			filters={"parenttype": doctype, "parent": transfer.back_reference},
+			pluck="item",
+		)
+	)

@@ -1,3 +1,6 @@
+import { ValidationError } from 'fyo/utils/errors';
+import { t } from 'fyo/utils/translation';
+
 export function parseCSV(text: string): string[][] {
   //  Works on RFC 4180 csv
   let rows = splitCsvBlock(text);
@@ -44,6 +47,12 @@ function splitCsvBlock(text: string, splitter = '\r\n'): string[] {
     }
 
     line += c;
+  }
+
+  if (inDq) {
+    throw new ValidationError(
+      t`The file has a quote that is never closed. Check that it is a valid CSV file.`
+    );
   }
 
   return lines;

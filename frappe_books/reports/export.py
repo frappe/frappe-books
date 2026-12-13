@@ -11,6 +11,9 @@ from frappe.utils.csvutils import to_csv
 
 import frappe_books
 from frappe_books.accounting.money import as_decimal
+from frappe_books.frappe_books.doctype.books_system_settings.books_system_settings import (
+	get_display_precision,
+)
 from frappe_books.reports.gstr_json import GSTR_REPORTS, validate_gstin_set
 
 # Columns that hold a doctype, which a file names as the Books app does, e.g. `SalesInvoice`.
@@ -74,10 +77,9 @@ def _json(columns, rows, filters, title):
 
 
 def _precisions():
-	"""Floats take the system float precision; other numbers the Books display precision."""
+	"""Floats take the system float precision; other numbers the precision amounts show with."""
 	float_precision = cint(frappe.db.get_default("float_precision")) or 3
-	display_precision = frappe.db.get_single_value("Books System Settings", "display_precision")
-	return {"Float": float_precision, None: 2 if display_precision is None else cint(display_precision)}
+	return {"Float": float_precision, None: get_display_precision()}
 
 
 def _value(column, value, precisions):

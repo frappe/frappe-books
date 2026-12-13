@@ -6,6 +6,8 @@ from frappe import _
 from frappe.model.document import Document
 
 from frappe_books.accounting.accounts import PAYMENT_ACCOUNT_TYPES, validate_changed_accounts
+from frappe_books.accounting.money import rounded
+from frappe_books.commerce.pos import validate_cash_rows
 from frappe_books.printing import default_print_format, update_default_print_formats, validate_print_format
 from frappe_books.series import NUMBER_SERIES, validate_series_type
 from frappe_books.settings import validate_colors
@@ -93,7 +95,17 @@ class BooksDefaults(Document):
 		validate_changed_accounts(self, ACCOUNT_TYPES)
 		validate_print_format(self.pos_print_template, "Books Sales Invoice")
 		self.validate_number_series()
+		self.validate_cash_denominations()
 		validate_colors(self)
+
+	def validate_cash_denominations(self):
+		"""Each denomination is a cash amount listed once, as a POS shift counts cash in them."""
+		validate_cash_rows(self.pos_cash_denominations)
+		for row in self.pos_cash_denominations:
+			row.denomination = rounded(row.denomination)
+		denominations = [row.denomination for row in self.pos_cash_denominations]
+		if len(set(denominations)) != len(denominations):
+			frappe.throw(_("Each cash denomination can be listed only once."))
 
 	def validate_number_series(self):
 		"""Each default series must number its document type, else every new document of it fails."""

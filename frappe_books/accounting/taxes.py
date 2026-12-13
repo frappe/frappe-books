@@ -50,6 +50,14 @@ def calculate_taxes(invoice):
 	return calculation
 
 
+def tax_posting_groups(taxes):
+	"""The tax rows' indexes by the ledger entry they post to: their account and side."""
+	groups = defaultdict(list)
+	for i, tax in enumerate(taxes):
+		groups[tax.account_head, as_decimal(tax.tax_amount) < 0].append(i)
+	return groups
+
+
 def validate_tax_rows(doc, rows):
 	"""Allow the charge types Books calculates, and point a previous-row charge at an earlier row.
 
@@ -116,7 +124,7 @@ class TaxCalculation:
 		"""Each item row's tax under each tax row, in the company currency, as ERPNext stores it; the
 		details of the tax rows the ledger posts as one entry add up to that entry."""
 		amounts, taxable_amounts = {}, {}
-		for group in self._posting_groups():
+		for group in tax_posting_groups(self.invoice.taxes).values():
 			amounts |= self._in_company_currency([self._item_values(i, self.amounts) for i in group])
 		for i in range(len(self.invoice.taxes)):
 			taxable_amounts |= self._in_company_currency([self._item_values(i, self.bases)])
@@ -132,13 +140,6 @@ class TaxCalculation:
 			for row in self.items
 			if (i, id(row)) in amounts
 		]
-
-	def _posting_groups(self):
-		"""The tax rows' indexes by the ledger entry they post to: their account and side."""
-		groups = defaultdict(list)
-		for i, tax in enumerate(self.invoice.taxes):
-			groups[tax.account_head, as_decimal(tax.tax_amount) < 0].append(i)
-		return groups.values()
 
 	def _item_values(self, i, values):
 		"""The item rows' values under the `i`th tax row, for the rows it taxes."""

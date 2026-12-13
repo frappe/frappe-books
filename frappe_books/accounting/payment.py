@@ -23,6 +23,7 @@ from frappe_books.accounting.accounts import (
 from frappe_books.accounting.ledger import LedgerPosting, delete_entries, reverse_entries
 from frappe_books.accounting.money import as_decimal, rounded, sum_decimal, validate_number_sizes
 from frappe_books.accounting.party import party_account
+from frappe_books.accounting.taxes import tax_posting_groups
 from frappe_books.commerce.pos import counter_cash_account, open_shift_name, takes_counter_cash
 from frappe_books.company import company_value
 from frappe_books.permissions import check_preview_permission
@@ -479,24 +480,32 @@ def _invoice_realised_taxes(invoice, amount, realised):
 	if not payment_accounts or not total:
 		return []
 	paid = total - settlement.due(invoice) + amount
-	taxes = {}
+	rates = {}
 	for tax in invoice.taxes:
-		if tax.account_head not in payment_accounts:
-			continue
-		key = (invoice.doctype, invoice.name, tax.account_head)
-		row = taxes.setdefault(
-			key,
-			{
-				"reference_doctype": invoice.doctype,
-				"reference_name": invoice.name,
-				"account": payment_accounts[tax.account_head],
-				"from_account": tax.account_head,
-				"rate": tax.rate,
-				"amount": -realised[key],
-			},
-		)
-		row["amount"] += tax_share(invoice, tax, paid)
-	return list(taxes.values())
+		rates.setdefault(tax.account_head, tax.rate)
+	return [
+		{
+			"reference_doctype": invoice.doctype,
+			"reference_name": invoice.name,
+			"account": payment_accounts[account],
+			"from_account": account,
+			"rate": rates[account],
+			"amount": rounded(posted * paid / total) - realised[invoice.doctype, invoice.name, account],
+		}
+		for account, posted in _posted_taxes(invoice, payment_accounts).items()
+	]
+
+
+def _posted_taxes(invoice, accounts):
+	"""The base-currency tax the invoice posted to each of the accounts, as its ledger rounds it: an entry
+	per account and side."""
+	rate = as_decimal(invoice.conversion_rate or 1)
+	posted = defaultdict(as_decimal)
+	for (account, _is_negative), indexes in tax_posting_groups(invoice.taxes).items():
+		if account in accounts:
+			tax = sum_decimal(settlement.signed(invoice, invoice.taxes[i].tax_amount) for i in indexes)
+			posted[account] += rounded(tax * rate)
+	return posted
 
 
 def _realised_so_far(invoices):

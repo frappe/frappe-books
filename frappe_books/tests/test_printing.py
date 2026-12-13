@@ -379,6 +379,16 @@ class IntegrationTestPrinting(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_single_value("Books Setup Wizard", "logo"), logo)
 		self.assertEqual(get_print_settings()["logo"], quote(logo, safe="/"))
 
+	def test_patch_leaves_an_attachment_of_another_document_private(self):
+		attachment = make_file("png", is_private=1)
+		attachment.db_set({"attached_to_doctype": "Books Customer", "attached_to_name": self.party.name})
+		frappe.db.set_single_value("Books Print Settings", "logo", attachment.file_url)
+
+		make_logos_public.execute()
+
+		self.assertEqual(frappe.db.get_single_value("Books Print Settings", "logo"), attachment.file_url)
+		self.assertTrue(frappe.db.get_value("File", attachment.name, "is_private"))
+
 	def test_patch_leaves_a_logo_that_must_stay_private(self):
 		private = make_file("png", is_private=1)
 		private.db_set(

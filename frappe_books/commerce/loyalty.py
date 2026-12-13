@@ -376,6 +376,7 @@ def _validate_redeemable(program, on_date):
 
 
 def _update_program_usage(program_name, delta):
+	"""Count a redemption, or take one back. The use limit only stops redemptions, so earning goes on."""
 	program = frappe.db.get_value(
 		"Books Loyalty Program",
 		program_name,
@@ -386,7 +387,5 @@ def _update_program_usage(program_name, delta):
 	program.used += delta
 	if program.used < 0 or (delta > 0 and program.maximum_use and program.used > program.maximum_use):
 		frappe.throw(_("Loyalty program {0} usage is out of range.").format(program_name))
-	if delta > 0 and program.maximum_use and program.used == program.maximum_use:
-		program.is_enabled = 0
-	values = {"used": program.used, "is_enabled": program.is_enabled, "status": program_status(program)}
+	values = {"used": program.used, "status": program_status(program)}
 	frappe.db.set_value("Books Loyalty Program", program_name, values)

@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_months, create_batch, getdate
 
-from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
+from frappe_books.accounting.money import as_decimal, currency_unit, rounded, sum_decimal
 from frappe_books.regional import INDIAN_STATES
 from frappe_books.reports.filters import datetime_conditions
 
@@ -67,8 +67,10 @@ def get_data(doctype, filters) -> list[dict]:
 	invoices = _invoices(doctype, filters)
 	if not invoices:
 		return []
-	items = _items(doctype, [invoice.name for invoice in invoices])
+	names = [invoice.name for invoice in invoices]
+	items = _items(doctype, names)
 	details = _tax_details({item.tax for item in items if item.tax})
+	posted = _posted_taxes(doctype, invoices)
 	places = _party_places({invoice.party for invoice in invoices})
 	company_state = _company_state()
 	originals = _originals(
@@ -81,7 +83,7 @@ def get_data(doctype, filters) -> list[dict]:
 	for invoice in invoices:
 		gstin, place = places[invoice.party]
 		header = _row_header(invoice, gstin, place, company_state, originals.get(invoice.return_against))
-		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, header, company_state)
+		rows += _invoice_rows(invoice, items_by_invoice[invoice.name], details, posted, header, company_state)
 	transfer_type = _purchase_transfer_type if doctype == "Books Purchase Invoice" else _transfer_type
 	return [row for row in rows if _matches(row, filters, transfer_type)]
 
@@ -136,6 +138,25 @@ def _items(doctype, names):
 		parent_doctype=doctype,
 		order_by="idx asc",
 	)
+
+
+def _posted_taxes(doctype, invoices):
+	"""Each invoice's tax on each GST head, as the ledger posts it to the head's accounts: converted, then
+	rounded. Read from the invoice, so a later change to its tax template leaves it as posted."""
+	rates = {invoice.name: as_decimal(invoice.exchange_rate or 1) for invoice in invoices}
+	taxes = _get_list_in(
+		frappe.get_meta(doctype).get_field("taxes").options,
+		"parent",
+		list(rates),
+		filters={"parenttype": doctype, "parentfield": "taxes"},
+		fields=["parent", "amount", "account.gst_head as gst_head"],
+		parent_doctype=doctype,
+	)
+	posted = defaultdict(as_decimal)
+	for tax in taxes:
+		if field := TAX_AMOUNT_FIELDS.get(tax.gst_head):
+			posted[tax.parent, field] += rounded(as_decimal(tax.amount) * rates[tax.parent])
+	return posted
 
 
 def _tax_details(taxes):
@@ -211,8 +232,11 @@ def _is_above_b2c_limit(invoice):
 	return as_decimal(invoice.base_grand_total) > limit
 
 
-def _invoice_rows(invoice, items, details, header, company_state):
+def _invoice_rows(invoice, items, details, posted, header, company_state):
+	"""One row per tax rate: its rows' amounts, and their share of the posted taxes."""
 	rows = {}
+	# The item tax of each rate on each GST head, which weighs its share of the head's posted tax.
+	weights = defaultdict(lambda: defaultdict(as_decimal))
 	for item in items:
 		item_details = details[item.tax] if item.tax else []
 		rate = sum_decimal(detail.rate for detail in item_details)
@@ -220,10 +244,47 @@ def _invoice_rows(invoice, items, details, header, company_state):
 		base = as_decimal(item.amount if invoice.discount_after_tax else item.item_discounted_total)
 		row["taxable_value"] += base
 		for detail in item_details:
-			_add_tax(row, detail, base, invoice.currency)
+			if field := _add_head(row, detail.gst_head):
+				# As the invoice taxes the row.
+				tax = rounded(base * as_decimal(detail.rate) / 100, invoice.currency)
+				weights[field][rate] += tax
+	_set_posted_taxes(invoice, rows, weights, posted)
 	for row in rows.values():
+		row["taxable_value"] = rounded(row["taxable_value"] * as_decimal(invoice.exchange_rate or 1))
 		_set_in_state_place(row, company_state)
-	return [_in_company_currency(row, invoice.exchange_rate) for row in rows.values()]
+	return list(rows.values())
+
+
+def _set_posted_taxes(invoice, rows, weights, posted):
+	"""Share each GST head's tax as the ledger posts it among the rates it taxes, by their item tax."""
+	for field, rate_weights in weights.items():
+		shares = _shares(posted[invoice.name, field], list(rate_weights.values()))
+		for rate, share in zip(rate_weights, shares, strict=True):
+			rows[rate][field] += share
+
+
+def _shares(total, weights):
+	"""Split `total` by `weights` in whole units by largest remainder, every share in the sign of `total`.
+
+	Weights against the sign of their sum get nothing; weights that sum to zero split it equally.
+	"""
+	weights = _aligned(weights)
+	units = int(abs(total) / currency_unit())
+	exact = [units * weight / sum_decimal(weights) for weight in weights]
+	counts = [int(value) for value in exact]
+	by_remainder = sorted(range(len(exact)), key=lambda index: (counts[index] - exact[index], index))
+	for index in by_remainder[: units - sum(counts)]:
+		counts[index] += 1
+	sign = -1 if total < 0 else 1
+	return [sign * count * currency_unit() for count in counts]
+
+
+def _aligned(weights):
+	"""Weights in the sign of their sum, the rest zero; all ones when they sum to zero."""
+	weight_total = sum_decimal(weights)
+	if not weight_total:
+		return [as_decimal(1) for _weight in weights]
+	return [max(as_decimal(weight) / weight_total, as_decimal(0)) for weight in weights]
 
 
 def _set_in_state_place(row, company_state):
@@ -240,20 +301,15 @@ def _supply_place(place, heads, company_state):
 	return company_state
 
 
-def _add_tax(row, detail, base, currency):
-	field = TAX_AMOUNT_FIELDS.get(detail.gst_head)
+def _add_head(row, head):
+	"""Show a GST head's tax on the row, from zero, and return its field."""
+	field = TAX_AMOUNT_FIELDS.get(head)
 	if not field:
-		return
-	row[field] = row.get(field, as_decimal(0)) + rounded(base * as_decimal(detail.rate) / 100, currency)
-	if detail.gst_head == "IGST":
+		return None
+	row.setdefault(field, as_decimal(0))
+	if head == "IGST":
 		row["in_state"] = False
-
-
-def _in_company_currency(row, exchange_rate):
-	for field in ("taxable_value", *TAX_AMOUNT_FIELDS.values()):
-		if field in row:
-			row[field] = rounded(row[field] * as_decimal(exchange_rate or 1))
-	return row
+	return field
 
 
 def _transfer_type(row):

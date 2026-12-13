@@ -33,6 +33,8 @@ export interface ColumnField extends Omit<BaseField, 'fieldtype'> {
   width?: number;
   /** The schema whose records a Link column names. */
   target?: string;
+  /** Frappe's column precision: the most decimals a number shows. */
+  precision?: number;
 }
 
 export type Periodicity = 'Monthly' | 'Quarterly' | 'Half Yearly' | 'Yearly';

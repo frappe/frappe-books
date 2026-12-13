@@ -14,6 +14,7 @@ export interface ServerColumn {
   fieldtype: FieldType;
   options?: string;
   width?: number;
+  precision?: number;
 }
 
 export type ServerRow = Record<string, RawValue | undefined>;
@@ -62,6 +63,7 @@ export function toColumnField(column: ServerColumn): ColumnField {
     fieldtype: column.fieldtype,
     align: isNumeric(column.fieldtype) ? 'right' : 'left',
     width: (column.width ?? COLUMN_UNIT) / COLUMN_UNIT,
+    precision: column.precision,
     target:
       column.fieldtype === 'Link' && column.options
         ? toSchemaName(column.options)

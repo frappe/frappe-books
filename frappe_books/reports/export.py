@@ -98,7 +98,7 @@ def _value(column, value, precisions):
 	if column["fieldname"] in REFERENCE_FIELDNAMES:
 		return _reference(value)
 	if isinstance(value, int | float | Decimal) and not isinstance(value, bool):
-		precision = precisions.get(column.get("fieldtype"), precisions[None])
+		precision = column.get("precision", precisions.get(column.get("fieldtype"), precisions[None]))
 		# Half away from zero, as the Books app rounds; adding 0 turns -0 into 0.
 		number = as_decimal(value).quantize(Decimal(10) ** -precision, ROUND_HALF_UP) + 0
 		whole = number.to_integral_value()

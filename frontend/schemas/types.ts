@@ -106,6 +106,7 @@ export interface NumberField extends Omit<BaseField, 'fieldtype'> {
   fieldtype: NumberFieldType;
   minvalue?: number;             // UI Facing used to restrict lower bound
   maxvalue?: number;             // UI Facing used to restrict upper bound
+  precision?: number;            // The most decimals a number shows, such as a rate's
 }
 
 export type Field =

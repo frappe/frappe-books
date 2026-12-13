@@ -7,11 +7,13 @@ import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 
+from frappe_books.company import company_value
 from frappe_books.dates import posting_datetime
 from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import (
 	movement_values,
 )
-from frappe_books.inventory.valuation import next_state
+from frappe_books.inventory.valuation import next_state, same_rate
+from frappe_books.patches import store_outgoing_entry_rates
 from frappe_books.reports.stock import get_balance_data, get_ledger_data
 from frappe_books.tests.accounting import make_account, make_item, make_warehouse, posting_values
 
@@ -48,6 +50,17 @@ class UnitTestFifoState(UnitTestCase):
 		state = next_state(fifo_state(6, 80, [["4", "10"], ["2", "20"]]), -2, 99, CENT, outgoing_rate=25)
 
 		self.assertEqual(state_values(state), (-20, 4, 60, [["2", "10"], ["2", "20"]]))
+
+	def test_issue_keeps_the_rate_it_left_at_unrounded(self):
+		state = next_state(fifo_state(2500, "30.86", [["2500", "0.012345679"]]), -1, 0, CENT)
+
+		self.assertEqual(state["stock_value_difference"], Decimal("-0.01"))
+		self.assertEqual(state["incoming_rate"], Decimal("0.012345679"))
+
+	def test_a_rate_read_back_as_the_nearest_float_is_the_same_rate(self):
+		# SQLite stores 10,000,000.003333333 as a float, which reads back as ...334.
+		self.assertTrue(same_rate(Decimal("10000000.003333333"), 10000000.003333334))
+		self.assertFalse(same_rate(Decimal("0.004"), Decimal("0.006")))
 
 	def test_value_is_rounded_half_up_to_the_currency_unit(self):
 		self.assertEqual(next_state(None, 3, "3.335", CENT)["stock_value_difference"], Decimal("10.01"))
@@ -160,6 +173,86 @@ class IntegrationTestValuation(IntegrationTestCase):
 				)
 		move(self.item, "Material Issue", 5, 10, add_to_date(now, hours=1))
 
+	def test_stock_moves_at_its_unrounded_rate_through_reposts_and_cancels(self):
+		now = now_datetime()
+		receipt = move(self.item, "Material Receipt", 2500, "0.012345679", add_to_date(now, hours=-3))
+		issue = move(self.item, "Material Issue", 1, 0, add_to_date(now, hours=-2))
+		shop = make_warehouse("Shop").name
+		row = {"item_code": self.item, "s_warehouse": "Stores", "t_warehouse": shop, "qty": 3}
+		transfer = frappe.get_doc(
+			{**movement_values("Material Transfer", [row]), **posting_values(add_to_date(now, hours=-1))}
+		).insert()
+		transfer.submit()
+		moved = [receipt, issue, transfer]
+		self.assert_moved_at("0.012345679", issue, transfer, moved)
+
+		# A back-dated receipt at 0.02 restates the issue and the transfer, and its cancel undoes that.
+		earlier = move(self.item, "Material Receipt", 10, "0.02", add_to_date(now, hours=-4))
+		self.assert_moved_at("0.02", issue, transfer, [*moved, earlier])
+		earlier.cancel()
+		self.assert_moved_at("0.012345679", issue, transfer, moved)
+
+	def test_a_new_rate_out_reaches_the_stock_it_moved_though_its_value_stays(self):
+		now = now_datetime()
+		move(self.item, "Material Receipt", 2, "0.006", add_to_date(now, hours=-3))
+		shop = make_warehouse("Shop").name
+		row = {"item_code": self.item, "s_warehouse": "Stores", "t_warehouse": shop, "qty": 2}
+		transfer = frappe.get_doc(
+			{**movement_values("Material Transfer", [row]), **posting_values(add_to_date(now, hours=-1))}
+		).insert()
+		transfer.submit()
+
+		# The transfer now takes the earlier stock at 0.004; its value stays 0.01 either way.
+		move(self.item, "Material Receipt", 2, "0.004", add_to_date(now, hours=-4))
+
+		self.assertEqual(entry_rates(transfer), {"Stores": Decimal("0.004"), shop: Decimal("0.004")})
+
+	def test_an_issue_row_is_worth_what_its_entries_posted(self):
+		move(self.item, "Material Receipt", 3, "0.334")
+		issues = [move(self.item, "Material Issue", 1, 0) for _ in range(3)]
+
+		# 1.00 came in, so the last issue clears 0.34, though 0.334 a unit is 0.33.
+		self.assertEqual([issue.reload().items[0].amount for issue in issues], [0.33, 0.33, 0.34])
+
+	def test_a_transfer_adds_the_value_its_source_takes_out(self):
+		now = now_datetime()
+		receipt = move(self.item, "Material Receipt", 3, "0.334", add_to_date(now, hours=-4))
+		issues = [move(self.item, "Material Issue", 1, 0, add_to_date(now, hours=-3)) for _ in range(2)]
+		shop = make_warehouse("Shop").name
+		row = {"item_code": self.item, "s_warehouse": "Stores", "t_warehouse": shop, "qty": 1}
+		transfer = frappe.get_doc(
+			{**movement_values("Material Transfer", [row]), **posting_values(add_to_date(now, hours=-1))}
+		).insert()
+		transfer.submit()
+		moved = [receipt, *issues, transfer]
+
+		# Stores clears its last 0.34, though 0.334 a unit is 0.33; the shop takes the 0.34 at 0.334.
+		self.assertEqual(entry_values(transfer), {"Stores": Decimal("-0.34"), shop: Decimal("0.34")})
+		self.assertEqual(entry_rates(transfer), {"Stores": Decimal("0.334"), shop: Decimal("0.334")})
+		self.assertEqual(stock_account_balance(moved), stock_value(self.item))
+
+		# Once an issue is cancelled, the transfer leaves a unit in Stores and moves 0.33 at the same rate.
+		issues[0].cancel()
+		self.assertEqual(entry_values(transfer), {"Stores": Decimal("-0.33"), shop: Decimal("0.33")})
+		self.assertEqual(stock_account_balance(moved), stock_value(self.item))
+
+	def assert_moved_at(self, rate, issue, transfer, vouchers):
+		"""The issue and both sides of the transfer move stock at `rate`, and the stock account holds the stock value."""
+		self.assertEqual(set(entry_rates(issue).values()), {Decimal(rate)})
+		self.assertEqual(set(entry_rates(transfer).values()), {Decimal(rate)})
+		self.assertEqual(len(entry_rates(transfer)), 2)
+		self.assertEqual(issue.reload().items[0].basic_rate, float(rate))
+		self.assertEqual(stock_account_balance(vouchers), stock_value(self.item))
+
+	def test_the_patch_gives_old_outgoing_entries_the_rate_of_their_value(self):
+		move(self.item, "Material Receipt", 3, "0.333")
+		issue = move(self.item, "Material Issue", 1, 0)
+		frappe.db.set_value("Books Stock Ledger Entry", {"voucher_no": issue.name}, "incoming_rate", 99)
+
+		store_outgoing_entry_rates.execute()
+
+		self.assertEqual(entry_rates(issue), {"Stores": Decimal("0.33")})
+
 	def test_receipt_used_by_a_later_issue_cannot_be_cancelled(self):
 		now = now_datetime()
 		receipt = move(self.item, "Material Receipt", 5, 10, add_to_date(now, hours=-3))
@@ -177,6 +270,53 @@ def move(item, purpose, quantity, rate, date=None):
 	movement = frappe.get_doc({**values, **posting_values(date or now_datetime())}).insert()
 	movement.submit()
 	return movement
+
+
+def entry_rates(movement):
+	"""Map each warehouse to the rate its stock moved at."""
+	entries = frappe.get_all(
+		"Books Stock Ledger Entry",
+		filters={"voucher_type": movement.doctype, "voucher_no": movement.name},
+		fields=["warehouse", "incoming_rate"],
+	)
+	return {entry.warehouse: Decimal(str(entry.incoming_rate)) for entry in entries}
+
+
+def entry_values(movement):
+	"""Map each warehouse to the value its stock moved."""
+	entries = frappe.get_all(
+		"Books Stock Ledger Entry",
+		filters={"voucher_type": movement.doctype, "voucher_no": movement.name},
+		fields=["warehouse", "stock_value_difference"],
+	)
+	return {entry.warehouse: Decimal(str(entry.stock_value_difference)) for entry in entries}
+
+
+def stock_account_balance(vouchers):
+	account = company_value("default_inventory_account")
+	entries = frappe.get_all(
+		"Books GL Entry",
+		filters={
+			"account": account,
+			"voucher_no": ["in", [voucher.name for voucher in vouchers]],
+			"is_cancelled": 0,
+		},
+		fields=["debit", "credit"],
+	)
+	return sum((Decimal(str(entry.debit)) - Decimal(str(entry.credit)) for entry in entries), Decimal(0))
+
+
+def stock_value(item):
+	"""The item's stock value in every warehouse, from each one's latest stock ledger entry."""
+	values = {}
+	for entry in frappe.get_all(
+		"Books Stock Ledger Entry",
+		filters={"item_code": item},
+		fields=["warehouse", "stock_value"],
+		order_by="posting_datetime asc, name asc",
+	):
+		values[entry.warehouse] = Decimal(str(entry.stock_value))
+	return sum(values.values(), Decimal(0))
 
 
 def ledger_entry(movement):

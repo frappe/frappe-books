@@ -134,6 +134,19 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		self.assertTrue(reads)
 		self.assertTrue(all(call.kwargs.get("for_update") for call in reads))
 
+	def test_a_return_takes_stock_back_at_the_unrounded_rate_it_left_at(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2500, rate="0.012345679")
+		shipment = self._make_delivery_note(item, quantity=1, rate=1)
+		shipment.submit()
+
+		returned = make_return(shipment.name).insert()
+		returned.submit()
+
+		# The gram left at 0.012345679, not at the 0.01 its rounded value gives.
+		rate = frappe.db.get_value("Books Stock Ledger Entry", {"voucher_no": returned.name}, "incoming_rate")
+		self.assertEqual(Decimal(str(rate)), Decimal("0.012345679"))
+
 	def test_return_into_empty_stock_takes_the_shipped_cost(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=2, rate=10)

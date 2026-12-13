@@ -25,7 +25,8 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 ## Invoices and quotes
 
-- Pricing rules apply to sales quotes and sales invoices in the same way, so an invoice made from a quote has the same total.
+- Pricing rules apply to sales quotes and sales invoices in the same way.
+- An invoice made from a quote applies the pricing rules of its own date, as in ERPNext. A rule that no longer applies is removed, so the invoice total can differ from the quote.
 - A "Discount Amount" pricing rule takes its amount off the row. The discount is at most the row amount. ERPNext takes the amount off each unit. Version-16 keeps its own rule by decision.
 - When a draft changes to a party in another currency, the server gets the exchange rate again and prices the rows again. Rows with a manual rate and free rows keep their rate.
 - An invoice with a total of zero can be submitted. It posts no ledger entries and its status is Paid.
@@ -58,6 +59,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - Only a return takes quantities back. Another document refuses a negative quantity. A return makes its quantities negative.
 - Stock cannot move through an expired batch. A material issue can take it, to write it off.
 - A receipt of an item with a serial number series keeps its serial numbers in step with its quantity. It adds the missing ones from the series and drops the last ones past the quantity that the series made. It refuses other serial numbers past the quantity. ERPNext makes these serial numbers only on submit, so it has no rule for a draft.
+- A material receipt can bring in stock at a rate of zero, for example free samples. ERPNext refuses it unless the row allows a zero valuation rate. Books has no such flag. The maintainer decided this.
 
 ## Point of Sale
 

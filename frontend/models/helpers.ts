@@ -139,9 +139,9 @@ export function getMakeInvoiceAction(
     label: isPurchase ? fyo.t`Purchase Invoice` : fyo.t`Sales Invoice`,
     group: fyo.t`Create`,
     condition: (doc: FrappeDoc) => {
-      // Quotes to leads are not invoiced.
+      // A lead's quote bills the lead's customer, which the server makes if missing.
       if (schemaName === ModelNameEnum.SalesQuote) {
-        return doc.isSubmitted && doc.reference_type === 'Books Party';
+        return doc.isSubmitted;
       }
 
       // Shipments and receipts are Frappe-backed.

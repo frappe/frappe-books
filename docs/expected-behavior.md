@@ -29,6 +29,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - An invoice made from a quote applies the pricing rules of its own date, as in ERPNext. A rule that no longer applies is removed, so the invoice total can differ from the quote.
 - A "Discount Amount" pricing rule takes its amount off the row. The discount is at most the row amount. ERPNext takes the amount off each unit. Version-16 keeps its own rule by decision.
 - When a draft changes to a party in another currency, the server gets the exchange rate again and prices the rows again. Rows with a manual rate and free rows keep their rate.
+- A sales invoice made from a quote to a lead bills the lead's customer, at the quoted rates. If the customer bills in another currency than the quote, no invoice is made: the message names both currencies and asks for a new quotation in the customer's currency. Quoted fixed row discounts do not convert, and ERPNext also fails here.
 - An invoice with a total of zero can be submitted. It posts no ledger entries and its status is Paid.
 - An invoice with a submitted return cannot be cancelled. The message names the return to cancel first.
 

@@ -249,6 +249,28 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 
 		self.assertRaisesRegex(frappe.ValidationError, "must use its party", invoice.insert().submit)
 
+	def test_receipt_drops_the_series_serial_numbers_past_a_lowered_quantity(self):
+		prefix = f"S{frappe.generate_hash(length=6)}-"
+		receipt = series_receipt(prefix, quantity=3).insert()
+
+		receipt.items[0].update({"quantity": 2, "transfer_quantity": None})
+		receipt.save()
+
+		self.assertEqual(receipt.items[0].serial_number.splitlines(), [f"{prefix}1001", f"{prefix}1002"])
+
+	def test_receipt_keeps_a_scanned_serial_number_named_like_its_series(self):
+		prefix = f"S{frappe.generate_hash(length=6)}-"
+		receipt = series_receipt(prefix, quantity=1).insert()
+		receipt.items[0].serial_number += f"\n{prefix}4000"
+
+		self.assertRaisesRegex(frappe.ValidationError, "Need 1 Serial Numbers", receipt.save)
+
+	def test_receipt_refuses_typed_serial_numbers_past_its_quantity(self):
+		typed = "\n".join(unique_name("SER") for _ in range(3))
+		receipt = series_receipt(f"S{frappe.generate_hash(length=6)}-", quantity=2, serial_number=typed)
+
+		self.assertRaisesRegex(frappe.ValidationError, "Need 2 Serial Numbers", receipt.insert)
+
 	def _tracked_item(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,
@@ -257,6 +279,26 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		)
 		income = make_account("Income", root_type="Income").name
 		return make_item(income, make_account("Received", root_type="Liability").name, track_item=1).name
+
+
+def series_receipt(prefix, **row):
+	"""An unsaved receipt of an item that names its serial numbers from the series of the prefix."""
+	item = make_item(
+		make_account("Income", root_type="Income").name,
+		make_account("Received", root_type="Liability").name,
+		track_item=1,
+		has_serial_number=1,
+		serial_number_series=prefix,
+	)
+	payable = make_account("Payable", root_type="Liability", account_type="Payable")
+	return frappe.get_doc(
+		{
+			"doctype": "Books Purchase Receipt",
+			"party": make_party(payable.name, role="Supplier").name,
+			"date": now_datetime(),
+			"items": [{"item": item.name, "location": "Stores", "rate": 10, **row}],
+		}
+	)
 
 
 def receive_a_box_of_12_now_6():

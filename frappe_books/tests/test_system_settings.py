@@ -8,7 +8,7 @@ from frappe_books.frappe_books.doctype.books_system_settings.books_system_settin
 	set_display_precision,
 )
 from frappe_books.settings import regional_code
-from frappe_books.tests.accounting import ensure_user
+from frappe_books.tests.accounting import ensure_user, make_account
 from frappe_books.tests.test_settings_rules import COMPANY
 
 BOOKS_MANAGER = "books-settings-manager@example.com"
@@ -181,3 +181,33 @@ class IntegrationTestSystemSettings(IntegrationTestCase):
 					self.assertRaisesRegex(frappe.ValidationError, "valid 15-character", settings.save)
 				else:
 					settings.save()
+
+
+class IntegrationTestCompanyCurrency(IntegrationTestCase):
+	"""Its own class, as the entries it posts stay until the class ends."""
+
+	def setUp(self):
+		accounts = [
+			{"account": make_account("Currency Cash").name, "debit": 10},
+			{"account": make_account("Currency Equity", "Equity").name, "credit": 10},
+		]
+		values = {"doctype": "Books Journal Entry", "posting_date": frappe.utils.nowdate()}
+		frappe.get_doc({**values, "accounts": accounts}).insert().submit()
+
+	def test_company_currency_and_country_cannot_change_once_the_ledger_has_entries(self):
+		for fieldname, choices, message in (
+			("currency", ("EUR", "CHF"), "Cannot change company's default currency"),
+			("country", ("India", "Switzerland"), "Cannot change company's country"),
+		):
+			with self.subTest(fieldname=fieldname):
+				settings = frappe.get_single("System Settings")
+				settings.set(fieldname, choices[0] if settings.get(fieldname) != choices[0] else choices[1])
+				with self.assertRaisesRegex(frappe.ValidationError, message):
+					settings.save()
+
+	def test_a_blank_company_country_cannot_be_set_once_the_ledger_has_entries(self):
+		frappe.db.set_single_value("System Settings", "country", None)
+		settings = frappe.get_single("System Settings")
+		settings.country = "India"
+		with self.assertRaisesRegex(frappe.ValidationError, "Cannot change company's country"):
+			settings.save()

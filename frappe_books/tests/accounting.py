@@ -1,5 +1,7 @@
 """Factories used by accounting integration tests."""
 
+from contextlib import contextmanager
+
 import frappe
 from frappe.tests import change_settings
 from frappe.utils import flt, now_datetime
@@ -129,6 +131,25 @@ def restored_company_settings():
 	settings = frappe.get_single("System Settings")
 	fields = ("country", "currency", "currency_precision")
 	return change_settings("System Settings", {field: settings.get(field) for field in fields})
+
+
+@contextmanager
+def company_currency_set(currency):
+	"""Use another company currency for a test, though the class's earlier tests left ledger entries."""
+	previous = company_currency()
+	_save_company_currency(currency)
+	try:
+		yield
+	finally:
+		_save_company_currency(previous)
+
+
+def _save_company_currency(currency):
+	settings = frappe.get_single("System Settings")
+	settings.currency = currency
+	# The rule that keeps the currency once the ledger has entries runs on validate.
+	settings.flags.ignore_validate = True
+	settings.save(ignore_permissions=True)
 
 
 def ensure_user(email, *roles):

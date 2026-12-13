@@ -986,20 +986,35 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
       values.name = `${this.name!} CPY`;
     }
 
-    return Promise.resolve(newFrappeDoc(this.schemaName, values));
+    const copy = newFrappeDoc(this.schemaName, values);
+    // The copy takes new values for the fields it leaves out, such as today's
+    // date, so the server fills what follows them, such as that date's exchange rate.
+    for (const field of this.schema.fields) {
+      if (this.isNoCopy(field.fieldname) && !field.readOnly) {
+        copy._changedSincePreview.add(field.fieldname);
+      }
+    }
+    // A save previews first, even if this preview fails.
+    copy.schedulePreview();
+
+    return Promise.resolve(copy);
+  }
+
+  /** Whether the DocType marks the field no_copy. */
+  isNoCopy(fieldname: string): boolean {
+    return getDocType(this.schemaName).meta.fields.some(
+      (field) => field.fieldname === fieldname && field.no_copy
+    );
   }
 
   /** Values for a copy: none of the fields the DocTypes mark no_copy, in rows too. */
   getDocValueCopy(): DocValueMap {
-    const noCopy = getDocType(this.schemaName)
-      .meta.fields.filter((field) => field.no_copy)
-      .map((field) => field.fieldname);
     const values: DocValueMap = {};
     for (const field of this.schema.fields) {
       if (
         field.meta ||
         field.fieldname === 'name' ||
-        noCopy.includes(field.fieldname)
+        this.isNoCopy(field.fieldname)
       ) {
         continue;
       }

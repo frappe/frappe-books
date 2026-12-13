@@ -9,7 +9,7 @@ from frappe import _
 from frappe.query_builder.functions import Coalesce, Sum
 from frappe.utils import add_days, getdate, now_datetime, nowdate
 
-from frappe_books.accounting.money import as_decimal, rounded
+from frappe_books.accounting.money import as_decimal, rounded, sum_decimal
 
 ENTRY = "Books Loyalty Point Entry"
 
@@ -182,7 +182,7 @@ def expire_programs_and_points():
 def _earn_points(invoice, program):
 	"""Earn on the company-currency total, which the tiers and redemptions are in."""
 	total = _base_total(invoice)
-	tier = _tier_for_total(program, total)
+	tier = _tier_for_total(program, _total_spent(invoice) + total)
 	if not tier:
 		return
 	points = _whole(_whole(total) * as_decimal(tier.collection_factor))
@@ -338,6 +338,22 @@ def _whole(value):
 
 def _base_total(invoice):
 	return abs(as_decimal(invoice.base_grand_total))
+
+
+def _total_spent(invoice):
+	"""The customer's company-currency spend under the program before this invoice, net of returns. A
+	locking read, under the customer's lock, also sees the sales committed after this request's first read."""
+	filters = {
+		"party": invoice.party,
+		"loyalty_program": invoice.loyalty_program,
+		"docstatus": 1,
+		"date": ["<=", invoice.date],
+		"name": ["!=", invoice.name],
+	}
+	query = frappe.qb.get_query(
+		invoice.doctype, fields=["base_grand_total"], filters=filters, for_update=True
+	)
+	return sum_decimal(row.base_grand_total for row in query.run(as_dict=True))
 
 
 def _tier_for_total(program, total):

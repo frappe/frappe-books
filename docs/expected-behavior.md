@@ -70,6 +70,8 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 - A tax cannot list one account twice.
 - The expense account of a loyalty program is an expense ledger.
+- The lowest tier of a loyalty program starts at a spend of 0.
+- A sale earns at the tier of the customer's total spend in its loyalty program: the submitted sales and returns of the program up to the sale's date, plus the sale. ERPNext adds up its point entries instead. Books adds up the invoices, so a sale that earned no points also counts, and a sale that has several point entries counts once.
 - The conversion factor of an item's own stock unit is 1.
 - A price list is for selling, buying or both.
 - A number series prefix cannot contain `.`, `#`, `{` or `}`. The prefix and its digits fit in 140 characters.

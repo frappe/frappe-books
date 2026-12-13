@@ -70,7 +70,7 @@ def return_unreturned_rows(original, return_doc):
 
 def _negate_row(row, quantity, returned_serials):
 	row.quantity = -quantity
-	row.transfer_quantity = -quantity / as_decimal(row.unit_conversion_factor or 1)
+	row.transfer_quantity = None  # populate_units derives it from the quantity
 	serials = [serial for serial in parse_serial_numbers(row.serial_number) if serial not in returned_serials]
 	row.serial_number = "\n".join(serials) or None
 

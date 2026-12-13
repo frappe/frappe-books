@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from frappe_books.accounting.money import as_decimal
+from frappe_books.accounting.money import as_decimal, field_rounded
 
 
 def populate_units(rows, source_field=None, source_rows=None):
@@ -40,10 +40,19 @@ def _populate_row_units(row, unit, factors, source_row):
 	row.unit = unit
 	row.transfer_unit = row.transfer_unit or unit
 	row.unit_conversion_factor = factor = _conversion_factor(row, factors, source_row)
-	if row.quantity and (row.transfer_unit == unit or not row.transfer_quantity):
-		row.transfer_quantity = as_decimal(row.quantity) / factor
+	if row.quantity and (row.transfer_unit == unit or not row.transfer_quantity or _follows_quantity(row)):
+		row.quantity = field_rounded(row, "quantity", row.quantity)
+		row.transfer_quantity = flt(as_decimal(row.quantity) / factor, row.precision("transfer_quantity"))
 	else:
+		row.transfer_quantity = field_rounded(row, "transfer_quantity", row.transfer_quantity)
 		row.quantity = flt(as_decimal(row.transfer_quantity) * factor, row.precision("quantity"))
+
+
+def _follows_quantity(row):
+	"""Whether the row's transfer quantity is its quantity converted and rounded, as a mapped row's is once
+	filled; the quantity then stays, so rounding the transfer quantity loses none of it."""
+	converted = as_decimal(row.quantity) / as_decimal(row.unit_conversion_factor)
+	return field_rounded(row, "transfer_quantity", converted) == as_decimal(row.transfer_quantity)
 
 
 def _conversion_factor(row, factors, source_row):

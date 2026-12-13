@@ -348,7 +348,7 @@ def _bill_transfer(transfer, invoice):
 def _bill_row(invoice, row, quantity):
 	"""Bill the row's quantity at its rate and discount, which a transfer keeps in the company currency."""
 	row.quantity = quantity
-	row.transfer_quantity = quantity / as_decimal(row.unit_conversion_factor or 1)
+	row.transfer_quantity = None  # populate_units derives it from the quantity
 	row.rate = in_invoice_currency(invoice, row.rate)
 	row.item_discount_amount = rounded(
 		in_invoice_currency(invoice, row.item_discount_amount), invoice.currency
@@ -509,7 +509,7 @@ def _return_part(row, quantity, serials, source_row):
 		**row,
 		RETURN_ROW_FIELD: source_row,
 		"quantity": -quantity,
-		"transfer_quantity": -quantity / as_decimal(row["unit_conversion_factor"]),
+		"transfer_quantity": None,
 		"serial_number": "\n".join(serials) or None,
 	}
 
@@ -556,7 +556,7 @@ def _stock_rows(invoice) -> list[dict]:
 		{
 			"item": row.item,
 			"transfer_unit": row.transfer_unit or row.unit,
-			"transfer_quantity": sign * pending[row.name] / as_decimal(row.unit_conversion_factor or 1),
+			"transfer_quantity": None,
 			"unit": row.unit,
 			"batch": row.batch,
 			"serial_number": row.serial_number,

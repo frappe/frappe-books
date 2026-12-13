@@ -72,8 +72,14 @@ def _json(columns, rows, filters, title):
 			"reportName": title,
 			"softwareName": "Frappe Books",
 			"softwareVersion": frappe_books.__version__,
-		}
+		},
+		default=_json_value,
 	)
+
+
+def _json_value(value):
+	"""Decimals as fixed-point text, e.g. `0.0000001`, not `1E-7`."""
+	return f"{value:f}" if isinstance(value, Decimal) else str(value)
 
 
 def _precisions():
@@ -83,16 +89,20 @@ def _precisions():
 
 
 def _value(column, value, precisions):
-	"""A cell as a file holds it: numbers to their precision without zero decimals, doctypes by Books name."""
+	"""A cell as a file holds it: numbers to their precision without zero decimals, doctypes by Books name.
+
+	Numbers stay numbers, so a CSV does not escape a negative one as text.
+	"""
 	if value is None:
 		return ""
 	if column["fieldname"] in REFERENCE_FIELDNAMES:
 		return _reference(value)
 	if isinstance(value, int | float | Decimal) and not isinstance(value, bool):
 		precision = precisions.get(column.get("fieldtype"), precisions[None])
-		# Half away from zero, as the Books app rounds.
-		text = f"{as_decimal(value).quantize(Decimal(10) ** -precision, ROUND_HALF_UP):f}"
-		return text.removesuffix("." + "0" * precision) if precision else text
+		# Half away from zero, as the Books app rounds; adding 0 turns -0 into 0.
+		number = as_decimal(value).quantize(Decimal(10) ** -precision, ROUND_HALF_UP) + 0
+		whole = number.to_integral_value()
+		return whole if number == whole else number
 	return str(value)
 
 

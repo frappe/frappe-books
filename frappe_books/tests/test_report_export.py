@@ -6,7 +6,8 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from frappe_books.reports.export import export_report
-from frappe_books.tests.accounting import ensure_user, make_account, unique_name
+from frappe_books.tests.accounting import ensure_user, make_account, make_item, unique_name
+from frappe_books.tests.test_valuation import move
 
 FILTERS = {"from_date": "2047-01-01", "to_date": "2047-01-31", "group_by": "none"}
 EXPORT_USER = "books-report-export-reader@example.com"
@@ -83,3 +84,21 @@ class IntegrationTestReportExport(IntegrationTestCase):
 		self.assertRaisesRegex(
 			frappe.ValidationError, "Please set GSTIN", export_report, "Books GSTR-1", filters, "csv"
 		)
+
+	def test_a_stock_report_file_gives_rates_to_their_column_precision(self):
+		income = make_account("Export Income", root_type="Income")
+		received = make_account("Export Received", root_type="Liability")
+		item = make_item(income.name, received.name, track_item=1).name
+		move(item, "MaterialReceipt", 1000, "0.012345679")
+		filters = {"item": item}
+
+		for report, label in (
+			("Books Stock Ledger", "Valuation Rate"),
+			("Books Stock Balance", "Valuation rate"),
+		):
+			with self.subTest(report=report):
+				data = json.loads(export_report(report, filters, "json"))
+				lines = list(csv.reader(StringIO(export_report(report, filters, "csv"))))
+				# 1000 at 0.012345679 is worth 12.35, or 0.01235 each.
+				self.assertEqual(data["rows"][0][label], "0.012350000")
+				self.assertEqual(lines[1][lines[0].index(label)], "0.012350000")

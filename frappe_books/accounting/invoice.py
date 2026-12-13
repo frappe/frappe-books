@@ -114,7 +114,7 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 
 	def populate_rows(self, rows):
 		"""Fill the rows' units, item details, accounts and standard rates."""
-		populate_units(rows)
+		populate_units(rows, *returns.original_rows(self))
 		items = _item_details({row.item for row in rows if row.item})
 		rates = self.row_rates() if items else {}
 		for row in rows:

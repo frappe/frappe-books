@@ -149,9 +149,10 @@ def reverse_transfers(transfers):
 	]
 
 
-def populate_stock_rows(rows):
-	"""Fill item defaults and units on stock rows and return their total amount."""
-	populate_units(rows)
+def populate_stock_rows(rows, source_field=None, source_rows=None):
+	"""Fill item defaults and units on stock rows and return their total amount; a return's rows take the units
+	of the `source_rows` they link to by `source_field`."""
+	populate_units(rows, source_field, source_rows)
 	items = _item_defaults(rows)
 	for row in rows:
 		item = items.get(row.item)

@@ -75,6 +75,18 @@ def _negate_row(row, quantity, returned_serials):
 	row.serial_number = "\n".join(serials) or None
 
 
+def original_rows(document) -> tuple[str | None, dict]:
+	"""Return the row field that links a return's rows to its original's, and the original's rows by name."""
+	if not document.get("return_against"):
+		return None, {}
+	rows = frappe.get_all(
+		document.meta.get_field("items").options,
+		filters={"parenttype": document.doctype, "parent": document.return_against},
+		fields=["name", "item", "transfer_unit", "unit_conversion_factor"],
+	)
+	return RETURN_ROW_FIELD, {row.name: row for row in rows}
+
+
 def sold_rates(return_doc):
 	"""Map item to the rate per stock unit the original invoice sold it at, the highest where it sold at several."""
 	item_doctype = return_doc.meta.get_field("items").options

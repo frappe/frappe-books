@@ -34,6 +34,7 @@ def validate_invoice(invoice):
 	if not transfer:
 		return
 	_validate_billable(transfer)
+	_validate_party(invoice, transfer)
 	validate_moved_quantities(
 		transfer,
 		_billing_rows(transfer, [*_billed_rows(transfer, for_update=True), *invoice.items]),
@@ -94,6 +95,7 @@ def validate_transfer(transfer):
 	invoice = _invoice(transfer, for_update=True)
 	if invoice.docstatus != 1:
 		frappe.throw(_("{0} must be submitted before its stock is transferred.").format(invoice.name))
+	_validate_party(transfer, invoice)
 	items = {row.name: row.item for row in invoice.items}
 	left = defaultdict(as_decimal)
 	for row_name, quantity in pending_quantities(invoice, exclude=transfer.name, for_update=True).items():
@@ -308,6 +310,12 @@ def _store_billed_status(transfer):
 	transfer.db_set("is_fully_billed", int(is_fully_billed), update_modified=False)
 
 
+def _validate_party(document, source):
+	"""A document made from another is for its party, as ERPNext compares them."""
+	if document.party != source.party:
+		frappe.throw(_("A document made from {0} must use its party.").format(source.name))
+
+
 def _validate_billable(transfer):
 	"""Allow billing only a submitted transfer that is not a return and was not made from an invoice."""
 	if transfer.docstatus != 1:
@@ -449,6 +457,7 @@ def _returnable(doctype, name):
 			name=row.name,
 			key=(row.item, row.batch or ""),
 			left=left[row.name],
+			unit={"transfer_unit": row.transfer_unit, "unit_conversion_factor": row.unit_conversion_factor},
 			serials=[serial for serial in parse_serial_numbers(row.serial_number) if serial not in taken],
 		)
 		for row in transfer.items
@@ -477,7 +486,7 @@ def _split_return_row(row, originals):
 				serials = source.serials[: int(count)]
 			if not count:
 				continue
-			parts.append((original.name, _return_part(row, count, serials, source.name)))
+			parts.append((original.name, _return_part({**row, **source.unit}, count, serials, source.name)))
 			source.left -= count
 			source.serials = [serial for serial in source.serials if serial not in serials]
 			listed = [serial for serial in listed if serial not in serials]
@@ -488,6 +497,7 @@ def _split_return_row(row, originals):
 
 
 def _return_part(row, quantity, serials, source_row):
+	"""A part of a return row; one linked to a transfer row has that row's unit, as its return checks."""
 	return {
 		**row,
 		RETURN_ROW_FIELD: source_row,

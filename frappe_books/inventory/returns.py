@@ -8,6 +8,7 @@ from frappe.utils import get_datetime
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.returns import RETURN_ROW_FIELD, return_unreturned_rows
 from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
+from frappe_books.inventory.units import validate_source_unit
 from frappe_books.settings import require_feature
 
 
@@ -92,15 +93,18 @@ def validate_moved_quantities(transfer, rows, message, moved=None):
 
 
 def validate_returned_row_quantities(original, returned_rows, rows):
-	"""A return row linked to an original row takes back at most what that row has left, as ERPNext checks."""
-	items = {row.name: row.item for row in original.items}
+	"""A return row linked to an original row has its item and unit and takes back at most what it has left,
+	as ERPNext checks."""
+	original_rows = {row.name: row for row in original.items}
 	left = unreturned_quantities(original, returned_rows)
 	for row in rows:
 		link = row.get(RETURN_ROW_FIELD)
 		if not link:
 			continue
-		if items.get(link) != row.item:
+		original_row = original_rows.get(link)
+		if not original_row:
 			frappe.throw(_("Row #{0}: {1} is not in {2}.").format(row.idx, row.item, original.name))
+		validate_source_unit(row, original_row, original.name)
 		quantity = abs(as_decimal(row.quantity))
 		if quantity > left[link]:
 			frappe.throw(

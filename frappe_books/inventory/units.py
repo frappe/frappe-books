@@ -7,17 +7,20 @@ from frappe.utils import flt
 from frappe_books.accounting.money import as_decimal
 
 
-def populate_units(rows):
+def populate_units(rows, source_field=None, source_rows=None):
 	"""Set each row's stock unit, transfer unit and conversion factor from its item, and its quantities.
 
 	A missing quantity is derived from the other. When both are set, a row in the stock unit keeps its
-	quantity and a row in another unit converts its transfer quantity.
-	Quantities in a whole-number unit must be whole.
+	quantity and a row in another unit converts its transfer quantity. A row linked by `source_field` to one
+	of `source_rows`, the rows by name it was made from, takes that row's conversion factor while it keeps its
+	item and transfer unit, as ERPNext maps it. Quantities in a whole-number unit must be whole.
 	"""
 	items = item_units({row.item for row in rows if row.item})
+	source_rows = source_rows or {}
 	for row in rows:
 		if row.item in items:
-			_populate_row_units(row, *items[row.item])
+			source_row = source_rows.get(row.get(source_field)) if source_field else None
+			_populate_row_units(row, *items[row.item], source_row)
 	validate_whole_quantities(rows)
 
 
@@ -33,24 +36,42 @@ def validate_whole_quantities(rows):
 				)
 
 
-def _populate_row_units(row, unit, factors):
+def _populate_row_units(row, unit, factors, source_row):
 	row.unit = unit
 	row.transfer_unit = row.transfer_unit or unit
-	row.unit_conversion_factor = factor = _conversion_factor(row, factors)
+	row.unit_conversion_factor = factor = _conversion_factor(row, factors, source_row)
 	if row.quantity and (row.transfer_unit == unit or not row.transfer_quantity):
 		row.transfer_quantity = as_decimal(row.quantity) / factor
 	else:
 		row.quantity = flt(as_decimal(row.transfer_quantity) * factor, row.precision("quantity"))
 
 
-def _conversion_factor(row, factors):
+def _conversion_factor(row, factors, source_row):
 	if row.transfer_unit == row.unit:
 		return 1
+	if source_row and (source_row.item, source_row.transfer_unit) == (row.item, row.transfer_unit):
+		return as_decimal(source_row.unit_conversion_factor)
 	if row.transfer_unit not in factors:
 		frappe.throw(
 			_("Transfer Unit {0} is not applicable for Item {1}").format(row.transfer_unit, row.item)
 		)
 	return as_decimal(factors[row.transfer_unit])
+
+
+def validate_source_unit(row, source_row, source_name):
+	"""A row made from another row has its item, transfer unit and conversion factor, as ERPNext compares them."""
+	precision = row.precision("unit_conversion_factor")
+	if _unit(row, precision) != _unit(source_row, precision):
+		frappe.throw(
+			_("Row #{0}: {1} must have the item and unit of its row in {2}.").format(
+				row.idx, row.item, source_name
+			)
+		)
+
+
+def _unit(row, precision):
+	"""A row's item, transfer unit and conversion factor at the precision."""
+	return (row.item, row.transfer_unit, flt(row.unit_conversion_factor, precision))
 
 
 def item_units(names):

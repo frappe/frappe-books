@@ -6,7 +6,7 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.accounts import validate_item_usage, validate_party_role
 from frappe_books.accounting.money import as_decimal
-from frappe_books.accounting.returns import set_quantity_signs, validate_quantity_signs
+from frappe_books.accounting.returns import original_rows, set_quantity_signs, validate_quantity_signs
 from frappe_books.inventory import entry_costs, invoice_transfer, stock_posting
 from frappe_books.inventory.returns import validate_transfer_return
 from frappe_books.inventory.stock import (
@@ -144,7 +144,7 @@ class StockTransferController(StockTransactionController):
 		fill_default_location(self.items, "location")
 		start_row_quantities(self.items)
 		set_quantity_signs(self.items, bool(self.return_against))
-		self.grand_total = populate_stock_rows(self.items)
+		self.grand_total = populate_stock_rows(self.items, *original_rows(self))
 		if self.transfer_type == "sales" and not self.return_against:
 			fill_serial_numbers(self.items)
 

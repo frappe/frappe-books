@@ -23,7 +23,8 @@ def make_public(file_url):
 	if not (is_image(file_url) and file_url == f"/private/files/{file_url.rsplit('/', 1)[-1]}"):
 		return None
 	files = _files_of(file_url)
-	if not files or not all(_is_logo_upload(file) for file in files):
+	# Frappe updates every File of the same content hash, so one without a hash would take others with it.
+	if not files or not all(file.content_hash and _is_logo_upload(file) for file in files):
 		return None
 	file = frappe.get_doc("File", files[0].name)
 	file.is_private = 0

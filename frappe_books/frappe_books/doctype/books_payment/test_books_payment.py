@@ -409,6 +409,14 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		payment.preview()
 		self.assertEqual([row.amount for row in payment.payment_references], [100, 180])
 
+	def test_preview_leaves_what_the_only_invoice_does_not_owe_unallocated(self):
+		payment = self._payment(self.invoice, amount=200)
+		payment.preview(changed=["amount"])
+		self.assertEqual((payment.payment_references[0].amount, payment.amount), (180, 200))
+
+		payment.insert()
+		self.assertEqual((payment.payment_references[0].amount, payment.amount), (180, 200))
+
 	def test_preview_fills_again_what_follows_the_edits(self):
 		frappe.db.set_value("Books Payment Method", "Cash", "account", self.cash.name)
 		other = make_account("Rules Other Cash", account_type="Cash").name

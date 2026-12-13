@@ -76,10 +76,11 @@ def takes_counter_cash(invoices, payment_method, user=None):
 
 
 def counter_payment_amounts(rows, due, is_return=False):
-	"""Return each tendered row with the amount it pays. Cash beyond what a sale owes is change."""
+	"""Return each tendered row with the amount it pays, rounded to the currency. Cash beyond what a sale
+	owes is change."""
 	amounts = []
 	for row in rows:
-		tendered = as_decimal(row.amount)
+		tendered = rounded(row.amount)
 		if tendered <= 0:
 			frappe.throw(_("Please enter an amount greater than zero."))
 		if tendered > due and is_return:

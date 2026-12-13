@@ -16,12 +16,15 @@ def execute():
 
 
 def make_public(file_url):
-	"""The new URL of the private image File at `file_url`, made public, else None."""
+	"""The new URL of the private image File at `file_url`, made public, else None. Only a File uploaded as a
+	logo, or attached to nothing, is made public: one attached to another document keeps its privacy."""
 	if not (is_image(file_url) and file_url.startswith("/private/files/")):
 		return None
-	files = frappe.get_all("File", {"file_url": file_url, "is_private": 1}, ["name", "file_url"])
+	files = frappe.get_all(
+		"File", {"file_url": file_url, "is_private": 1}, ["name", "file_url", "attached_to_doctype"]
+	)
 	# MariaDB compares case-insensitively, so match the stored URL exactly.
-	name = next((file.name for file in files if file.file_url == file_url), None)
+	name = next((file.name for file in files if file.file_url == file_url and _is_logo_upload(file)), None)
 	if not name:
 		return None
 	file = frappe.get_doc("File", name)
@@ -32,3 +35,7 @@ def make_public(file_url):
 		# The file is gone from storage, or must stay private; migrate goes on without it.
 		return None
 	return file.file_url
+
+
+def _is_logo_upload(file):
+	return not file.attached_to_doctype or file.attached_to_doctype in LOGO_DOCTYPES

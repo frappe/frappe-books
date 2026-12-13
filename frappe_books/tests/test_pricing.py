@@ -484,6 +484,7 @@ class IntegrationTestPricing(IntegrationTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "Buying or Selling", price_list.insert)
 
 	def test_invoice_takes_only_an_enabled_price_list_for_its_side(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
 		payable = make_account("Commerce Payable", root_type="Liability", account_type="Payable")
 		supplier = make_party(payable.name, role="Supplier")
 		for values, doctype, party, account, message in (
@@ -509,6 +510,22 @@ class IntegrationTestPricing(IntegrationTestCase):
 					self.income.name,
 					price_list=price_list.name,
 				)
+
+	def test_a_price_list_is_not_checked_while_price_lists_are_off(self):
+		price_list = frappe.get_doc(
+			{"doctype": "Books Price List", "name": unique_name("Price List"), "is_enabled": 0}
+		).insert()
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 0)
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			price_list=price_list.name,
+		)
+
+		self.assertEqual(invoice.price_list, price_list.name)
 
 	def test_price_list_rate_is_charged_per_stock_unit(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)

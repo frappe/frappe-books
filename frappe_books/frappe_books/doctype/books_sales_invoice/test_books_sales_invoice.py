@@ -352,6 +352,47 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		frappe.db.set_single_value("Books Pos Settings", {"can_change_rate": 1, "can_edit_discount": 1})
 		invoice.insert()
 
+	def test_a_pos_sale_replaces_the_tax_it_is_sent_when_profile_forbids_discounts(self):
+		frappe.db.set_single_value(
+			"Books Pos Settings", {"pos_profile": None, "can_change_rate": 1, "can_edit_discount": 0}
+		)
+		lower = make_tax(self.tax_account.name, rate=5)
+		for tax in ("", lower.name):
+			with self.subTest(tax=tax):
+				invoice = self._pos_sale(tax=tax)
+				self.assertEqual((invoice.items[0].tax, invoice.taxes[0].amount), (self.tax.name, 10))
+
+		frappe.db.set_single_value("Books Pos Settings", "can_edit_discount", 1)
+		self.assertEqual(self._pos_sale(tax=lower.name).items[0].tax, lower.name)
+		frappe.db.set_single_value("Books Pos Settings", "can_edit_discount", 0)
+		self.assertEqual(self._pos_sale(is_pos=0, tax=lower.name).items[0].tax, lower.name)
+
+	def test_a_held_pos_sale_takes_the_tax_template_its_item_has_now(self):
+		frappe.db.set_single_value(
+			"Books Pos Settings", {"pos_profile": None, "can_change_rate": 1, "can_edit_discount": 0}
+		)
+		held = self._pos_sale()
+		lower = make_tax(self.tax_account.name, rate=5)
+		frappe.db.set_value("Books Item", self.item.name, "tax", lower.name)
+
+		held.save()
+
+		self.assertEqual((held.items[0].tax, held.taxes[0].amount), (lower.name, 5))
+
+	def _pos_sale(self, is_pos=1, **row):
+		return frappe.get_doc(
+			{
+				"doctype": "Books Sales Invoice",
+				"party": self.party.name,
+				"account": self.receivable.name,
+				"date": frappe.utils.now_datetime(),
+				"is_pos": is_pos,
+				"items": [
+					{"item": self.item.name, "account": self.income.name, "quantity": 1, "rate": 100, **row}
+				],
+			}
+		).insert()
+
 	def test_pos_invoice_defaults_to_the_pos_customer_and_account(self):
 		frappe.db.set_single_value(
 			"Books Pos Settings", {"pos_profile": None, "default_account": self.receivable.name}

@@ -6,6 +6,7 @@ from frappe.tests import IntegrationTestCase
 
 from frappe_books.accounting.returns import map_return
 from frappe_books.tests.accounting import (
+	foreign_currency,
 	ledger_entries,
 	make_account,
 	make_invoice,
@@ -99,6 +100,41 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 				items=[row],
 				**NO_FOLLOW_UPS,
 			)
+
+	def test_a_rate_too_large_to_round_names_its_row(self):
+		party = make_party(self.ledgers["Books Sales Invoice"]).name
+		row = {"item": self.item, "quantity": 1, "rate": 1e20}
+		with self.assertRaisesRegex(frappe.ValidationError, "Row #1: .* is too large"):
+			make_invoice(
+				"Books Sales Invoice",
+				party,
+				self.ledgers["Books Sales Invoice"],
+				self.item,
+				self.income,
+				items=[row],
+				**NO_FOLLOW_UPS,
+			)
+
+	def test_a_ledger_amount_too_large_to_store_names_its_account(self):
+		payable = self.ledgers["Books Purchase Invoice"]
+		party = make_party(payable, role="Supplier", currency=foreign_currency()).name
+		# 6 * 10**11 is 1.2 * 10**12 in the company currency; the discount after tax halves the grand total.
+		row = {"item": self.item, "quantity": 1, "rate": 6 * 10**11, "item_discount_percent": 50, "tax": ""}
+		invoice = make_invoice(
+			"Books Purchase Invoice",
+			party,
+			payable,
+			self.item,
+			self.expense,
+			exchange_rate=2,
+			discount_after_tax=1,
+			items=[{**row, "account": self.expense}],
+			**NO_FOLLOW_UPS,
+		)
+		with self.assertRaisesRegex(
+			frappe.ValidationError, f"The ledger amount for {self.expense} is too large"
+		):
+			invoice.submit()
 
 	def submit_invoice(self, doctype, is_return):
 		role = "Supplier" if doctype == "Books Purchase Invoice" else "Customer"

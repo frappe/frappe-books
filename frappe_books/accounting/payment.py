@@ -509,18 +509,21 @@ def _posted_taxes(invoice, accounts):
 
 
 def _realised_so_far(invoices):
-	"""The tax that submitted payments realised, by invoice and tax account."""
+	"""The tax that submitted payments realised, by invoice and tax account, read with a locking read: an
+	earlier read's snapshot can miss a payment that settled the locked invoice since."""
 	realised = defaultdict(as_decimal)
 	if not invoices:
 		return realised
-	rows = frappe.get_all(
+	rows = frappe.db.get_values(
 		"Books Realised Tax",
-		filters={
+		{
 			"parenttype": "Books Payment Entry",
 			"docstatus": 1,
 			"reference_name": ["in", [invoice.name for invoice in invoices]],
 		},
-		fields=["reference_doctype", "reference_name", "from_account", "amount"],
+		["reference_doctype", "reference_name", "from_account", "amount"],
+		as_dict=True,
+		for_update=True,
 	)
 	for row in rows:
 		realised[row.reference_doctype, row.reference_name, row.from_account] += as_decimal(row.amount)

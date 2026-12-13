@@ -195,6 +195,7 @@ function getSwitchedOffSchemaNames(fyo: Fyo): string[] {
       [ModelNameEnum.LoyaltyProgram, ModelNameEnum.LoyaltyPointEntry],
     ],
     [accounting?.enableitem_group, [ModelNameEnum.ItemGroup]],
+    [accounting?.enable_item_enquiry, [ModelNameEnum.ItemEnquiry]],
     [accounting?.enable_form_customization, [ModelNameEnum.CustomForm]],
     [inventory?.enable_batches, [ModelNameEnum.Batch]],
     [inventory?.enable_serial_number, [ModelNameEnum.SerialNumber]],

@@ -5,6 +5,7 @@ import frappe
 from frappe.model.document import Document
 
 from frappe_books.permissions import check_preview_permission
+from frappe_books.settings import require_feature
 
 
 class BooksItemEnquiry(Document):
@@ -28,6 +29,10 @@ class BooksItemEnquiry(Document):
 
 	def before_validate(self):
 		self.set_contact()
+
+	def validate(self):
+		require_feature("enable_point_of_sale")
+		require_feature("enable_item_enquiry")
 
 	@frappe.whitelist()
 	def preview(self):

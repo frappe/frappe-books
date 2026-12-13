@@ -12,6 +12,7 @@ from frappe_books.inventory.units import item_units
 from frappe_books.permissions import check_preview_permission
 from frappe_books.preview import Edits, clear_row_followers
 from frappe_books.series import SeriesNamingMixin
+from frappe_books.settings import require_feature
 
 # What /books says at each limit when it crosses the other limit of its pair.
 LIMIT_MESSAGES = {
@@ -96,6 +97,7 @@ class BooksPricingRule(SeriesNamingMixin, Document):
 			row.get_invalid_links()
 
 	def validate(self):
+		require_feature("enable_pricing_rule")
 		validate_range(
 			self.min_quantity,
 			self.max_quantity,

@@ -3,6 +3,7 @@
 
 from collections import defaultdict
 
+import barcodenumber
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -102,6 +103,7 @@ class BooksItem(Document):
 		self.validate_unit_conversions()
 		self.validate_series()
 		self.validate_barcodes()
+		self.validate_barcode_types()
 
 	def validate_stock_settings(self):
 		if self.is_stock_item and self.item_type != "Product":
@@ -150,6 +152,17 @@ class BooksItem(Document):
 				frappe.UniqueValidationError,
 			)
 
+	def validate_barcode_types(self):
+		"""A barcode is a valid code of its type, as ERPNext checks; a type `barcodenumber` does not know is not checked."""
+		for row in self.barcodes:
+			if not (row.barcode and row.barcode_type):
+				continue
+			barcode_type = barcodenumber_type(row.barcode_type, row.barcode)
+			if barcode_type in barcodenumber.barcodes() and not barcodenumber.check_code(
+				barcode_type, row.barcode
+			):
+				frappe.throw(_("Barcode {0} is not a valid {1} code").format(row.barcode, row.barcode_type))
+
 	def validate_accounts(self):
 		"""One row per company, with accounts of the kinds its invoices post to."""
 		companies = [row.company for row in self.item_defaults]
@@ -158,6 +171,14 @@ class BooksItem(Document):
 		for fieldname in ("income_account", "expense_account"):
 			root_types = item_account_root_types(fieldname, self.is_stock_item)
 			validate_row_accounts(self.item_defaults, fieldname, root_types=root_types)
+
+
+def barcodenumber_type(barcode_type, barcode):
+	"""`barcodenumber`'s name for a barcode type, as ERPNext maps it: an EAN by its length."""
+	name = barcode_type.replace("-", "").upper()
+	if name == "EAN":
+		return {8: "EAN8", 13: "EAN13"}.get(len(barcode), name)
+	return {"UPCA": "UPC"}.get(name, name)
 
 
 def item_account_root_types(fieldname, is_stock_item):

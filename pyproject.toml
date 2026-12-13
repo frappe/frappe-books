@@ -10,6 +10,7 @@ dynamic = ["version"]
 dependencies = [
     # Frappe develop is installed and managed by bench.
     "Babel>=2.16.0,<3",
+    "barcodenumber~=0.5.0",
 ]
 
 [build-system]

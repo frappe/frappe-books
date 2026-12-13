@@ -33,7 +33,13 @@ SALE, PURCHASE = "Books Sales Invoice", "Books Purchase Invoice"
 SHIPMENT, RECEIPT = "Books Delivery Note", "Books Purchase Receipt"
 STORES = "Stores"
 # Errors a user meets when cancelling in the wrong order; the cancel is then undone.
-CANCEL_ERRORS = ("Cancel the returns", "Insufficient stock", "is linked with", "Cannot delete or cancel")
+CANCEL_ERRORS = (
+	"Cancel the returns",
+	"Cancel the stock transfers",
+	"Insufficient stock",
+	"is linked with",
+	"Cannot delete or cancel",
+)
 
 
 class DocumentGenerator:

@@ -425,6 +425,18 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			invoice.cancel,
 		)
 
+	def test_invoice_cancel_names_the_delivery_note_made_from_it_to_cancel_first(self):
+		invoice, _item = self._sales_invoice()
+		invoice.submit()
+		shipment = make_delivery_note(invoice.name).insert()
+		shipment.submit()
+
+		self.assertRaisesRegex(
+			frappe.LinkExistsError,
+			f"Cancel the stock transfers of {invoice.name} first: {shipment.name}",
+			invoice.cancel,
+		)
+
 	def _ship_one_at_a_time(self, invoice):
 		"""Submit the invoice and ship each unit of its two on its own delivery note."""
 		invoice.submit()

@@ -89,12 +89,13 @@ class BooksParty(Document):
 			lead.status = "Converted"
 			lead.save()
 
-	def on_trash(self):
+	def after_delete(self):
+		"""Its lead is no longer converted; a submitted quote to the lead puts it at Quotation."""
 		if not self.from_lead:
 			return
 		lead = frappe.get_doc("Books Lead", self.from_lead)
-		lead.status = "Interested"
-		lead.save()
+		lead.db_set("status", "Interested")
+		lead.update_status()
 
 
 def _default_account(role):

@@ -60,10 +60,14 @@ class BooksSalesQuote(InvoiceController):
 		validate_sale_batch_stock(self)
 
 	def on_submit(self):
+		self.update_lead()
+
+	def on_cancel(self):
+		self.update_lead()
+
+	def update_lead(self):
 		if self.reference_type == "Books Lead":
-			lead = frappe.get_doc("Books Lead", self.party)
-			lead.status = "Quotation"
-			lead.save()
+			frappe.get_doc("Books Lead", self.party).update_status()
 
 
 @frappe.whitelist()

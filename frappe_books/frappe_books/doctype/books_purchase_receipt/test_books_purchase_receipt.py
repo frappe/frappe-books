@@ -240,6 +240,15 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 			frappe.ValidationError, "must have the item and unit of its row", purchase_return.insert
 		)
 
+	def test_return_goes_back_to_the_supplier_of_its_receipt(self):
+		receipt = make_receipt(self._tracked_item(), quantity=2, rate=10)
+		purchase_return = make_return(receipt.name)
+		purchase_return.party = make_party(
+			make_account("Payable", root_type="Liability", account_type="Payable").name, role="Supplier"
+		).name
+
+		self.assertRaisesRegex(frappe.ValidationError, "same party as its original", purchase_return.insert)
+
 	def test_invoice_made_from_a_receipt_bills_its_supplier(self):
 		receipt = make_receipt(self._tracked_item(), quantity=2, rate=10)
 		invoice = make_purchase_invoice(receipt.name)
@@ -323,11 +332,15 @@ def receive_a_box_of_12_now_6():
 
 
 def make_receipt(item, quantity, rate, return_against=None, date=None, **row):
-	payable = make_account("Payable", root_type="Liability", account_type="Payable")
+	if return_against:
+		supplier = frappe.db.get_value("Books Purchase Receipt", return_against, "party")
+	else:
+		payable = make_account("Payable", root_type="Liability", account_type="Payable")
+		supplier = make_party(payable.name, role="Supplier").name
 	receipt = frappe.get_doc(
 		{
 			"doctype": "Books Purchase Receipt",
-			"party": make_party(payable.name, role="Supplier").name,
+			"party": supplier,
 			"date": date or now_datetime(),
 			"return_against": return_against,
 			"items": [{"item": item, "location": "Stores", "quantity": quantity, "rate": rate, **row}],

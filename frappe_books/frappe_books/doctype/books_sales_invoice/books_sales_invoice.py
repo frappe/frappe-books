@@ -106,6 +106,19 @@ class BooksSalesInvoice(PostingInvoiceController):
 		super().calculate(drop_invalid_coupons)
 		loyalty.set_available_points(self)
 
+	def set_prices(self, drop_invalid_coupons=False):
+		"""A POS sale that keeps the template taxes takes each item's tax template as it is now, in place of the
+		one its row has."""
+		if self.keeps_template_taxes():
+			for row in self.items:
+				row.tax = None
+		super().set_prices(drop_invalid_coupons)
+
+	def keeps_template_taxes(self):
+		"""A POS sale keeps the taxes the templates give when its POS profile does not allow discount changes,
+		as a cleared tax takes money off too."""
+		return bool(self.is_pos) and not self.return_against and not pricing.pos_setting("can_edit_discount")
+
 	def populate_party_defaults(self):
 		"""Also join the party's loyalty program; a return keeps its original's."""
 		party = super().populate_party_defaults()

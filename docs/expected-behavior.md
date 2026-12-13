@@ -66,6 +66,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A refund cannot be more than the return owes.
 - A POS sale is in the company currency. A customer who buys in another currency is billed outside the POS, as Books has no payments in the party currency.
 - A new sale starts for the POS customer.
+- A POS sale under a POS profile that does not allow discount changes takes the taxes that the templates give. Each time the sale is priced, each row takes its item's tax template as it is then, so a held sale follows a template changed since. A tax template that the client or an API caller sends on a row is replaced. Other invoices keep their own row taxes. ERPNext has no such rule, because its POS cashier cannot edit taxes.
 
 ## Masters and settings
 

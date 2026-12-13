@@ -293,21 +293,14 @@ class PostingInvoiceController(InvoiceController):
 		"""Return the invoice's ledger entries, not yet posted."""
 		posting = InvoicePosting(self)
 		posting.on_party_side(self.get(self.party_account_field), self.grand_total, self.party)
+		# Rows post net of their discounts, as in ERPNext; only a discount after tax posts on its own.
 		for row in self.items:
-			posting.on_item_side(row.get(self.item_account_field), self.posted_row_amount(row))
+			posting.on_item_side(row.get(self.item_account_field), row.amount)
 		for tax in self.taxes:
 			posting.on_item_side(tax.account_head, tax.tax_amount)
-		discount = self.posted_discount()
-		if discount:
-			posting.on_party_side(_discount_account(), discount)
+		if self.discount_after_tax_amount:
+			posting.on_party_side(_discount_account(), self.discount_after_tax_amount)
 		return posting
-
-	def posted_row_amount(self, row):
-		"""A sale posts its rows before their discounts, which post to the discount account."""
-		return gross_amount(self, row)
-
-	def posted_discount(self):
-		return item_discount(self)
 
 	def before_submit(self):
 		invoice_transfer.validate_invoice(self)
@@ -448,7 +441,7 @@ def _calculate_totals(invoice, discount):
 
 
 def gross_amount(invoice, row):
-	"""The row's amount before its discount: its income or expense, as the discount posts on its own."""
+	"""The row's amount before its discount."""
 	if invoice.discount_after_tax:
 		return as_decimal(row.amount)
 	return rounded(as_decimal(row.price_list_rate) * as_decimal(row.qty), invoice.get("currency"))

@@ -75,14 +75,6 @@ class BooksPurchaseInvoice(PostingInvoiceController):
 		"""A new item also clears the batch, which a save names from the item's series."""
 		return {**ROW_FOLLOWS, "item_code": (*ROW_FOLLOWS["item_code"], "batch_no")}
 
-	def posted_row_amount(self, row):
-		"""A purchase posts its rows net of their discounts, as ERPNext does, so its receipt clears them."""
-		return row.amount
-
-	def posted_discount(self):
-		"""Only a discount after tax is left to post, as the rows post net of theirs."""
-		return self.discount_after_tax_amount
-
 	def create_batches(self):
 		"""Give batch rows without a batch a new one from the item's series; a return keeps the original's."""
 		if not self.return_against:

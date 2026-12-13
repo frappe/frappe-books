@@ -591,6 +591,7 @@ def _returnable(original, name):
 			invoice_row=row.get(source_field) or billing_rows.get(row.name),
 			left=left[row.name],
 			warehouse=row.warehouse,
+			stock_rate=as_decimal(row.rate) / as_decimal(row.conversion_factor or 1),
 			serials=[serial for serial in parse_serial_numbers(row.serial_no) if serial not in taken],
 		)
 		for row in transfer.items
@@ -619,7 +620,9 @@ def _split_return_row(row, originals, invoice_row):
 			serials = source.serials[: int(count)]
 		if not count:
 			continue
-		link = {original.link_field: source.name, "warehouse": source.warehouse}
+		# A linked part posts at its row's rate, so it shows that rate, per its own unit.
+		rate = source.stock_rate * as_decimal(row["conversion_factor"])
+		link = {original.link_field: source.name, "warehouse": source.warehouse, "rate": rate}
 		parts.append((original.name, _return_part(row, count, serials, link)))
 		source.left -= count
 		source.serials = [serial for serial in source.serials if serial not in serials]

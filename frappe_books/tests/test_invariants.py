@@ -254,8 +254,6 @@ def expected_statuses(invoice, outstanding, total):
 		return {"Return"}
 	if not outstanding:
 		return {"Paid", "Return Issued"}
-	if invoice.is_fully_returned:
-		return {"Return Issued"}
 	return {"Unpaid"} if outstanding == total else {"Partly Paid"}
 
 

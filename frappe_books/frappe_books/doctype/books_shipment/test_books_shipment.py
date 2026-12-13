@@ -232,6 +232,21 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		shipment.cancel()
 		self.assertEqual(serial_statuses(serials), {"Active"})
 
+	def test_a_shipment_with_a_submitted_return_names_the_return_to_cancel_first(self):
+		item, _cogs, _stock = self._tracked_item(has_serial_number=1)
+		serials = [unique_name("SER") for _ in range(2)]
+		seed_stock(item.name, quantity=2, rate=10, serial_number="\n".join(serials))
+		shipment = self._make_shipment(
+			item, quantity=2, rate=25, items=[self._row(item, 2, serial_number="\n".join(serials))]
+		)
+		shipment.submit()
+		returned = self._return_serial(item, shipment, serials[0])
+		returned.submit()
+
+		self.assertRaisesRegex(
+			frappe.LinkExistsError, f"Cancel the returns .*{returned.name}", shipment.cancel
+		)
+
 	def test_returned_serial_numbers_are_delivered_again_when_the_return_is_cancelled(self):
 		item, _cogs, _stock = self._tracked_item(has_serial_number=1)
 		serial = unique_name("SER")

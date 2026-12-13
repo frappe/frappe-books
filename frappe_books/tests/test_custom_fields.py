@@ -258,6 +258,8 @@ class IntegrationTestCustomFormValidation(IntegrationTestCase):
 			"cannot default to 2026-01-05 9:30": [
 				{**FIELD, "fieldtype": "Datetime", "default": "2026-01-05 9:30"}
 			],
+			"cannot have special characters": [{**FIELD, "fieldname": "नाम"}],
+			"limited to": [{**FIELD, "fieldname": "x" * 60}],
 		}
 		for message, fields in cases.items():
 			with self.subTest(message=message):
@@ -305,6 +307,14 @@ class IntegrationTestCustomFieldnames(IntegrationTestCase):
 		):
 			with self.subTest(label=label):
 				self.assertEqual(camel_case(label), fieldname)
+
+	def test_a_label_that_gives_no_column_name_gets_a_generated_fieldname(self):
+		# PostgreSQL counts a column name's bytes, three for each of these.
+		for label in ("नाम", "顧客の注文番号と配送先住所の確認用メモ"):
+			with self.subTest(label=label):
+				form = _new_custom_form([{**FIELD, "label": label, "fieldname": None}])
+				form.preview()
+				self.assertRegex(form.custom_fields[0].fieldname, r"^field[0-9a-f]{8}$")
 
 	def test_preview_names_new_rows_and_keeps_named_ones(self):
 		form = _new_custom_form([{**FIELD, "fieldname": None}, {**SIZE_FIELD, "label": "Renamed Size"}])

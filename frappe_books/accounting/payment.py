@@ -63,14 +63,14 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 	def follows(self):
 		"""What the server fills again: accounts after the party, type or method, and the amount after the references.
 
-		The references also give the type, unless no invoice does.
+		The references also give the type and the party's ledger, unless no invoice does.
 		"""
 		has_invoice = bool(self.payment_references and self.payment_references[0].reference_name)
 		return {
 			"party": ("payment_type", "account"),
 			"payment_type": ("account", "payment_account"),
 			"payment_method": ("payment_account",),
-			"payment_references": ("amount", "payment_type") if has_invoice else ("amount",),
+			"payment_references": ("amount", "payment_type", "account") if has_invoice else ("amount",),
 		}
 
 	def round_amounts(self):
@@ -224,11 +224,11 @@ def _reference_type(invoice, payment_type):
 
 
 def _default_party_account(party, invoice, payment_type):
-	"""The party's ledger, else the invoice's, else the company's default payable or receivable ledger."""
-	if party and party.role != "Both" and party.default_account:
-		return party.default_account
+	"""The invoice's ledger, else the party's, else the company's default payable or receivable ledger."""
 	if invoice:
 		return invoice.account
+	if party and party.role != "Both" and party.default_account:
+		return party.default_account
 	return default_party_account("Payable" if payment_type == "Pay" else "Receivable")
 
 
@@ -282,6 +282,17 @@ def _validate_allocation(payment, invoice, amount):
 	payment_type = payment_type_for(invoice.doctype, bool(invoice.return_against))
 	if payment.payment_type != payment_type:
 		frappe.throw(_("A payment for {0} must be a {1} payment.").format(invoice.name, payment_type))
+	_validate_party_account(payment, invoice)
+
+
+def _validate_party_account(payment, invoice):
+	"""A payment settles an invoice on the ledger the invoice posted to, as ERPNext checks."""
+	if invoice.account != payment.account:
+		frappe.throw(
+			_("Invoice {0} is associated with {1}, but Party Account is {2}.").format(
+				invoice.name, invoice.account, payment.account
+			)
+		)
 
 
 def _referenced_invoice(payment, doctype, name):

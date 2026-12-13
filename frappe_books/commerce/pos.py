@@ -103,16 +103,46 @@ def lock_pos_settings():
 
 def transacted_amounts(from_date, to_date, user):
 	"""Sum the user's submitted POS payments made from `from_date` to `to_date`, by payment method; refunds count against."""
+	return _amounts_by_method(_shift_payments(from_date, to_date, user))
+
+
+def count_payments(closing, from_date, to_date, user):
+	"""Mark the user's submitted POS payments made from `from_date` to `to_date` as counted by `closing`, and
+	sum them by payment method. An update reads the latest payments, which a plain read may not."""
+	payment = frappe.qb.DocType("Books Payment")
+	(
+		frappe.qb.update(payment)
+		.set(payment.pos_closing_shift, closing)
+		.where(_shift_payments(from_date, to_date, user) & payment.pos_closing_shift.isnull())
+		.run()
+	)
+	return _amounts_by_method(payment.pos_closing_shift == closing)
+
+
+def uncount_payments(closing):
+	"""The payments `closing` counted are no longer counted, once it is cancelled."""
+	payment = frappe.qb.DocType("Books Payment")
+	frappe.qb.update(payment).set(payment.pos_closing_shift, None).where(
+		payment.pos_closing_shift == closing
+	).run()
+
+
+def _shift_payments(from_date, to_date, user):
+	payment = frappe.qb.DocType("Books Payment")
+	return (
+		(payment.docstatus == 1)
+		& (payment.owner == user)
+		& payment.creation[get_datetime(from_date) : get_datetime(to_date)]
+		& payment.name.isin(pos_payment_names())
+	)
+
+
+def _amounts_by_method(condition):
 	payment = frappe.qb.DocType("Books Payment")
 	payments = (
 		frappe.qb.from_(payment)
 		.select(payment.payment_method, payment.payment_type, payment.amount_paid)
-		.where(
-			(payment.docstatus == 1)
-			& (payment.owner == user)
-			& payment.creation[get_datetime(from_date) : get_datetime(to_date)]
-			& payment.name.isin(_pos_payment_names())
-		)
+		.where(condition)
 	).run(as_dict=True)
 	result = defaultdict(as_decimal)
 	for row in payments:
@@ -129,6 +159,30 @@ def validate_cash_rows(rows):
 					"Cash denominations must be at least the smallest currency unit and counts cannot be negative."
 				)
 			)
+
+
+def validate_payment_not_closed(payment):
+	"""A closed shift has counted its POS payments, so they cannot be cancelled until its closing is. The POS
+	Settings lock waits for a closing that is counting the payment."""
+	if not _pays_pos_invoices(payment):
+		return
+	frappe.get_doc("Books Pos Settings", for_update=True)
+	closing = frappe.db.get_value(payment.doctype, payment.name, "pos_closing_shift", for_update=True)
+	if closing:
+		frappe.throw(
+			_("POS shift closing {0} has counted payment {1}. Cancel the closing first.").format(
+				closing, payment.name
+			)
+		)
+
+
+def _pays_pos_invoices(payment):
+	invoices = [
+		row.reference_name
+		for row in payment.payment_references
+		if row.reference_type == "Books Sales Invoice"
+	]
+	return bool(invoices) and frappe.db.exists("Books Sales Invoice", {"name": ["in", invoices], "is_pos": 1})
 
 
 def cash_total(rows):
@@ -174,7 +228,7 @@ def cancel_cash_journal(name):
 	journal.cancel()
 
 
-def _pos_payment_names():
+def pos_payment_names():
 	"""A subquery of the payments that settle POS invoices."""
 	reference = frappe.qb.DocType("Books Payment For")
 	invoice = frappe.qb.DocType("Books Sales Invoice")

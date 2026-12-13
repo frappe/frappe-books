@@ -29,7 +29,8 @@
   "payment_references",
   "attachment",
   "reference_type",
-  "amended_from"
+  "amended_from",
+  "pos_closing_shift"
  ],
  "fields": [
   {
@@ -39,6 +40,17 @@
    "label": "Amended From",
    "no_copy": 1,
    "options": "Books Payment",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "pos_closing_shift",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "POS Closing Shift",
+   "no_copy": 1,
+   "options": "Books Pos Closing Shift",
    "print_hide": 1,
    "read_only": 1,
    "search_index": 1
@@ -207,7 +219,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-30 12:00:00.000000",
+ "modified": "2026-12-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Payment",

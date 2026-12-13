@@ -20,6 +20,7 @@ frappe_books.patches.link_stock_ledger_entries_to_rows
 frappe_books.patches.store_outgoing_entry_rates
 frappe_books.patches.store_returned_invoice_status
 frappe_books.patches.spell_chhattisgarh
+frappe_books.patches.mark_payments_counted_by_pos_closings
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

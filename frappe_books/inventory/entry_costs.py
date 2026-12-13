@@ -30,12 +30,9 @@ def rate_products(movement, produced):
 
 def revalue_manufactures(references):
 	"""Bring in the products of restated manufactures at the cost their consumed stock now takes out."""
-	names = [name for doctype, name in references if doctype == DOCTYPE]
-	if not names:
+	manufactures = stock_movements(references, "Manufacture")
+	if not manufactures:
 		return set()
-	manufactures = frappe.get_all(
-		DOCTYPE, filters={"name": ["in", names], "movement_type": "Manufacture"}, pluck="name"
-	)
 	entries = valuation.transaction_entries(DOCTYPE, manufactures)
 	by_manufacture = defaultdict(list)
 	for entry in entries:
@@ -44,6 +41,22 @@ def revalue_manufactures(references):
 	for manufacture_entries in by_manufacture.values():
 		rates |= _product_entry_rates(manufacture_entries)
 	return valuation.revalue_entries([entry for entry in entries if entry.name in rates], rates)
+
+
+def stock_movements(references, movement_type):
+	"""Return the referenced stock movements of the type, read with a locking read: one may have been posted
+	after this request's first read, while it waited for the item lock."""
+	names = [name for doctype, name in references if doctype == DOCTYPE]
+	if not names:
+		return []
+	return frappe.db.get_values(
+		DOCTYPE,
+		{"name": ["in", names], "movement_type": movement_type},
+		"name",
+		pluck=True,
+		order_by="name asc",
+		for_update=True,
+	)
 
 
 def store_costs(movement):

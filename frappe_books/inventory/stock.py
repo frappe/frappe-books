@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Coalesce, Min, Sum
+from frappe.query_builder.functions import Min, Sum
 from frappe.utils import get_datetime, getdate
 
 from frappe_books.accounting.money import as_decimal, field_rounded, rounded
@@ -108,7 +108,7 @@ def validate_stock_available(transfers, date):
 	"""Lock the items, then check that outgoing rows have the stock they take at the date.
 
 	The lock is held until commit, so concurrent postings of an item check and
-	post one at a time.
+	post one at a time; the checks read the ledger with locking reads to see the postings before them.
 	"""
 	_lock_items(transfers)
 	outgoing = [row for row in transfers if row.get("from_location")]
@@ -277,29 +277,39 @@ def _validate_quantities_available(outgoing, date):
 
 
 def _available_quantities(keys, date):
-	"""Return each key's stock at the date, capped by the lowest balance of its later entries."""
+	"""Return each key's stock at the date, capped by the lowest balance of its later entries.
+
+	A posting reads them with locking reads, which see what other postings committed after this request's
+	first read: a posting holds its items' locks, and a plain read keeps the older snapshot.
+	"""
+	available = defaultdict(as_decimal)
 	if not keys:
-		return defaultdict(as_decimal)
-	sle = frappe.qb.DocType(LEDGER)
-	available = defaultdict(as_decimal, _key_totals(sle, keys, Sum(sle.quantity), sle.date <= date))
-	for key, lowest in _key_totals(sle, keys, Min(sle.balance_quantity), sle.date > date).items():
-		available[key] = min(available[key], lowest)
+		return available
+	for key, quantities in _key_values(keys, "quantity", ["<=", date]).items():
+		available[key] = sum(quantities, as_decimal(0))
+	for key, balances in _key_values(keys, "balance_quantity", [">", date]).items():
+		available[key] = min(available[key], min(balances))
 	return available
 
 
-def _key_totals(sle, keys, aggregate, condition):
-	batch = Coalesce(sle.batch, "")
-	rows = (
-		frappe.qb.from_(sle)
-		.select(sle.item, sle.location, batch, aggregate)
-		.where(
-			sle.item.isin(sorted({key[0] for key in keys}))
-			& sle.location.isin(sorted({key[1] for key in keys}))
-			& condition
-		)
-		.groupby(sle.item, sle.location, batch)
-	).run()
-	return {(item, location, batch): as_decimal(value) for item, location, batch, value in rows}
+def _key_values(keys, field, date):
+	"""Lock the entries of the keys' items and locations at the date and map each (item, location, batch) key to
+	their values of the field; PostgreSQL refuses a grouped locking read."""
+	rows = frappe.db.get_values(
+		LEDGER,
+		{
+			"item": ["in", sorted({key[0] for key in keys})],
+			"location": ["in", sorted({key[1] for key in keys})],
+			"date": date,
+		},
+		["item", "location", "batch", field],
+		order_by=None,
+		for_update=True,
+	)
+	values = defaultdict(list)
+	for item, location, batch, value in rows:
+		values[item, location, batch or ""].append(as_decimal(value))
+	return values
 
 
 def _validate_serial_numbers_available(outgoing, date):
@@ -310,19 +320,19 @@ def _validate_serial_numbers_available(outgoing, date):
 	]
 	if not wanted:
 		return
-	available = _serial_numbers_available(sorted({key[2] for key in wanted}), get_datetime(date))
+	available = _serial_numbers_available(wanted, get_datetime(date))
 	for key in wanted:
 		if available.get(key, 0) < 1:
 			frappe.throw(_("Serial number {0} is not available at the source.").format(key[2]))
 
 
-def _serial_numbers_available(serial_numbers, date):
-	"""Map each (item, location, serial number) to its stock at the date, capped by its lowest later balance."""
+def _serial_numbers_available(wanted, date):
+	"""Map each wanted (item, location, serial number) to its stock at the date, capped by its lowest later
+	balance."""
 	sle = frappe.qb.DocType(LEDGER)
 	entries = (
-		frappe.qb.from_(sle)
+		_serial_entries(sle, {key[0] for key in wanted}, {key[2] for key in wanted})
 		.select(sle.item, sle.location, sle.serial_number, sle.quantity, sle.date)
-		.where(sle.serial_number.isin(serial_numbers))
 		.orderby(sle.date)
 		.orderby(sle.name)
 	).run()
@@ -343,15 +353,24 @@ def _validate_serial_numbers_not_in_stock(incoming):
 	if not serial_numbers:
 		return
 	sle = frappe.qb.DocType(LEDGER)
-	in_stock = (
-		frappe.qb.from_(sle)
-		.select(sle.serial_number)
-		.where(sle.serial_number.isin(serial_numbers))
-		.groupby(sle.serial_number)
-		.having(Sum(sle.quantity) > 0)
-	).run(pluck=True)
+	items = {row["item"] for row in incoming}
+	entries = _serial_entries(sle, items, serial_numbers).select(sle.serial_number, sle.quantity).run()
+	balances = defaultdict(as_decimal)
+	for serial_number, quantity in entries:
+		balances[serial_number] += as_decimal(quantity)
+	in_stock = [serial_number for serial_number, balance in balances.items() if balance > 0]
 	if in_stock:
 		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(sorted(in_stock))))
+
+
+def _serial_entries(sle, items, serial_numbers):
+	"""Lock and select the items' ledger entries of the serial numbers, as a posting reads them; a locking read
+	sees the postings committed after this request's first read."""
+	return (
+		frappe.qb.from_(sle)
+		.where(sle.item.isin(sorted(items)) & sle.serial_number.isin(sorted(serial_numbers)))
+		.for_update()
+	)
 
 
 def _all_serial_numbers(transfers):

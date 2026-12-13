@@ -193,7 +193,8 @@ def _repost(restated):
 	"""Revalue the stock valued from restated transactions, then post the value of every changed one again."""
 	for doctype, name in sorted(_revalue_dependents(restated)):
 		if doctype in STOCK_COUNTER_ACCOUNTS:
-			transaction = frappe.get_doc(doctype, name)
+			# A locking read: the transaction may have been posted after this request's first read.
+			transaction = frappe.get_doc(doctype, name, for_update=True)
 			ledger.delete_entries(transaction)
 			_post_stock_value(transaction)
 			_store_costs(transaction)
@@ -218,14 +219,9 @@ def _revalue_dependents(restated):
 
 def _revalue_transfers(references):
 	"""Bring in the stock of restated material transfers at the cost it now leaves with."""
-	names = [name for doctype, name in references if doctype == "Books Stock Movement"]
-	if not names:
+	transfers = entry_costs.stock_movements(references, "MaterialTransfer")
+	if not transfers:
 		return set()
-	transfers = frappe.get_all(
-		"Books Stock Movement",
-		filters={"name": ["in", names], "movement_type": "MaterialTransfer"},
-		pluck="name",
-	)
 	entries = valuation.transaction_entries("Books Stock Movement", transfers)
 	rates = {}
 	for entry in entries:
@@ -243,11 +239,12 @@ def _revalue_returns(references):
 	if not shipments:
 		return set()
 	returns = dict(
-		frappe.get_all(
+		frappe.db.get_values(
 			"Books Shipment",
-			filters={"return_against": ["in", shipments], "docstatus": 1},
-			fields=["name", "return_against"],
-			as_list=True,
+			{"return_against": ["in", shipments], "docstatus": 1},
+			["name", "return_against"],
+			order_by=None,
+			for_update=True,
 		)
 	)
 	costs = valuation.outgoing_rates("Books Shipment", list(set(returns.values())))

@@ -4,7 +4,7 @@
 import frappe
 from frappe.model.document import Document
 
-from frappe_books.settings import update_frappe_settings, validate_colors
+from frappe_books.settings import update_frappe_settings, validate_colors, validate_logo
 
 
 class BooksPrintSettings(Document):
@@ -35,6 +35,7 @@ class BooksPrintSettings(Document):
 
 	def validate(self):
 		validate_colors(self)
+		validate_logo(self)
 
 	@property
 	def font(self):

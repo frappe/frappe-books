@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import ROUND_HALF_UP
 from typing import Any
+from urllib.parse import quote
 
 import frappe
 from babel import Locale
@@ -22,6 +23,7 @@ from frappe_books.accounting.invoice import InvoiceController, PostingInvoiceCon
 from frappe_books.accounting.money import as_decimal, company_currency, sum_decimal
 from frappe_books.accounting.payment import PaymentController, netted_references, tax_share
 from frappe_books.inventory.transaction import StockMovementController, StockTransferController
+from frappe_books.settings import is_public_image
 
 TAX_ID_FIELDS = ("gstin", "tax_id")
 
@@ -33,6 +35,9 @@ def get_print_settings() -> dict[str, Any]:
 	address = settings.address and frappe.db.get_value("Books Address", settings.address, "address_display")
 	return {
 		**settings.as_dict(no_default_fields=True),
+		# A logo saved before Books checked it can be unsafe in a format copied before the upgrade,
+		# and those formats print it unescaped, so it is percent-encoded too.
+		"logo": quote(settings.logo, safe="/") if is_public_image(settings.logo) else None,
 		"address": address,
 		**{fieldname: accounting.get(fieldname) for fieldname in TAX_ID_FIELDS},
 		# The font-family Frappe prints in, for templates that set their own

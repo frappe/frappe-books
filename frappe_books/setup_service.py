@@ -23,7 +23,7 @@ from frappe_books.currency import currency_precision
 from frappe_books.formats import books_date_format
 from frappe_books.regional import ensure_regional_records, regional_account_names
 from frappe_books.series import NUMBER_SERIES
-from frappe_books.settings import update_frappe_settings
+from frappe_books.settings import is_public_image, update_frappe_settings
 
 
 def setup_account_names(country, chart) -> tuple[str, ...]:
@@ -134,13 +134,15 @@ def _update_accounting_settings(wizard, discount_account, accounts):
 
 
 def _update_print_settings(wizard):
+	# A logo saved before Books checked it may not be an uploaded public image; setup leaves it out.
+	logo = wizard.logo if is_public_image(wizard.logo) else None
 	settings = frappe.get_single("Books Print Settings")
 	settings.update(
 		{
-			"logo": wizard.logo,
+			"logo": logo,
 			"company_name": wizard.company_name,
 			"email": wizard.email,
-			"display_logo": bool(wizard.logo),
+			"display_logo": bool(logo),
 		}
 	)
 	settings.save(ignore_permissions=True)

@@ -2,6 +2,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 import frappe
+from frappe.model.base_document import get_controller
 from frappe.tests import IntegrationTestCase
 
 from frappe_books.returns import map_return
@@ -18,6 +19,13 @@ from frappe_books.tests.accounting import (
 )
 
 NO_FOLLOW_UPS = {"make_auto_payment": 0, "make_auto_stock_transfer": 0}
+# Sales debit the party and purchases credit it; a return reverses its invoice.
+PARTY_SIDES = (
+	("Books Sales Invoice", False, "debit"),
+	("Books Purchase Invoice", False, "credit"),
+	("Books Sales Invoice", True, "credit"),
+	("Books Purchase Invoice", True, "debit"),
+)
 
 
 class IntegrationTestInvoicePosting(IntegrationTestCase):
@@ -34,42 +42,40 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 		self.discount = make_account("Discount", root_type="Expense", account_type="Expense Account").name
 		set_company_value("default_discount_account", self.discount)
 		self.item = make_item(self.income, self.expense, make_tax(self.tax_account).name).name
+		self.item_accounts = {"Books Sales Invoice": self.income, "Books Purchase Invoice": self.expense}
 
-	def test_party_and_discount_post_opposite_the_items_and_taxes(self):
-		# 2 x 100 less 10% is 180, with 10% tax 198. A sale posts its discount on its own.
-		for is_return, party_side in ((False, "debit"), (True, "credit")):
-			with self.subTest(is_return=is_return):
-				invoice = self.submit_invoice("Books Sales Invoice", is_return)
-				item_side = "credit" if party_side == "debit" else "debit"
-				self.assertEqual(
-					posted_amounts(invoice),
-					{
-						(self.ledgers["Books Sales Invoice"], party_side): Decimal("198"),
-						(self.discount, party_side): Decimal("20"),
-						(self.income, item_side): Decimal("200"),
-						(self.tax_account, item_side): Decimal("18"),
-					},
-				)
-				outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
-				self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
-
-	def test_a_purchase_posts_its_rows_net_of_their_discount(self):
-		# 2 x 100 less 10% is 180, with 10% tax 198, as ERPNext posts a purchase.
-		doctype = "Books Purchase Invoice"
-		for is_return, party_side in ((False, "credit"), (True, "debit")):
-			with self.subTest(is_return=is_return):
+	def test_rows_post_net_of_their_discount_opposite_the_party(self):
+		# 2 x 100 less 10% is 180, with 10% tax 198, as ERPNext posts an invoice.
+		for doctype, is_return, party_side in PARTY_SIDES:
+			with self.subTest(doctype=doctype, is_return=is_return):
 				invoice = self.submit_invoice(doctype, is_return)
 				item_side = "credit" if party_side == "debit" else "debit"
 				self.assertEqual(
 					posted_amounts(invoice),
 					{
 						(self.ledgers[doctype], party_side): Decimal("198"),
-						(self.expense, item_side): Decimal("180"),
+						(self.item_accounts[doctype], item_side): Decimal("180"),
 						(self.tax_account, item_side): Decimal("18"),
 					},
 				)
 				outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
 				self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
+
+	def test_a_discount_after_tax_posts_to_the_discount_account(self):
+		# 2 x 100 with 10% tax is 220, less 10% is 198.
+		for doctype, is_return, party_side in PARTY_SIDES:
+			with self.subTest(doctype=doctype, is_return=is_return):
+				invoice = self.submit_invoice(doctype, is_return, discount_after_tax=1)
+				item_side = "credit" if party_side == "debit" else "debit"
+				self.assertEqual(
+					posted_amounts(invoice),
+					{
+						(self.ledgers[doctype], party_side): Decimal("198"),
+						(self.discount, party_side): Decimal("22"),
+						(self.item_accounts[doctype], item_side): Decimal("200"),
+						(self.tax_account, item_side): Decimal("20"),
+					},
+				)
 
 	def test_a_row_posts_only_to_the_kind_of_account_its_item_takes(self):
 		equity = make_account("Owner Capital", root_type="Equity").name
@@ -138,42 +144,61 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 	def test_entries_that_round_to_zero_leave_their_cents_to_round_off(self):
 		round_off = make_account("Round Off", root_type="Expense", account_type="Round Off").name
 		set_company_value("round_off_account", round_off)
-		doctype = "Books Purchase Invoice"
 		item = make_item(self.income, self.expense).name
-		freight = make_account("Freight In", root_type="Expense", account_type="Expense Account").name
+		other_accounts = {
+			"Books Sales Invoice": make_account(
+				"Services", root_type="Income", account_type="Income Account"
+			).name,
+			"Books Purchase Invoice": make_account(
+				"Freight In", root_type="Expense", account_type="Expense Account"
+			).name,
+		}
 		# Each row's 0.01 is 0.004 in the company currency, so posts nothing, but their 0.02 is 0.01.
-		rows = [
-			{
-				"item_code": item,
-				"qty": 1,
-				"price_list_rate": 0.1,
-				"discount_percentage": 90,
-				"expense_account": account,
-			}
-			for account in (self.expense, freight)
-		]
-		party = make_supplier(self.ledgers[doctype], default_currency=foreign_currency()).name
+		for doctype, party_side in (("Books Sales Invoice", "debit"), ("Books Purchase Invoice", "credit")):
+			with self.subTest(doctype=doctype):
+				account_field = get_controller(doctype).item_account_field
+				rows = [
+					{
+						"item_code": item,
+						"qty": 1,
+						"price_list_rate": 0.1,
+						"discount_percentage": 90,
+						account_field: account,
+					}
+					for account in (self.item_accounts[doctype], other_accounts[doctype])
+				]
+				make_party = make_supplier if doctype == "Books Purchase Invoice" else make_customer
+				party = make_party(self.ledgers[doctype], default_currency=foreign_currency()).name
+				invoice = make_invoice(
+					doctype,
+					party,
+					self.ledgers[doctype],
+					item,
+					self.item_accounts[doctype],
+					conversion_rate=0.4,
+					items=rows,
+					**NO_FOLLOW_UPS,
+				).submit()
+				round_off_side = "debit" if party_side == "credit" else "credit"
+				self.assertEqual(
+					posted_amounts(invoice),
+					{
+						(self.ledgers[doctype], party_side): Decimal("0.01"),
+						(round_off, round_off_side): Decimal("0.01"),
+					},
+				)
+
+	def submit_invoice(self, doctype, is_return, **values):
+		is_purchase = doctype == "Books Purchase Invoice"
+		party = (make_supplier if is_purchase else make_customer)(self.ledgers[doctype]).name
 		invoice = make_invoice(
 			doctype,
 			party,
 			self.ledgers[doctype],
-			item,
-			self.expense,
-			conversion_rate=0.4,
-			items=rows,
+			self.item,
+			self.item_accounts[doctype],
 			**NO_FOLLOW_UPS,
-		).submit()
-		self.assertEqual(
-			posted_amounts(invoice),
-			{(self.ledgers[doctype], "credit"): Decimal("0.01"), (round_off, "debit"): Decimal("0.01")},
-		)
-
-	def submit_invoice(self, doctype, is_return):
-		is_purchase = doctype == "Books Purchase Invoice"
-		party = (make_supplier if is_purchase else make_customer)(self.ledgers[doctype]).name
-		item_account = self.expense if is_purchase else self.income
-		invoice = make_invoice(
-			doctype, party, self.ledgers[doctype], self.item, item_account, **NO_FOLLOW_UPS
+			**values,
 		).submit()
 		if not is_return:
 			return invoice

@@ -83,8 +83,7 @@ class IntegrationTestPrFixes(IntegrationTestCase):
 					self.assertEqual(Decimal(str(invoice.db_get("outstanding_amount"))), Decimal("157.50"))
 
 	def test_line_discount_matches_posted_ledger(self):
-		# A sale posts 300 of income less a discount of 50; a purchase posts its net 250.
-		for payment_type, posted in (("Receive", "300"), ("Pay", "250")):
+		for payment_type in ("Receive", "Pay"):
 			invoice, _, _ = self.make_invoice(payment_type)
 			row = invoice.items[0]
 			# 50 off the row is 50/3 off each of its three.
@@ -98,7 +97,8 @@ class IntegrationTestPrFixes(IntegrationTestCase):
 			debit = sum(Decimal(str(row.debit or 0)) for row in entries)
 			credit = sum(Decimal(str(row.credit or 0)) for row in entries)
 			self.assertEqual(debit, credit)
-			self.assertEqual(debit, Decimal(posted))
+			# The row posts its net 250, as ERPNext does.
+			self.assertEqual(debit, Decimal("250"))
 
 	def test_manual_zero_rate_survives_save(self):
 		invoice, _, _ = self.make_invoice("Receive")

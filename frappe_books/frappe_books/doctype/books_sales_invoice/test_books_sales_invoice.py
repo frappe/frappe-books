@@ -56,8 +56,8 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 
 		invoice.submit()
 		entries = ledger_entries(invoice.doctype, invoice.name)
-		self.assertEqual(sum(Decimal(str(row.debit or 0)) for row in entries), Decimal("218"))
-		self.assertEqual(sum(Decimal(str(row.credit or 0)) for row in entries), Decimal("218"))
+		self.assertEqual(sum(Decimal(str(row.debit or 0)) for row in entries), Decimal("198"))
+		self.assertEqual(sum(Decimal(str(row.credit or 0)) for row in entries), Decimal("198"))
 		self.assertEqual(Decimal(str(invoice.db_get("outstanding_amount"))), Decimal("198"))
 
 	def test_item_discount_is_the_rows_discount_before_tax(self):
@@ -78,10 +78,10 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		invoice = frappe.get_doc(saved.doctype, saved.name).submit()
 
 		self.assertEqual(Decimal(str(invoice.grand_total)), Decimal("198"))
-		discount = next(
-			row for row in ledger_entries(invoice.doctype, invoice.name) if row.account == self.discount.name
+		income = next(
+			row for row in ledger_entries(invoice.doctype, invoice.name) if row.account == self.income.name
 		)
-		self.assertEqual(Decimal(str(discount.debit)), Decimal("20"))
+		self.assertEqual(Decimal(str(income.credit)), Decimal("180"))
 
 	def test_row_tax_defaults_to_the_item_group_tax(self):
 		group = frappe.get_doc(
@@ -171,8 +171,8 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		invoice.cancel()
 
 		entries = ledger_entries(invoice.doctype, invoice.name)
-		self.assertEqual(len(entries), 8)
-		originals, reversals = entries[:4], entries[4:]
+		self.assertEqual(len(entries), 6)
+		originals, reversals = entries[:3], entries[3:]
 		self.assertCountEqual(
 			[(row.account, row.credit, row.debit) for row in originals],
 			[(row.account, row.debit, row.credit) for row in reversals],
@@ -182,26 +182,26 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 	def test_multi_currency_posting_balances_with_round_off(self):
 		round_off = make_account("Round Off", root_type="Expense", account_type="Round Off")
 		set_company_value("round_off_account", round_off.name)
-		item = make_item(self.income.name, self.expense.name)
 		party = make_customer(self.receivable.name, default_currency=foreign_currency())
 		invoice = make_invoice(
 			"Books Sales Invoice",
 			party.name,
 			self.receivable.name,
-			item.name,
+			self.item.name,
 			self.income.name,
 			conversion_rate=1.2345,
 		)
-		invoice.items[0].update({"price_list_rate": 10, "qty": 3, "discount_percentage": 5})
+		# The total 30.69 is 37.89, but its income 27.90 and tax 2.79 round to 34.44 and 3.44: 0.01 is round off.
+		invoice.items[0].update({"price_list_rate": 10, "qty": 3, "discount_percentage": 7})
 		invoice.save().submit()
 
 		entries = ledger_entries(invoice.doctype, invoice.name)
 		debit = sum(Decimal(str(row.debit or 0)) for row in entries)
 		credit = sum(Decimal(str(row.credit or 0)) for row in entries)
 		self.assertEqual(debit, credit)
-		self.assertEqual(debit, Decimal("37.04"))
+		self.assertEqual(debit, Decimal("37.89"))
 		round_off_entry = next(row for row in entries if row.account == round_off.name)
-		self.assertEqual(Decimal(str(round_off_entry.debit)), Decimal("0.01"))
+		self.assertEqual(Decimal(str(round_off_entry.credit)), Decimal("0.01"))
 
 	def test_rounds_to_company_currency_precision(self):
 		item = make_item(self.income.name, self.expense.name)

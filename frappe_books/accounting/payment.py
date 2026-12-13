@@ -81,9 +81,13 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 			row.amount = rounded(row.amount)
 
 	def settle_only_reference(self):
-		"""In the form, a payment's only reference settles all of it, as the Books app kept them equal."""
-		if len(self.payment_references) == 1 and self.amount:
-			self.payment_references[0].amount = self.amount
+		"""In the form, a payment's only reference settles all of it, up to what its invoice owes, as a save
+		allocates it; the rest stays unallocated, as in ERPNext."""
+		if len(self.payment_references) != 1 or not self.amount:
+			return
+		row = self.payment_references[0]
+		amount = as_decimal(self.amount)
+		row.amount = min(amount, _outstanding(row, self.payment_type)) if row.reference_name else amount
 
 	def set_missing_values(self):
 		"""Fill the party, payment type, accounts and amounts the way the Books app does while editing."""

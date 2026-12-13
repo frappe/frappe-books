@@ -122,19 +122,21 @@ def _create_entries(transaction, rows):
 
 def _create_warehouse_entries(transaction, row, quantity, serial_number):
 	restated = set()
-	rate = as_decimal(row["rate"])
+	rate, value = as_decimal(row["rate"]), None
 	if row.get("s_warehouse"):
 		entry, taken = _create_entry(transaction, row, row["s_warehouse"], -quantity, serial_number, rate)
 		restated |= taken
-		# Stock moved between warehouses keeps the cost it left with.
-		rate = -as_decimal(entry.stock_value_difference) / quantity
+		# Stock moved between warehouses keeps the rate it left at and the value it took out.
+		rate, value = as_decimal(entry.incoming_rate), -as_decimal(entry.stock_value_difference)
 	if row.get("t_warehouse"):
-		_entry, added = _create_entry(transaction, row, row["t_warehouse"], quantity, serial_number, rate)
+		_entry, added = _create_entry(
+			transaction, row, row["t_warehouse"], quantity, serial_number, rate, value
+		)
 		restated |= added
 	return restated
 
 
-def _create_entry(transaction, row, warehouse, quantity, serial_number, rate):
+def _create_entry(transaction, row, warehouse, quantity, serial_number, rate, value=None):
 	posting = transaction.posting_datetime()
 	return valuation.insert_entry(
 		{
@@ -152,7 +154,8 @@ def _create_entry(transaction, row, warehouse, quantity, serial_number, rate):
 			"voucher_type": transaction.doctype,
 			"voucher_no": transaction.name,
 			"voucher_detail_no": row["voucher_detail_no"],
-		}
+		},
+		value,
 	)
 
 
@@ -269,14 +272,14 @@ def _revalue_transfers(references):
 	if not transfers:
 		return set()
 	entries = valuation.transaction_entries("Books Stock Entry", transfers)
-	rates = {}
+	rates, values = {}, {}
 	for entry in entries:
-		# Each incoming entry follows the outgoing entry it takes its cost from.
+		# Each incoming entry follows the outgoing entry it takes its rate and value from.
 		if as_decimal(entry.actual_qty) < 0:
-			rate = as_decimal(entry.stock_value_difference) / as_decimal(entry.actual_qty)
+			rate, value = as_decimal(entry.incoming_rate), -as_decimal(entry.stock_value_difference)
 		else:
-			rates[entry.name] = rate
-	return valuation.revalue_entries([entry for entry in entries if entry.name in rates], rates)
+			rates[entry.name], values[entry.name] = rate, value
+	return valuation.revalue_entries([entry for entry in entries if entry.name in rates], rates, values)
 
 
 def _revalue_returns(references):

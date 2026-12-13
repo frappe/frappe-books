@@ -10,8 +10,16 @@ from decimal import ROUND_HALF_UP
 
 import frappe
 from frappe.query_builder import Order
+from frappe.utils import flt
 
-from frappe_books.accounting.money import as_decimal, currency_unit, plain_number, rounded
+from frappe_books.accounting.money import (
+	RATE_PRECISION,
+	as_decimal,
+	currency_unit,
+	plain_number,
+	rate_rounded,
+	rounded,
+)
 
 DOCTYPE = "Books Stock Ledger Entry"
 KEY_FIELDS = ["item_code", "warehouse", "batch_no"]
@@ -26,12 +34,15 @@ STATE_FIELDS = [
 ]
 
 
-def insert_entry(values):
-	"""Insert a stock ledger entry with its FIFO state and restate later entries; return it and the restated transactions."""
+def insert_entry(values, value=None):
+	"""Insert a stock ledger entry with its FIFO state and restate later entries; return it and the restated transactions.
+
+	Stock that comes in at a `value` adds that value, not its quantity at its rate rounded.
+	"""
 	values = frappe._dict(values)
 	previous = _entry_before(values, values.posting_datetime)
 	state = next_state(
-		previous, values.actual_qty, values.incoming_rate, currency_unit(), values.get("outgoing_rate")
+		previous, values.actual_qty, values.incoming_rate, currency_unit(), values.get("outgoing_rate"), value
 	)
 	entry = frappe.get_doc({"doctype": DOCTYPE, **values, **state}).insert(ignore_permissions=True)
 	return entry, restate_after(entry, entry)
@@ -64,28 +75,35 @@ def restate_after(anchor, previous):
 	restated = set()
 	unit = currency_unit()
 	for entry in _entries_after(anchor):
-		state = next_state(previous, entry.actual_qty, entry.incoming_rate, unit, entry.outgoing_rate)
-		if state["stock_value_difference"] != as_decimal(entry.stock_value_difference):
+		state = next_state(
+			previous, entry.actual_qty, entry.incoming_rate, unit, entry.outgoing_rate, _posted_value(entry)
+		)
+		if _restates(entry, state):
 			restated.add((entry.voucher_type, entry.voucher_no))
 		frappe.db.set_value(DOCTYPE, entry.name, state, update_modified=False)
 		previous = frappe._dict(state)
 	return restated
 
 
-def revalue_entries(entries, rates):
-	"""Give incoming entries new rates and restate the entries after them.
+def revalue_entries(entries, rates, values=None):
+	"""Give incoming entries new rates, and the new values given, and restate the entries after them.
 
 	Return the (voucher_type, voucher_no) of the transactions whose stock value changed.
 	"""
 	restated = set()
 	unit = currency_unit()
+	values = values or {}
 	for entry in entries:
-		rate = rates[entry.name]
-		# An incoming entry is worth its quantity at its rate.
-		if rounded(as_decimal(entry.actual_qty) * rate) == as_decimal(entry.stock_value_difference):
+		rate = rate_rounded(rates[entry.name])
+		value = values.get(entry.name)
+		if same_rate(rate, entry.incoming_rate) and value in (None, as_decimal(entry.stock_value_difference)):
 			continue
 		state = next_state(
-			_entry_before(entry, entry.posting_datetime, entry.name), entry.actual_qty, rate, unit
+			_entry_before(entry, entry.posting_datetime, entry.name),
+			entry.actual_qty,
+			rate,
+			unit,
+			value=value,
 		)
 		frappe.db.set_value(DOCTYPE, entry.name, {"incoming_rate": rate, **state}, update_modified=False)
 		restated.add((entry.voucher_type, entry.voucher_no))
@@ -93,10 +111,30 @@ def revalue_entries(entries, rates):
 	return restated
 
 
-def next_state(previous, quantity, rate, unit, outgoing_rate=None):
+def _posted_value(entry):
+	"""The value stock that came in keeps when earlier entries change: only a revaluation changes it."""
+	return entry.stock_value_difference if as_decimal(entry.actual_qty) > 0 else None
+
+
+def _restates(entry, state):
+	"""Whether the entry's new state moves another value, or stock out at another rate, which the stock it
+	moves to or a return takes."""
+	if state["stock_value_difference"] != as_decimal(entry.stock_value_difference):
+		return True
+	return not same_rate(state.get("incoming_rate", entry.incoming_rate), entry.incoming_rate)
+
+
+def same_rate(rate, stored_rate):
+	"""Whether the rate is the one stored, which SQLite reads back as the nearest float."""
+	return flt(rate, RATE_PRECISION) == flt(stored_rate, RATE_PRECISION)
+
+
+def next_state(previous, quantity, rate, unit, outgoing_rate=None, value=None):
 	"""Return the FIFO state after an entry of `quantity` at `rate`, with its value rounded to `unit`.
 
-	Stock with an `outgoing_rate` leaves at that rate, not at the FIFO cost.
+	Stock with an `outgoing_rate` leaves at that rate, not at the FIFO cost. Stock that leaves keeps
+	the rate it left at to 9 decimals; only its value is rounded to the currency. Stock that comes in
+	at a `value`, like a transfer's, adds that value, with its layer at `rate`.
 	"""
 	quantity = as_decimal(quantity)
 	opening_value = as_decimal(previous.stock_value) if previous else as_decimal(0)
@@ -106,19 +144,22 @@ def next_state(previous, quantity, rate, unit, outgoing_rate=None):
 		for layer_quantity, layer_rate in json.loads(previous.stock_queue if previous else "[]")
 	)
 	if quantity < 0 and as_decimal(outgoing_rate) > 0:
-		value_change = _remove_at_rate(layers, -quantity, as_decimal(outgoing_rate))
+		moved_value = _remove_at_rate(layers, -quantity, as_decimal(outgoing_rate))
 	else:
-		value_change = _consume_layers(layers, quantity, as_decimal(rate))
-	value_change = value_change.quantize(unit, rounding=ROUND_HALF_UP)
+		moved_value = _consume_layers(layers, quantity, as_decimal(rate))
+	value_change = moved_value.quantize(unit, rounding=ROUND_HALF_UP) if value is None else as_decimal(value)
 	if quantity < 0 and balance_qty == 0:
 		# Clear the cents left behind by rounding each outgoing entry.
 		value_change = -opening_value
-	return {
+	state = {
 		"stock_value_difference": value_change,
 		"qty_after_transaction": balance_qty,
 		"stock_value": opening_value + value_change,
 		"stock_queue": json.dumps([[plain_number(value) for value in layer] for layer in layers]),
 	}
+	if quantity < 0:
+		state["incoming_rate"] = rate_rounded(moved_value / quantity)
+	return state
 
 
 def transaction_stock_value(transaction):
@@ -154,6 +195,7 @@ def transaction_entries(voucher_type, voucher_nos):
 			"posting_datetime",
 			*KEY_FIELDS,
 			"actual_qty",
+			"incoming_rate",
 			"stock_value_difference",
 			"voucher_type",
 			"voucher_no",
@@ -168,21 +210,18 @@ def transaction_entries(voucher_type, voucher_nos):
 def outgoing_rates(voucher_type, voucher_nos):
 	"""Map (transaction, row) and (transaction, item, batch) to the average rate at which each transaction
 	took stock out."""
-	return _average_rates(voucher_type, voucher_nos, ["<", 0], lambda entry: entry.stock_value_difference)
+	return _average_rates(voucher_type, voucher_nos, ["<", 0])
 
 
 def incoming_rates(voucher_type, voucher_nos):
 	"""Map (transaction, row) and (transaction, item, batch) to the average rate each transaction brought
-	stock in at: its entries' own rates, not their rounded values, so a return finds the stock at that rate, as in ERPNext."""
-	return _average_rates(
-		voucher_type,
-		voucher_nos,
-		[">", 0],
-		lambda entry: as_decimal(entry.incoming_rate) * as_decimal(entry.actual_qty),
-	)
+	stock in at."""
+	return _average_rates(voucher_type, voucher_nos, [">", 0])
 
 
-def _average_rates(voucher_type, voucher_nos, direction, entry_value):
+def _average_rates(voucher_type, voucher_nos, direction):
+	"""Average the entries' own rates, not their rounded values, so a return finds the stock at that rate,
+	as in ERPNext."""
 	entries = frappe.db.get_values(
 		DOCTYPE,
 		{
@@ -195,7 +234,6 @@ def _average_rates(voucher_type, voucher_nos, direction, entry_value):
 			"voucher_detail_no",
 			"item_code",
 			"batch_no",
-			"stock_value_difference",
 			"incoming_rate",
 			"actual_qty",
 		],
@@ -211,7 +249,7 @@ def _average_rates(voucher_type, voucher_nos, direction, entry_value):
 		if entry.voucher_detail_no:
 			keys.append((entry.voucher_no, entry.voucher_detail_no))
 		for key in keys:
-			values[key] += as_decimal(entry_value(entry))
+			values[key] += as_decimal(entry.incoming_rate) * as_decimal(entry.actual_qty)
 			quantities[key] += as_decimal(entry.actual_qty)
 	return {key: values[key] / quantities[key] for key in values}
 

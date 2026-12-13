@@ -17,6 +17,9 @@ from frappe_books.frappe_books.doctype.books_purchase_invoice.books_purchase_inv
 from frappe_books.frappe_books.doctype.books_purchase_invoice.books_purchase_invoice import (
 	make_return as make_purchase_return,
 )
+from frappe_books.frappe_books.doctype.books_purchase_receipt.books_purchase_receipt import (
+	make_purchase_invoice as make_receipt_invoice,
+)
 from frappe_books.frappe_books.doctype.books_sales_invoice.books_sales_invoice import (
 	make_return as make_sales_return,
 )
@@ -615,6 +618,36 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		# 100 at 1 is 123.40 at 1.234; each serial number on its own would be worth 1.23, or 123.00 in all.
 		series = {"has_serial_number": 1, "serial_number_series": unique_name("FXSN")}
 		self.assertEqual(self._received_not_billed_after_auto_receipt([(100, 1)], 1.234, **series), 0)
+
+	def test_return_of_a_foreign_currency_bill_takes_the_receipt_back_at_its_rate(self):
+		# The bill posts 332.89 at its exchange rate; the receipt is worth 365.42.
+		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")
+		received = make_account("FX Received", root_type="Liability")
+		set_inventory_accounts(
+			make_account("FX Stock", account_type="Stock").name,
+			received.name,
+			make_account("FX Expense", root_type="Expense").name,
+		)
+		item = make_item(make_account("Income", root_type="Income").name, received.name, track_item=1)
+		supplier = make_party(payable.name, role="Supplier", currency=foreign_currency()).name
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"party": supplier,
+				"date": now_datetime(),
+				"items": [{"item": item.name, "location": "Stores", "quantity": 1, "rate": 365.42}],
+			}
+		).insert()
+		receipt.submit()
+		bill = make_receipt_invoice(receipt.name)
+		bill.exchange_rate = 84.2763
+		bill.insert().submit()
+
+		credit_note = make_purchase_return(bill.name)
+		credit_note.make_auto_stock_transfer = 1
+		credit_note.insert().submit()
+
+		self.assertEqual(made_transfer(credit_note).grand_total, -365.42)
 
 	def test_invoice_cancel_keeps_auto_receipt_once_its_stock_is_used(self):
 		payable = make_account("Used Payable", root_type="Liability", account_type="Payable")

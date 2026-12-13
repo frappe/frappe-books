@@ -7,6 +7,8 @@ export class StockMovementItem extends FrappeDoc {
   static override presentation = {
     label: 'Stock Movement Item',
     fields: { transfer_unit: { create: false } },
+    // A phone row closes on its amount, not its rate.
+    mobileAmountFields: ['amount'],
     quickEditFields: [
       'item',
       'from_location',

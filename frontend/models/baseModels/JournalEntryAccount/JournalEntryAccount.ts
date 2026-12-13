@@ -6,7 +6,8 @@ export class JournalEntryAccount extends FrappeDoc {
   static override presentation = {
     label: 'Journal Entry Account',
     fields: { account: { groupBy: 'root_type', create: false } },
-    // A phone row names the side of each amount.
+    // A phone row shows the side that has the amount, and names it.
+    mobileAmountFields: ['debit', 'credit'],
     mobileLabelledFields: ['debit', 'credit'],
   };
 

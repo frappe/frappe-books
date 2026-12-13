@@ -15,7 +15,8 @@ export function getRowDetails(row: FrappeDoc): RowDetail[] {
   const tableFields = (row.schema.tableFields ?? []).map(
     (fieldname) => row.fieldMap[fieldname]
   );
-  const amountField = getAmountField(tableFields);
+  // The sheet opens from a phone row, so it stresses the amount that row shows.
+  const amountField = getAmountField(row, tableFields);
 
   return row.schema.fields
     .filter((field) => isShown(row, field))

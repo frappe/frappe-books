@@ -32,6 +32,8 @@ export interface Presentation {
   tableFields?: string[];
   /** Columns a phone row summary shows with their labels, as Debit and Credit. */
   mobileLabelledFields?: string[];
+  /** Fields that may hold a phone row's amount, like a journal row's debit or credit; the first with a value is shown. */
+  mobileAmountFields?: string[];
   /**
    * The fields of list exports, import templates and quick views, in Books'
    * order, where it differs from the DocType's; fields the server fills are
@@ -117,6 +119,7 @@ export function toSchema(
     create: presentation.create,
     fileFields: presentation.fileFields,
     mobileLabelledFields: presentation.mobileLabelledFields,
+    mobileAmountFields: presentation.mobileAmountFields,
     tableFields:
       presentation.tableFields ??
       meta.fields

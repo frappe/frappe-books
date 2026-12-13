@@ -1,3 +1,4 @@
+import type { Money } from 'pesa';
 import type { FrappeDoc } from 'src/frappe/document';
 import { Field, FieldTypeEnum } from 'schemas/types';
 import { fyo } from 'src/initFyo';
@@ -20,8 +21,11 @@ const rateFields = ['rate', 'transfer_rate'];
  */
 export function getRowSummary(row: FrappeDoc, fields: Field[]): RowSummary {
   const [titleField, ...rest] = fields;
-  const amountField = getAmountField(fields);
-  const metaFields = rest.filter((field) => field !== amountField);
+  const amountField = getAmountField(row, fields);
+  const amountFields = row.schema.mobileAmountFields ?? [];
+  const metaFields = rest.filter(
+    (field) => field !== amountField && !amountFields.includes(field.fieldname)
+  );
   const labelled = row.schema.mobileLabelledFields ?? [];
 
   return {
@@ -35,10 +39,25 @@ export function getRowSummary(row: FrappeDoc, fields: Field[]): RowSummary {
   };
 }
 
-/** The closing currency column, shown as the row's amount. */
-export function getAmountField(fields: Field[]): Field | undefined {
+/** The row's amount: the first of its schema's amount fields with a value, else the closing currency column. */
+export function getAmountField(
+  row: FrappeDoc,
+  fields: Field[]
+): Field | undefined {
+  const withValue = (row.schema.mobileAmountFields ?? [])
+    .map((fieldname) => row.fieldMap[fieldname])
+    .find((field) => field && !isZeroAmount(row, field));
+  if (withValue) {
+    return withValue;
+  }
+
   const last = fields.slice(1).at(-1);
   return last?.fieldtype === FieldTypeEnum.Currency ? last : undefined;
+}
+
+function isZeroAmount(row: FrappeDoc, field: Field): boolean {
+  const value = row.get(field.fieldname) as Money | undefined;
+  return !value || value.isZero();
 }
 
 function getMeta(row: FrappeDoc, fields: Field[], labelled: string[]) {

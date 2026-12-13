@@ -127,6 +127,7 @@ export interface Schema {
   isSingle?: boolean;            // A single, like a settings DocType
   tableFields?: string[]         // Used for displaying childTableFields
   mobileLabelledFields?: string[]; // Fields a phone row summary labels
+  mobileAmountFields?: string[]; // Fields that may hold a phone row's amount; the first with a value is shown
   isSubmittable?: boolean;       // For transactional types, values considered only after submit
   quickEditFields?: string[];    // Used to get fields for the quickEditForm
   fileFields?: string[];         // Fields of export and import files, in order

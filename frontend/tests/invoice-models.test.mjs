@@ -703,6 +703,8 @@ test('a submitted quote makes a Frappe-backed sales invoice from its mapper', as
     'make_sales_invoice'
   );
 
+  // The mapper may make the lead's customer, so it is called with POST.
+  assert.equal(requests[0].method, 'POST');
   assert.equal(
     requests[0].path,
     '/api/method/frappe.model.mapper.make_mapped_doc'

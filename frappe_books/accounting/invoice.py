@@ -105,9 +105,11 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 		self.populate_rows(self.get("items", []))
 
 	def populate_party_defaults(self):
-		"""Bill in the party's currency to its ledger, and return the party's defaults."""
+		"""Bill in the party's currency, or a return in its original's, to the party's ledger, and return
+		the party's defaults."""
 		party = _party_defaults(self)
-		_populate_currency(self, party.currency)
+		if not (self.get("return_against") and _populate_return_currency(self)):
+			_populate_currency(self, party.currency)
 		if party and self.party_account_type:
 			self.account = self.get("account") or _party_account(self, party.default_account)
 		return party
@@ -602,6 +604,19 @@ def _clear_standard_rates(rows):
 	for row in rows:
 		if not (row.is_manual_rate or row.get("is_free_item")):
 			row.rate = None
+
+
+def _populate_return_currency(invoice):
+	"""A return credits in its original's currency at its exchange rate, as ERPNext requires; only the
+	original's readers see them. Return whether the original exists; the save refuses a missing one."""
+	original = frappe.db.get_value(
+		invoice.doctype, invoice.return_against, ["currency", "exchange_rate"], as_dict=True
+	)
+	if not original:
+		return False
+	frappe.has_permission(invoice.doctype, "read", doc=invoice.return_against, throw=True)
+	invoice.currency, invoice.exchange_rate = original.currency, original.exchange_rate
+	return True
 
 
 def _populate_row(invoice, row, item, rates):

@@ -7,7 +7,13 @@ from frappe.utils import add_days, now_datetime
 
 from frappe_books.frappe_books.doctype.books_delivery_note.test_books_delivery_note import seed_stock
 from frappe_books.frappe_books.doctype.books_stock_entry.test_books_stock_entry import movement_values
-from frappe_books.tests.accounting import make_account, make_item, posting_values, unique_name
+from frappe_books.tests.accounting import (
+	make_account,
+	make_item,
+	make_warehouse,
+	posting_values,
+	unique_name,
+)
 
 
 class IntegrationTestBooksSerialNo(IntegrationTestCase):
@@ -43,6 +49,19 @@ class IntegrationTestBooksSerialNo(IntegrationTestCase):
 		receipt = frappe.get_doc({**receipt, **posting_values(add_days(now_datetime(), -1))}).insert()
 
 		self.assertRaisesRegex(frappe.ValidationError, "has later transactions", receipt.submit)
+
+	def test_an_issue_cannot_be_cancelled_once_its_serial_number_moves_later_at_the_same_time(self):
+		when = posting_values(add_days(now_datetime(), 1))
+		shop = make_warehouse("Shop").name
+		row = {"item_code": self.item, "qty": 1, "basic_rate": 10, "serial_no": self.serial_number}
+		movements = [
+			movement_values("Material Issue", [{**row, "s_warehouse": "Stores"}]),
+			movement_values("Material Receipt", [{**row, "t_warehouse": shop}]),
+			movement_values("Material Issue", [{**row, "s_warehouse": shop}]),
+		]
+		issue, *_later = [frappe.get_doc({**values, **when}).insert().submit() for values in movements]
+
+		self.assertRaisesRegex(frappe.ValidationError, "has later transactions", issue.cancel)
 
 	def test_item_cannot_change(self):
 		serial = frappe.get_doc("Books Serial No", self.serial_number)

@@ -11,6 +11,7 @@ from frappe.utils import add_to_date, now_datetime
 
 from frappe_books.frappe_books.doctype.books_purchase_receipt.test_books_purchase_receipt import (
 	make_receipt,
+	move_stock,
 	stock_value_change,
 )
 from frappe_books.frappe_books.doctype.books_shipment.books_shipment import make_return, make_sales_invoice
@@ -26,6 +27,7 @@ from frappe_books.tests.accounting import (
 	stock_quantity,
 	unique_name,
 )
+from frappe_books.tests.test_stock_location import make_location
 
 READ_ONLY_USER = "books-shipment-preview-reader@example.com"
 
@@ -669,6 +671,55 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 			[(row.quantity, row.rate, row.return_against_row) for row in second.items],
 			[(-1, 10, shipment.items[1].name)],
 		)
+
+	def test_a_return_row_takes_back_the_cost_of_its_own_shipment_row(self):
+		item, _cogs, _stock = self._tracked_item()
+		other = make_location("Other")
+		seed_stock(item.name, quantity=5, rate=5)
+		move_stock(item.name, "MaterialReceipt", 5, now_datetime(), to_location=other, rate=15)
+		row = {"item": item.name, "quantity": 5, "rate": 25}
+		shipment = self._make_shipment(
+			item, 5, 25, items=[{**row, "location": "Stores"}, {**row, "location": other}]
+		)
+		shipment.submit()
+
+		returned = make_return(shipment.name)
+		returned.set("items", returned.items[:1])
+		returned.insert().submit()
+
+		# The row shipped from Stores comes back at its cost of 5, not at the shipment's average of 10.
+		self.assertEqual(stock_value_change(returned), Decimal("25"))
+
+	def test_a_repost_reads_the_rows_returns_take_back_with_a_locking_read(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2, rate=5, date=add_to_date(now_datetime(), hours=-2))
+		shipment = self._make_shipment(item, quantity=2, rate=25)
+		shipment.submit()
+		make_return(shipment.name).insert().submit()
+
+		# A back-dated receipt restates the shipment, whose return the repost values again.
+		with patch.object(frappe.db, "get_values", wraps=frappe.db.get_values) as get_values:
+			seed_stock(item.name, quantity=2, rate=7, date=add_to_date(now_datetime(), hours=-3))
+
+		reads = [call for call in get_values.call_args_list if "return_against_row" in call.args[2]]
+		self.assertTrue(reads)
+		self.assertTrue(all(call.kwargs.get("for_update") for call in reads))
+
+	def test_a_return_row_keeps_the_batch_of_the_row_it_returns(self):
+		item, _cogs, _stock = self._tracked_item(has_batch=1)
+		batches = [make_batch(item.name), make_batch(item.name)]
+		for batch, rate in zip(batches, (5, 7), strict=True):
+			seed_stock(item.name, quantity=1, rate=rate, batch=batch)
+		shipment = self._make_shipment(
+			item, quantity=2, rate=25, items=[self._row(item, 1, batch) for batch in batches]
+		)
+		shipment.submit()
+
+		# The row still returns the first row, which took batch 1 out at 5; batch 2 would come back at 5.
+		returned = make_return(shipment.name)
+		returned.items[0].batch = batches[1]
+		returned.set("items", returned.items[:1])
+		self.assertRaisesRegex(frappe.ValidationError, "batch must be that of the row", returned.insert)
 
 	def test_frappe_mapper_makes_shipment_returns(self):
 		item, _cogs, _stock = self._tracked_item()

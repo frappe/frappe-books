@@ -55,13 +55,19 @@ HSN_CODE_PATTERN = re.compile(r"[0-9]{4}|[0-9]{6}|[0-9]{8}")
 GST_RATES = (28, 18, 12, 6, 5, 3, 0.25, 0)
 # The seeded GST accounts are named after the GST head they hold.
 GST_HEADS = ("CGST", "SGST", "IGST", "Exempt")
+GST_GROUP = "Duties and Taxes"
+
+
+def regional_account_names(country) -> tuple[str, ...]:
+	"""The accounts `ensure_regional_records` makes for the country."""
+	return (*GST_HEADS, GST_GROUP) if country == "India" else ()
 
 
 def ensure_regional_records(country):
 	if country != "India":
 		return
 	for account in GST_HEADS:
-		ensure_account(account, "Duties and Taxes", "Liability", "Tax").db_set("gst_head", account)
+		ensure_account(account, GST_GROUP, "Liability", "Tax").db_set("gst_head", account)
 	for tax_type, rates in {
 		"GST": GST_RATES,
 		"IGST": GST_RATES,

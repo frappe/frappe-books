@@ -8,6 +8,7 @@ from frappe import _
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 
 from frappe_books.coa import (
+	DISCOUNT_ACCOUNT,
 	chart_default_names,
 	ensure_bank_account,
 	ensure_cash_account,
@@ -15,12 +16,24 @@ from frappe_books.coa import (
 	ensure_discount_account,
 	find_ledger_account,
 	load_chart,
+	made_bank_group,
+	made_cash_account,
 )
 from frappe_books.currency import currency_precision
 from frappe_books.formats import books_date_format
-from frappe_books.regional import ensure_regional_records
+from frappe_books.regional import ensure_regional_records, regional_account_names
 from frappe_books.series import NUMBER_SERIES
 from frappe_books.settings import update_frappe_settings
+
+
+def setup_account_names(country, chart) -> tuple[str, ...]:
+	"""The accounts setup makes besides the chart's, so the bank ledger cannot take their names."""
+	return (
+		DISCOUNT_ACCOUNT,
+		*made_bank_group(chart),
+		*made_cash_account(chart),
+		*regional_account_names(country),
+	)
 
 
 def run_setup(wizard):

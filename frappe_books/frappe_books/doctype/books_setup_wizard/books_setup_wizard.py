@@ -13,7 +13,7 @@ from frappe_books.coa import chart_options, load_chart, validate_bank_name
 from frappe_books.currency import is_currency_code
 from frappe_books.permissions import check_preview_permission
 from frappe_books.settings import validate_fiscal_year
-from frappe_books.setup_service import get_books_country_info, run_setup
+from frappe_books.setup_service import get_books_country_info, run_setup, setup_account_names
 
 
 class BooksSetupWizard(Document):
@@ -39,6 +39,8 @@ class BooksSetupWizard(Document):
 	# end: auto-generated types
 
 	def before_validate(self):
+		# The bank ledger takes this name, which Frappe trims.
+		self.bank_name = (self.bank_name or "").strip() or None
 		self.set_country_defaults()
 		if not self.time_zone and self.country:
 			# Frappe's setup wizard also starts from the country's first time zone.
@@ -79,7 +81,8 @@ class BooksSetupWizard(Document):
 		if self.time_zone and self.time_zone not in momentjs.get_all_timezones():
 			frappe.throw(_("{0} is not a valid time zone.").format(self.time_zone))
 		if self.bank_name and self.chart_of_accounts:
-			validate_bank_name(self.bank_name, load_chart(self.chart_of_accounts))
+			chart = load_chart(self.chart_of_accounts)
+			validate_bank_name(self.bank_name, chart, setup_account_names(self.country, chart))
 
 
 def get_country_currency(info: dict) -> str | None:

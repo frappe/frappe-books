@@ -349,6 +349,26 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, f"{serials[0]} is already returned"):
 			self._return_serial(item, shipment, serials[0])
 
+	def test_a_return_cannot_take_back_a_serial_number_that_no_longer_exists(self):
+		item, _cogs, _stock = self._tracked_item(has_serial_no=1)
+		serial = unique_name("SER")
+		seed_stock(item.name, quantity=1, rate=10, serial_number=serial)
+		shipment = self._make_delivery_note(
+			item, quantity=1, rate=25, items=[self._row(item, 1, serial_number=serial)]
+		)
+		shipment.submit()
+		# Renamed before serial numbers refused it; the shipment's row still lists the old name.
+		frappe.rename_doc("Books Serial No", serial, unique_name("SER"), force=True)
+
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			f"Serial number {serial} does not exist",
+			self._return_serial,
+			item,
+			shipment,
+			serial,
+		)
+
 	def test_returns_take_quantities_back_and_other_delivery_notes_send_them(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=2, rate=10)

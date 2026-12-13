@@ -1,6 +1,6 @@
 """Decimal helpers for consistent accounting calculations across databases."""
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Context, Decimal
 
 import frappe
 from frappe import _
@@ -14,6 +14,9 @@ NUMBER_FIELDTYPES = ("Currency", "Float", "Percent")
 # Rate fields store a rate per unit to 9 decimals, as it can be less than the smallest currency unit.
 RATE_PRECISION = 9
 RATE_UNIT = Decimal(1).scaleb(-RATE_PRECISION)
+# Enough digits to round any number a float holds, so a number too large to store fails its size check
+# with a message, not its rounding.
+ROUNDING_CONTEXT = Context(prec=400)
 
 
 def as_decimal(value=0) -> Decimal:
@@ -26,18 +29,21 @@ def sum_decimal(values) -> Decimal:
 
 def rounded(value, currency=None) -> Decimal:
 	"""Round to the smallest unit of `currency`, or of the company currency."""
-	return as_decimal(value).quantize(currency_unit(currency), rounding=ROUND_HALF_UP)
+	return _quantized(value, currency_unit(currency))
 
 
 def rate_rounded(value) -> Decimal:
 	"""Round a rate per unit to the precision of the rate fields."""
-	return as_decimal(value).quantize(RATE_UNIT, rounding=ROUND_HALF_UP)
+	return _quantized(value, RATE_UNIT)
 
 
 def field_rounded(doc, fieldname, value) -> Decimal:
 	"""Round to the precision of `doc`'s field, as it is stored."""
-	unit = Decimal(1).scaleb(-doc.precision(fieldname))
-	return as_decimal(value).quantize(unit, rounding=ROUND_HALF_UP)
+	return _quantized(value, Decimal(1).scaleb(-doc.precision(fieldname)))
+
+
+def _quantized(value, unit) -> Decimal:
+	return as_decimal(value).quantize(unit, rounding=ROUND_HALF_UP, context=ROUNDING_CONTEXT)
 
 
 def currency_unit(currency=None) -> Decimal:

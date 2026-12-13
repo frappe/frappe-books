@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.utils import getdate
 
-from frappe_books.accounting.money import as_decimal, currency_unit, format_money, rounded
+from frappe_books.accounting.money import NUMBER_LIMIT, as_decimal, currency_unit, format_money, rounded
 
 
 @dataclass(frozen=True)
@@ -98,7 +98,17 @@ def _validate(debits, credits):
 		throw_unbalanced(debit, credit)
 	if debit == 0:
 		frappe.throw(_("Ledger posting total must be greater than zero."))
+	_validate_sizes(debits)
+	_validate_sizes(credits)
 	validate_leaf_accounts({key.account for key in debits | credits})
+
+
+def _validate_sizes(entries):
+	"""Throw, before the database would, when an entry is too large to store, like the gross amount
+	of a discounted row."""
+	for key, amount in entries.items():
+		if amount >= NUMBER_LIMIT:
+			frappe.throw(_("The ledger amount for {0} is too large.").format(key.account))
 
 
 def _total(entries):

@@ -269,3 +269,47 @@ test('saved values survive failed change listeners', async () => {
   assert.equal(warnings[0].action, 'save');
   assert.equal(warnings[0].errors.length, 1);
 });
+
+test('a new document sends a name only when the user gives one', async () => {
+  const requests = stubFrappe(({ body }) => ({
+    data: { ...body, name: body.name ?? 'Named', modified: MODIFIED },
+  }));
+  const unnamed = newFrappeDoc('Record', { value: 'Initial' });
+  const named = newFrappeDoc('Record', { name: 'Given', value: 'Initial' });
+  // The user may type a name /books made up for another document.
+  const typed = newFrappeDoc('Record', { value: 'Initial' });
+  await typed.set('name', unnamed.name);
+  assert.equal(unnamed.hasTemporaryName, true);
+  assert.equal(typed.hasTemporaryName, false);
+
+  const typedName = typed.name;
+  await unnamed.sync();
+  await named.sync();
+  await typed.sync();
+
+  // Without a name, the server asks for one.
+  assert.equal('name' in requests[0].body, false);
+  assert.equal(requests[1].body.name, 'Given');
+  assert.equal(requests[2].body.name, typedName);
+  assert.equal(unnamed.hasTemporaryName, false);
+});
+
+test('a typed temporary name goes with the document, an untyped one does not', async () => {
+  const requests = stubFrappe(({ body }) => ({
+    data: { ...body, name: body.name ?? 'Named', modified: MODIFIED },
+  }));
+  // A control commits its value on blur, typed or not.
+  const untyped = newFrappeDoc('Record', { value: 'Initial' });
+  await untyped.set('name', untyped.name);
+  // The user types the temporary name shown, so the value does not change.
+  const typed = newFrappeDoc('Record', { value: 'Initial' });
+  const typedName = typed.name;
+  typed.keepTypedName();
+  await typed.set('name', typedName);
+
+  await untyped.sync();
+  await typed.sync();
+
+  assert.equal('name' in requests[0].body, false);
+  assert.equal(requests[1].body.name, typedName);
+});

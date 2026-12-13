@@ -18,6 +18,7 @@ from frappe_books.reports.periods import get_periods
 from frappe_books.reports.stock import VALUE_COLUMNS
 from frappe_books.tests.accounting import (
 	ensure_user,
+	foreign_currency,
 	make_account,
 	make_item,
 	make_party,
@@ -473,6 +474,49 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 		self.assertTrue(all(row["invoice_value"] == Decimal(459) for row in rows))
 
+	def test_tax_amounts_of_a_foreign_currency_invoice_match_the_posted_tax(self):
+		invoice = self._foreign_invoice((_tax(("IGST", 18)), "10.03", 1), exchange_rate="83.4")
+
+		(row,) = self._rows(invoice)
+
+		self.assertEqual(invoice.taxes[0].amount, Decimal("1.81"))
+		self.assertEqual((row["igst_amount"], self._posted_igst(invoice)), _decimals("150.95", "150.95"))
+
+	def test_the_tax_of_each_rate_sums_to_the_posted_tax(self):
+		# One IGST row of 0.20 for both rates; each rate's converted share rounds on its own.
+		rows = ((_tax(("IGST", 5)), "2.00", 1), (_tax(("IGST", 18)), "0.56", 1))
+		for exchange_rate in ("1.025", "1.05"):
+			with self.subTest(exchange_rate=exchange_rate):
+				invoice = self._foreign_invoice(*rows, exchange_rate=exchange_rate)
+
+				self.assertEqual(self._posted_igst(invoice), Decimal("0.21"))
+				self.assertEqual(self._reported_igst(invoice), Decimal("0.21"))
+
+	def test_accounts_of_one_gst_head_post_their_tax_one_by_one(self):
+		second_igst = _tax_account(unique_name("IGST"), "IGST").name
+		invoice = self._foreign_invoice((_tax(("IGST", 1), (second_igst, 1)), "1.00", 1), exchange_rate="1.5")
+
+		self.assertEqual(self._posted_igst(invoice), Decimal("0.04"))
+		self.assertEqual(self._reported_igst(invoice), Decimal("0.04"))
+
+	def test_a_full_credit_note_reports_the_tax_its_invoice_posts(self):
+		rows = ((_tax(("IGST", 5)), "2.00", 1), (_tax(("IGST", 18)), "0.56", 1))
+		invoice = self._foreign_invoice(*rows, exchange_rate="1.025")
+		note = self._credit_note(invoice, now_datetime())
+
+		for voucher, posted in ((invoice, "0.21"), (note, "-0.21")):
+			self.assertEqual(self._posted_igst(voucher), Decimal(posted))
+			self.assertEqual(self._reported_igst(voucher), Decimal(posted))
+
+	def test_a_tax_template_moved_to_another_account_keeps_the_tax_an_invoice_posted(self):
+		tax = _tax(("IGST", 18))
+		invoice = self._foreign_invoice((tax, "10.03", 1), exchange_rate="83.4")
+		template = frappe.get_doc("Books Tax", tax)
+		template.details[0].account = _tax_account(unique_name("IGST"), "IGST").name
+		template.save()
+
+		self.assertEqual(self._reported_igst(invoice), Decimal("150.95"))
+
 	def test_invoice_dates_are_dates(self):
 		invoice = self._invoice((_tax(("IGST", 18)), 100, 1))
 
@@ -800,7 +844,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		gst_type = "Registered Regular" if values.get("gstin") else "Unregistered"
 		return make_party(account or self.receivable.name, address=address.name, gst_type=gst_type, **values)
 
-	def _invoice(self, *rows, date=None):
+	def _invoice(self, *rows, date=None, **values):
 		return (
 			frappe.get_doc(
 				{
@@ -808,6 +852,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 					"party": self.party.name,
 					"account": self.receivable.name,
 					"date": date or now_datetime(),
+					**values,
 					"items": [
 						{
 							"item": self.item,
@@ -829,6 +874,25 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		note = map_return(invoice.doctype, invoice.name)
 		note.date = date
 		return note.insert().submit()
+
+	def _foreign_invoice(self, *rows, exchange_rate):
+		currency = foreign_currency()
+		self.party = self._party("Maharashtra", gstin="27AAAAA0000A1Z2", currency=currency)
+		round_off = make_account("GSTR Round Off", root_type="Expense").name
+		frappe.db.set_single_value("Books Accounting Settings", "round_off_account", round_off)
+		return self._invoice(*rows, currency=currency, exchange_rate=exchange_rate)
+
+	def _posted_igst(self, invoice):
+		accounts = frappe.get_all("Books Account", filters={"gst_head": "IGST"}, pluck="name")
+		entries = frappe.get_all(
+			"Books Ledger Entry",
+			filters={"voucher_no": invoice.name, "account": ["in", accounts]},
+			fields=["credit", "debit"],
+		)
+		return sum((Decimal(str(entry.credit)) - Decimal(str(entry.debit)) for entry in entries), Decimal(0))
+
+	def _reported_igst(self, invoice):
+		return sum((row["igst_amount"] for row in self._rows(invoice)), Decimal(0))
 
 	def _rows(self, invoice):
 		today = nowdate()

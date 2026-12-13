@@ -47,6 +47,24 @@ class IntegrationTestBooksItem(IntegrationTestCase):
 		with self.assertRaises(frappe.UniqueValidationError):
 			make_item(income.name, expense.name, barcodes=[{"barcode": code}])
 
+	def test_a_barcode_must_be_a_valid_code_of_its_type(self):
+		income = make_account("Item Sales", root_type="Income", account_type="Income Account")
+		expense = make_account("Item Expense", root_type="Expense", account_type="Expense Account")
+		with self.assertRaisesRegex(frappe.ValidationError, "Barcode 4006381333932 is not a valid EAN code"):
+			make_item(
+				income.name, expense.name, barcodes=[{"barcode": "4006381333932", "barcode_type": "EAN"}]
+			)
+
+		item = make_item(
+			income.name,
+			expense.name,
+			barcodes=[
+				{"barcode": "4006381333931", "barcode_type": "EAN"},
+				{"barcode": "036000291452", "barcode_type": "UPC-A"},
+			],
+		)
+		self.assertEqual(len(item.barcodes), 2)
+
 	def test_item_is_named_by_its_code_and_titled_by_it_unless_named(self):
 		income = make_account("Item Sales", root_type="Income")
 		expense = make_account("Item Expense", root_type="Expense")

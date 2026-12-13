@@ -103,6 +103,20 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 
 		self.assertEqual(stock_value_change(purchase_return), Decimal("-0.33"))
 
+	def test_purchase_return_of_free_stock_sends_it_back_at_zero(self):
+		item = self._tracked_item()
+		now = now_datetime()
+		move_stock(item, "MaterialReceipt", 1, add_to_date(now, hours=-3), to_location="Stores", rate=100)
+		receipt = make_receipt(item, quantity=1, rate=0, date=add_to_date(now, hours=-1))
+
+		purchase_return = make_receipt(item, quantity=-1, rate=0, return_against=receipt.name)
+
+		# The free unit goes back at zero, not at the 100 of the older unit, also once a repost restates it.
+		self.assertEqual(stock_value_change(purchase_return), 0)
+		move_stock(item, "MaterialReceipt", 1, add_to_date(now, hours=-2), to_location="Stores", rate=50)
+		self.assertEqual(stock_value_change(purchase_return), 0)
+		self.assertEqual(stock_value(item), Decimal("150"))
+
 	def test_purchase_return_row_takes_back_stock_at_its_own_receipt_rows_rate(self):
 		item = self._tracked_item()
 		now = now_datetime()

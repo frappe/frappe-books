@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 
 from frappe_books.accounting import ledger
-from frappe_books.accounting.money import as_decimal
+from frappe_books.accounting.money import as_decimal, rounded
 from frappe_books.accounting.returns import RETURN_ROW_FIELD
 from frappe_books.inventory import entry_costs, valuation
 from frappe_books.inventory.stock import parse_serial_numbers
@@ -109,8 +109,9 @@ def _create_entries(transaction, rows):
 	for row in rows:
 		serial_numbers = _update_serial_statuses(transaction, row, cancel=False)
 		if serial_numbers:
-			for serial_number in serial_numbers:
-				restated |= _create_location_entries(transaction, row, Decimal(1), serial_number)
+			values = _unit_values(row["rate"], len(serial_numbers))
+			for serial_number, value in zip(serial_numbers, values, strict=True):
+				restated |= _create_location_entries(transaction, row, Decimal(1), serial_number, value)
 		else:
 			quantity = abs(as_decimal(row["quantity"]))
 			restated |= _create_location_entries(transaction, row, quantity, None)
@@ -118,9 +119,18 @@ def _create_entries(transaction, rows):
 	return restated
 
 
-def _create_location_entries(transaction, row, quantity, serial_number):
+def _unit_values(rate, count):
+	"""What each of `count` units at the rate brings in: the step it adds to the running total rounded, so the
+	units add up to the row's value, as `_company_amounts` spreads an invoice's total over its rows."""
+	rate = as_decimal(rate)
+	return [rounded(rate * unit) - rounded(rate * (unit - 1)) for unit in range(1, count + 1)]
+
+
+def _create_location_entries(transaction, row, quantity, serial_number, value=None):
+	"""Move the quantity out of the source location and into the target; stock coming in from outside adds the
+	`value` given, else its quantity at the row's rate."""
 	restated = set()
-	rate, value = as_decimal(row["rate"]), None
+	rate = as_decimal(row["rate"])
 	if row.get("from_location"):
 		entry, taken = _create_entry(transaction, row, row["from_location"], -quantity, serial_number, rate)
 		restated |= taken

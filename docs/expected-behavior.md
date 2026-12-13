@@ -49,6 +49,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 
 - Payment amounts and journal entry amounts are rounded to the currency before they are checked or posted.
 - The realised tax of an invoice adds up to its full tax when the invoice is fully paid, also after a payment is cancelled.
+- While inventory is on, a journal entry can post to a stock account only when the account's balance already disagrees with the stock ledger's value at the posting date, to correct it. Books follows ERPNext here.
 
 ## Stock
 

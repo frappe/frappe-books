@@ -157,6 +157,17 @@ def delete_entries(voucher):
 	)
 
 
+def account_balance(account, date):
+	"""Return the account's debit minus credit up to the date, rounded to the currency."""
+	rows = frappe.get_all(
+		"Books GL Entry",
+		filters={"account": account, "posting_date": ["<=", date], "is_cancelled": 0},
+		fields=[{"SUB": [{"SUM": "debit"}, {"SUM": "credit"}], "as": "balance"}],
+		order_by=None,
+	)
+	return rounded(rows[0].balance)
+
+
 def validate_leaf_accounts(accounts):
 	rows = frappe.get_all(
 		"Books Account",

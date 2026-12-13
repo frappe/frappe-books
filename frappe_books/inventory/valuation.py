@@ -133,6 +133,17 @@ def transaction_stock_value(transaction):
 	return rounded(sum((as_decimal(value) for value in values), as_decimal(0)))
 
 
+def stock_value_on(date):
+	"""Return the value of all stock up to the date, rounded to the currency."""
+	rows = frappe.get_all(
+		DOCTYPE,
+		filters={"posting_date": ["<=", date]},
+		fields=[{"SUM": "stock_value_difference", "as": "value"}],
+		order_by=None,
+	)
+	return rounded(rows[0].value)
+
+
 def transaction_entries(voucher_type, voucher_nos):
 	"""Return the transactions' stock ledger entries, each transaction's in the order it made them."""
 	return frappe.db.get_values(

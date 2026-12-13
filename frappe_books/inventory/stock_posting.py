@@ -5,6 +5,7 @@ from frappe import _
 
 from frappe_books.accounting import ledger
 from frappe_books.accounting.money import as_decimal
+from frappe_books.accounting.returns import RETURN_ROW_FIELD
 from frappe_books.inventory import entry_costs, valuation
 from frappe_books.inventory.stock import parse_serial_numbers
 
@@ -75,9 +76,31 @@ def _valued_rows(transaction):
 		return rows
 	original_rates, field = RETURN_RATES[transaction.doctype]
 	rates = original_rates(transaction.doctype, [original])
+	original_rows = _original_rows(transaction.doctype, [transaction.name])
 	for row in rows:
-		row[field] = rates[original, row["item"], row["batch"] or ""]
+		row[field] = _original_rate(rates, original, original_rows.get(row["reference_row"]), row)
 	return rows
+
+
+def _original_rows(doctype, names):
+	"""Map each row of the returns to the original row it takes back, read with a locking read: a repost
+	may run after a return committed since this request's first read."""
+	return dict(
+		frappe.db.get_values(
+			frappe.get_meta(doctype).get_field("items").options,
+			{"parent": ["in", names], RETURN_ROW_FIELD: ["is", "set"]},
+			["name", RETURN_ROW_FIELD],
+			order_by=None,
+			for_update=True,
+		)
+	)
+
+
+def _original_rate(rates, original, original_row, row):
+	"""The rate of the original row a return row takes back, as ERPNext values a return. An unlinked row,
+	or an original from before entries named their rows, takes its item's rate in the original."""
+	key = (original, original_row)
+	return rates[key] if key in rates else rates[original, row["item"], row["batch"] or ""]
 
 
 def _create_entries(transaction, rows):
@@ -123,6 +146,7 @@ def _create_entry(transaction, row, location, quantity, serial_number, rate):
 			"quantity": quantity,
 			"reference_type": transaction.doctype,
 			"reference_name": transaction.name,
+			"reference_row": row["reference_row"],
 		}
 	)
 
@@ -259,7 +283,11 @@ def _revalue_returns(references):
 	)
 	costs = valuation.outgoing_rates("Books Shipment", list(set(returns.values())))
 	entries = valuation.transaction_entries("Books Shipment", list(returns))
+	original_rows = _original_rows("Books Shipment", list(returns))
 	rates = {
-		entry.name: costs[returns[entry.reference_name], entry.item, entry.batch or ""] for entry in entries
+		entry.name: _original_rate(
+			costs, returns[entry.reference_name], original_rows.get(entry.reference_row), entry
+		)
+		for entry in entries
 	}
 	return valuation.revalue_entries(entries, rates)

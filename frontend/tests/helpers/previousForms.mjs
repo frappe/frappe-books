@@ -47,6 +47,7 @@ export const previousForms = {
       'quantity | Quantity |  | Details',
       'reference_type | Ref. Type |  | Reference',
       'reference_name | Ref. Name |  | Reference',
+      'reference_row | Ref. Row |  | Reference',
     ],
     LoyaltyPointEntry: [
       'name | Entry No. |  | Default',

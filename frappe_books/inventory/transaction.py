@@ -255,6 +255,7 @@ def _transfer_row(row, from_location, to_location, quantity):
 		"rate": row.rate,
 		"batch": row.batch,
 		"serial_number": row.serial_number,
+		"reference_row": row.name,
 	}
 
 

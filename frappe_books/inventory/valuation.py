@@ -135,7 +135,16 @@ def transaction_entries(reference_type, reference_names):
 	return frappe.db.get_values(
 		DOCTYPE,
 		{"reference_type": reference_type, "reference_name": ["in", reference_names]},
-		["name", "date", *KEY_FIELDS, "quantity", "value_change", "reference_type", "reference_name"],
+		[
+			"name",
+			"date",
+			*KEY_FIELDS,
+			"quantity",
+			"value_change",
+			"reference_type",
+			"reference_name",
+			"reference_row",
+		],
 		as_dict=True,
 		order_by="reference_name asc, name asc",
 		for_update=True,
@@ -143,13 +152,14 @@ def transaction_entries(reference_type, reference_names):
 
 
 def outgoing_rates(reference_type, reference_names):
-	"""Map (transaction, item, batch) to the average rate at which each transaction took stock out."""
+	"""Map (transaction, row) and (transaction, item, batch) to the average rate at which each transaction
+	took stock out."""
 	return _average_rates(reference_type, reference_names, ["<", 0], lambda entry: entry.value_change)
 
 
 def incoming_rates(reference_type, reference_names):
-	"""Map (transaction, item, batch) to the average rate each transaction brought stock in at: its
-	entries' own rates, not their rounded values, so a return finds the stock at that rate, as in ERPNext."""
+	"""Map (transaction, row) and (transaction, item, batch) to the average rate each transaction brought
+	stock in at: its entries' own rates, not their rounded values, so a return finds the stock at that rate, as in ERPNext."""
 	return _average_rates(
 		reference_type,
 		reference_names,
@@ -166,7 +176,7 @@ def _average_rates(reference_type, reference_names, direction, entry_value):
 			"reference_name": ["in", reference_names],
 			"quantity": direction,
 		},
-		["reference_name", "item", "batch", "value_change", "rate", "quantity"],
+		["reference_name", "reference_row", "item", "batch", "value_change", "rate", "quantity"],
 		as_dict=True,
 		order_by=None,
 		for_update=True,
@@ -174,9 +184,13 @@ def _average_rates(reference_type, reference_names, direction, entry_value):
 	values = defaultdict(as_decimal)
 	quantities = defaultdict(as_decimal)
 	for entry in entries:
-		key = (entry.reference_name, entry.item, entry.batch or "")
-		values[key] += as_decimal(entry_value(entry))
-		quantities[key] += as_decimal(entry.quantity)
+		# Entries from before entries named their rows have only the item key.
+		keys = [(entry.reference_name, entry.item, entry.batch or "")]
+		if entry.reference_row:
+			keys.append((entry.reference_name, entry.reference_row))
+		for key in keys:
+			values[key] += as_decimal(entry_value(entry))
+			quantities[key] += as_decimal(entry.quantity)
 	return {key: values[key] / quantities[key] for key in values}
 
 

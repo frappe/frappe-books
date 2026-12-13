@@ -25,6 +25,7 @@ class BooksStockLedgerEntry(Document):
 		quantity: DF.Float
 		rate: DF.Currency
 		reference_name: DF.DynamicLink | None
+		reference_row: DF.Data | None
 		reference_type: DF.Link | None
 		serial_number: DF.Link | None
 		stock_queue: DF.LongText | None

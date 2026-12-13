@@ -32,12 +32,13 @@ def is_rule_priced(row, field):
 
 def _reset_pricing(invoice):
 	"""Undo what pricing rules set on an invoice so they can be evaluated afresh."""
+	applied = {rule.reference_name: rule.price_discount_type for rule in invoice.pricing_rule_detail}
 	invoice.set("items", [row for row in invoice.items if not row.is_free_item])
 	invoice.set("pricing_rule_detail", [])
 	invoice.is_pricing_rule_applied = 0
 	for row in invoice.items:
 		if row.pricing_rule:
-			_reset_row(row)
+			_reset_row(row, applied)
 
 
 def _price_discount_type(rule_name):
@@ -45,7 +46,11 @@ def _price_discount_type(rule_name):
 	rule = rule_name and frappe.get_cached_value(
 		"Books Pricing Rule", rule_name, ["discount_type", "price_discount_type"], as_dict=True
 	)
-	return rule.price_discount_type if rule and rule.discount_type == "Price Discount" else None
+	return _price_type(rule) if rule else None
+
+
+def _price_type(rule):
+	return rule.price_discount_type if rule.discount_type == "Price Discount" else None
 
 
 def standard_rates(invoice):
@@ -120,8 +125,9 @@ def pos_setting(fieldname):
 	return frappe.db.get_single_value("Books Pos Settings", fieldname)
 
 
-def _reset_row(row):
-	price_type = _price_discount_type(row.pricing_rule)
+def _reset_row(row, applied):
+	"""Undo what the row's rule set when it applied; the rule's type may have changed since."""
+	price_type = applied.get(row.pricing_rule)
 	row.pricing_rule = None
 	if price_type == "rate" and not row.is_manual_rate:
 		row.rate = None
@@ -164,7 +170,10 @@ def _apply_rules(invoice, rows, coupons):
 			_apply_rule(invoice, row, rule)
 			applied[row.item, rule.name] = rule
 	for key, rule in applied.items():
-		invoice.append("pricing_rule_detail", {"reference_name": rule.name, "reference_item": key[0]})
+		invoice.append(
+			"pricing_rule_detail",
+			{"reference_name": rule.name, "reference_item": key[0], "price_discount_type": _price_type(rule)},
+		)
 		if rule.discount_type == "Product Discount":
 			_append_free_item(invoice, rule, quantities[key])
 	return applied

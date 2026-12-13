@@ -17,6 +17,7 @@ class BooksPricingRuleDetail(Document):
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data
+		price_discount_type: DF.Data | None
 		reference_item: DF.Link | None
 		reference_name: DF.Link | None
 	# end: auto-generated types

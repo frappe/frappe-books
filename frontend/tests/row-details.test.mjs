@@ -84,14 +84,47 @@ test('a tax row summary shows its rate only when its items share one', () => {
   );
 });
 
-test('a phone journal entry row names the side of each amount', () => {
+test('a journal row summary shows the side that has the amount', () => {
   const entry = newFrappeDoc('JournalEntry', {
-    accounts: [{ account: 'Cash', debit: fyo.pesa(5000), credit: fyo.pesa(0) }],
+    accounts: [
+      { account: 'Cash', debit: fyo.pesa(5000), credit: fyo.pesa(0) },
+      { account: 'Payable', debit: fyo.pesa(0), credit: fyo.pesa(5000) },
+    ],
   });
-  const [row] = entry.accounts;
-  const fields = row.schema.tableFields.map((name) => row.fieldMap[name]);
-  const { meta, amountLabel } = getRowSummary(row, fields);
+  const summaries = entry.accounts.map((row) => {
+    const fields = row.schema.tableFields.map((name) => row.fieldMap[name]);
+    const summary = getRowSummary(row, fields);
+    return [summary.title, summary.meta, summary.amount, summary.amountLabel];
+  });
 
-  assert.match(meta, /^Debit .*5,000\.00$/);
-  assert.equal(amountLabel, 'Credit');
+  assert.deepEqual(summaries, [
+    ['Cash', '', '5,000.00', 'Debit'],
+    ['Payable', '', '5,000.00', 'Credit'],
+  ]);
+  const debit = getRowDetails(entry.accounts[0]).find((d) => d.emphasis);
+  assert.equal(debit.key, 'debit');
+});
+
+test('a stock movement row summary closes on its amount, and its sheet stresses that amount', () => {
+  const movement = newFrappeDoc('StockMovement', {
+    items: [
+      {
+        item: 'Paper',
+        from_location: 'Stores',
+        quantity: 2,
+        rate: fyo.pesa(300),
+        amount: fyo.pesa(600),
+      },
+    ],
+  });
+  const [row] = movement.items;
+  const fields = row.schema.tableFields.map((name) => row.fieldMap[name]);
+
+  const summary = getRowSummary(row, fields);
+  assert.deepEqual(
+    [summary.title, summary.meta, summary.amount],
+    ['Paper', '2 × 300.00 · Stores', '600.00']
+  );
+  const amount = getRowDetails(row).find((d) => d.emphasis);
+  assert.equal(amount.key, 'amount');
 });

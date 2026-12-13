@@ -120,6 +120,21 @@ class IntegrationTestPosPayments(IntegrationTestCase):
 				payments=[{"payment_method": card.name, "amount": 180, "reference_id": "R1"}]
 			)
 
+	def test_tenders_are_rounded_to_the_currency_before_they_are_split(self):
+		card = make_payment_method("Card", make_account("Card Clearing", account_type="Bank").name)
+		invoice = self.make_pos_invoice(
+			payments=[
+				{"payment_method": card.name, "amount": 179.995, "reference_id": "R1"},
+				{"payment_method": "Cash", "amount": 0.01},
+			]
+		)
+
+		invoice.submit()
+
+		amounts = [frappe.db.get_value("Books Payment", name, "amount") for name in counter_payments(invoice)]
+		self.assertEqual(amounts, [180])
+		self.assertEqual(invoice.reload().status, "Paid")
+
 	def test_a_tendered_amount_must_be_above_zero(self):
 		invoice = self.make_pos_invoice()
 		invoice.append("payments", {"payment_method": "Cash", "amount": -5})

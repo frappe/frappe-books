@@ -303,6 +303,28 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 
 		self.assertEqual(receipt.items[0].serial_no.splitlines(), [f"{prefix}1001", f"{prefix}1002"])
 
+	def test_receipt_refuses_typed_serial_numbers_past_its_quantity(self):
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			is_stock_item=1,
+			has_serial_no=1,
+			serial_no_series=f"S{frappe.generate_hash(length=6)}-",
+		)
+		payable = make_account("Payable", root_type="Liability", account_type="Payable")
+		typed = "\n".join(unique_name("SER") for _ in range(3))
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(payable.name).name,
+				"items": [
+					{"item_code": item.name, "warehouse": "Stores", "qty": 2, "rate": 10, "serial_no": typed}
+				],
+			}
+		)
+
+		self.assertRaisesRegex(frappe.ValidationError, "Need 2 Serial Numbers", receipt.insert)
+
 
 def receive_a_box_of_12_now_6(received_account):
 	"""Receive 1 Box of 12 of a new stock item at 120, then change its Box to 6."""

@@ -309,6 +309,23 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		)
 		self.assertEqual(without_terms.terms, "")
 
+	def test_pos_sells_only_in_the_company_currency(self):
+		party = make_party(self.receivable.name, currency=foreign_currency())
+
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"POS sales are in",
+			make_invoice,
+			"Books Sales Invoice",
+			party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			is_pos=1,
+			exchange_rate=2,
+			items=[{"item": self.item.name, "account": self.income.name, "rate": 100, "quantity": 1}],
+		)
+
 	def test_pos_invoice_keeps_rate_and_discount_when_profile_forbids(self):
 		frappe.db.set_single_value(
 			"Books Pos Settings", {"pos_profile": None, "can_change_rate": 0, "can_edit_discount": 0}

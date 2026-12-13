@@ -104,8 +104,9 @@ def create_series_serial_numbers(rows):
 			row.serial_number = "\n".join(serial_numbers + added) or None
 
 
-def validate_stock_available(transfers, date):
-	"""Lock the items, then check that outgoing rows have the stock they take at the date.
+def validate_stock_available(transfers, date, cancelled=None):
+	"""Lock the items, then check that outgoing rows have the stock they take at the date; a cancel names its
+	transaction as `cancelled`, a (doctype, name).
 
 	The lock is held until commit, so concurrent postings of an item check and
 	post one at a time; the checks read the ledger with locking reads to see the postings before them.
@@ -115,7 +116,7 @@ def validate_stock_available(transfers, date):
 	incoming = [row for row in transfers if not row.get("from_location")]
 	_validate_quantities_available(outgoing, date)
 	_validate_serial_numbers_available(outgoing, date)
-	_validate_serial_numbers_not_in_stock(incoming)
+	_validate_serial_numbers_not_in_stock(incoming, get_datetime(date), cancelled)
 
 
 def reverse_transfers(transfers):
@@ -348,19 +349,44 @@ def _serial_numbers_available(wanted, date):
 	return available
 
 
-def _validate_serial_numbers_not_in_stock(incoming):
+def _validate_serial_numbers_not_in_stock(incoming, date, cancelled):
+	"""Reject incoming serial numbers that are already in stock, or that move after the date, as ERPNext refuses
+	them: a back-dated receipt would hold one serial number twice until its later movement.
+
+	A cancel, `cancelled` being its (doctype, name), takes them back in at its own ledger position instead.
+	"""
 	serial_numbers = sorted(set(_all_serial_numbers(incoming)))
 	if not serial_numbers:
 		return
 	sle = frappe.qb.DocType(LEDGER)
 	items = {row["item"] for row in incoming}
-	entries = _serial_entries(sle, items, serial_numbers).select(sle.serial_number, sle.quantity).run()
+	entries = (
+		_serial_entries(sle, items, serial_numbers)
+		.select(sle.serial_number, sle.quantity, sle.date, sle.reference_type, sle.reference_name)
+		.orderby(sle.date)
+		.orderby(sle.name)
+	).run(as_dict=True)
 	balances = defaultdict(as_decimal)
-	for serial_number, quantity in entries:
-		balances[serial_number] += as_decimal(quantity)
-	in_stock = [serial_number for serial_number, balance in balances.items() if balance > 0]
+	last_entries = {}
+	for entry in entries:
+		balances[entry.serial_number] += as_decimal(entry.quantity)
+		last_entries[entry.serial_number] = entry
+	later = sorted(
+		serial_number for serial_number, entry in last_entries.items() if _moves_after(entry, date, cancelled)
+	)
+	if later:
+		frappe.throw(_("Serial number {0} has later transactions.").format(", ".join(later)))
+	in_stock = sorted(serial_number for serial_number, balance in balances.items() if balance > 0)
 	if in_stock:
-		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(sorted(in_stock))))
+		frappe.throw(_("Serial number {0} is already in stock.").format(", ".join(in_stock)))
+
+
+def _moves_after(entry, date, cancelled):
+	"""Whether a serial number's last entry comes after the posting: after the date, or after the cancelled
+	transaction's own entry, which may share its date."""
+	if cancelled:
+		return (entry.reference_type, entry.reference_name) != cancelled
+	return get_datetime(entry.date) > date
 
 
 def _serial_entries(sle, items, serial_numbers):

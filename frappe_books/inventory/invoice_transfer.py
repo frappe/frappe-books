@@ -36,9 +36,9 @@ def validate_invoice(invoice):
 	_validate_billable(transfer)
 	validate_moved_quantities(
 		transfer,
-		_billing_rows(transfer, [*_billed_rows(transfer), *invoice.items]),
+		_billing_rows(transfer, [*_billed_rows(transfer, for_update=True), *invoice.items]),
 		_("Invoices of {0} exceed the quantity of {1} in {2}."),
-		moved=_kept_quantities(transfer),
+		moved=_kept_quantities(transfer, for_update=True),
 	)
 
 
@@ -51,8 +51,19 @@ def on_invoice_submit(invoice):
 
 
 def before_invoice_cancel(invoice):
-	"""Cancel the transfers made automatically from the invoice."""
-	for transfer in auto_transfers(invoice):
+	"""Cancel the transfers made automatically from the invoice; others made from it must be cancelled first.
+
+	They are read with a lock, to see one submitted while the cancel waited for the invoice's lock.
+	"""
+	doctype = linked_doctype(invoice.doctype)
+	names = _made_transfers(invoice, for_update=True)
+	if names and not invoice.get("make_auto_stock_transfer"):
+		frappe.throw(
+			_("Cancel the stock transfers of {0} first: {1}.").format(invoice.name, ", ".join(names)),
+			frappe.LinkExistsError,
+		)
+	for name in names:
+		transfer = frappe.get_doc(doctype, name)
 		transfer.ignore_linked_doctypes = (invoice.doctype,)
 		transfer.cancel()
 
@@ -76,13 +87,16 @@ def delete_cancelled_transfers(invoice):
 
 
 def validate_transfer(transfer):
-	"""Stop a transfer from moving more of an item than its invoice has left to transfer."""
+	"""Lock the transfer's invoice, which must be submitted, and stop the transfer from moving more of an item
+	than the invoice has left to transfer."""
 	if not transfer.back_reference:
 		return
-	invoice = _invoice(transfer)
+	invoice = _invoice(transfer, for_update=True)
+	if invoice.docstatus != 1:
+		frappe.throw(_("{0} must be submitted before its stock is transferred.").format(invoice.name))
 	items = {row.name: row.item for row in invoice.items}
 	left = defaultdict(as_decimal)
-	for row_name, quantity in pending_quantities(invoice, exclude=transfer.name).items():
+	for row_name, quantity in pending_quantities(invoice, exclude=transfer.name, for_update=True).items():
 		left[items[row_name]] += quantity
 	requested = defaultdict(as_decimal)
 	for row in transfer.items:
@@ -138,9 +152,9 @@ def map_transfer_invoice(transfer_doctype, transfer_name):
 	)
 
 
-def pending_quantities(invoice, exclude=None):
+def pending_quantities(invoice, exclude=None, *, for_update=False):
 	"""Return each tracked invoice row's quantity that no submitted transfer has moved yet."""
-	transferred = _transferred_quantities(invoice, exclude)
+	transferred = _transferred_quantities(invoice, exclude, for_update)
 	tracked = set(
 		frappe.get_all(
 			"Books Item",
@@ -167,18 +181,6 @@ def billed_transfer(invoice, for_update=False):
 	return transfer if transfer and transfer.back_reference != invoice.name else None
 
 
-def auto_transfers(invoice):
-	"""Return the submitted transfers the invoice made on submit.
-
-	They are found by their link back to the invoice, as an invoice that bills a transfer links to that one.
-	"""
-	if not invoice.get("make_auto_stock_transfer"):
-		return []
-	doctype = linked_doctype(invoice.doctype)
-	names = frappe.get_all(doctype, filters={"back_reference": invoice.name, "docstatus": 1}, pluck="name")
-	return [frappe.get_doc(doctype, name) for name in names]
-
-
 def transferred_rows(invoice):
 	"""Return the item rows of the submitted transfers made from the invoice, with the serial numbers they moved."""
 	doctype = linked_doctype(invoice.doctype)
@@ -203,8 +205,20 @@ def _linked_transfer(invoice, for_update=False):
 	return frappe.get_doc(linked_doctype(invoice.doctype), invoice.back_reference, for_update=for_update)
 
 
-def _invoice(transfer):
-	return frappe.get_doc(linked_doctype(transfer.doctype), transfer.back_reference)
+def _invoice(transfer, for_update=False):
+	return frappe.get_doc(linked_doctype(transfer.doctype), transfer.back_reference, for_update=for_update)
+
+
+def _made_transfers(invoice, for_update=False):
+	"""Return the submitted transfers made from the invoice, which link back to it, read like `returned_rows`."""
+	return frappe.db.get_values(
+		linked_doctype(invoice.doctype),
+		{"back_reference": invoice.name, "docstatus": 1},
+		"name",
+		pluck=True,
+		order_by="creation asc",
+		for_update=for_update,
+	)
 
 
 def _items_doctype(doctype):
@@ -242,28 +256,30 @@ def _create_auto_transfer(invoice) -> bool:
 
 def _store_pending_quantities(invoice):
 	"""Store what the invoice and each of its rows still have to transfer."""
-	pending = pending_quantities(invoice)
+	pending = pending_quantities(invoice, for_update=True)
 	for row in invoice.items:
 		row.db_set("stock_not_transferred", pending.get(row.name, 0), update_modified=False)
 	invoice.db_set("stock_not_transferred", sum(pending.values()), update_modified=False)
 
 
-def _transferred_quantities(invoice, exclude):
-	"""Sum the submitted transfers made from the invoice and the one it links to, billed or made automatically."""
+def _transferred_quantities(invoice, exclude, for_update):
+	"""Sum the submitted transfers made from the invoice and the one it links to, billed or made automatically,
+	read like `returned_rows`."""
 	doctype = linked_doctype(invoice.doctype)
-	names = set(
-		frappe.get_all(doctype, filters={"back_reference": invoice.name, "docstatus": 1}, pluck="name")
-	)
+	names = set(_made_transfers(invoice, for_update))
 	if invoice.back_reference and frappe.db.get_value(doctype, invoice.back_reference, "docstatus") == 1:
 		names.add(invoice.back_reference)
 	names.discard(exclude)
 	quantities = defaultdict(as_decimal)
 	if not names:
 		return quantities
-	rows = frappe.get_all(
+	rows = frappe.db.get_values(
 		_items_doctype(doctype),
-		filters={"parent": ["in", sorted(names)], "parenttype": doctype},
-		fields=["item", "quantity"],
+		{"parent": ["in", sorted(names)], "parenttype": doctype},
+		["item", "quantity"],
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
 	)
 	for row in rows:
 		quantities[row.item] += abs(as_decimal(row.quantity))
@@ -280,14 +296,14 @@ def update_original_billed_status(transfer):
 
 
 def _update_billed_status(invoice):
-	transfer = billed_transfer(invoice)
+	transfer = billed_transfer(invoice, for_update=True)
 	if transfer:
 		_store_billed_status(transfer)
 
 
 def _store_billed_status(transfer):
 	"""Flag the transfer as fully billed while its invoices bill all it kept, net of its returns."""
-	left = _unbilled_quantities(transfer, _kept_quantities(transfer))
+	left = _unbilled_quantities(transfer, _kept_quantities(transfer, for_update=True), for_update=True)
 	is_fully_billed = not any(quantity > 0 for quantity in left.values())
 	transfer.db_set("is_fully_billed", int(is_fully_billed), update_modified=False)
 
@@ -332,14 +348,16 @@ def _bill_row(invoice, row, quantity):
 	)
 
 
-def _kept_quantities(transfer):
+def _kept_quantities(transfer, for_update=False):
 	"""Return what the transfer moved less what its returns took back, per item and batch, as ERPNext bills."""
-	return remaining_quantities(batch_quantities(transfer.items), returned_rows(transfer))
+	return remaining_quantities(
+		batch_quantities(transfer.items), returned_rows(transfer, for_update=for_update)
+	)
 
 
-def _unbilled_quantities(transfer, kept):
+def _unbilled_quantities(transfer, kept, for_update=False):
 	"""Return what the transfer kept and its invoices have not billed yet, per item and batch."""
-	return remaining_quantities(kept, _billing_rows(transfer, _billed_rows(transfer)))
+	return remaining_quantities(kept, _billing_rows(transfer, _billed_rows(transfer, for_update)))
 
 
 def _billing_rows(transfer, rows):
@@ -348,21 +366,27 @@ def _billing_rows(transfer, rows):
 	return [row for row in rows if row.item in items and not row.get("is_free_item")]
 
 
-def _billed_rows(transfer):
-	"""Return the item rows of the submitted invoices made from the transfer."""
+def _billed_rows(transfer, for_update=False):
+	"""Return the item rows of the submitted invoices made from the transfer, read like `returned_rows`."""
 	doctype = linked_doctype(transfer.doctype)
-	names = frappe.get_all(
+	names = frappe.db.get_values(
 		doctype,
-		filters={"back_reference": transfer.name, "return_against": ("is", "not set"), "docstatus": 1},
-		pluck="name",
+		{"back_reference": transfer.name, "return_against": ("is", "not set"), "docstatus": 1},
+		"name",
+		pluck=True,
+		order_by=None,
+		for_update=for_update,
 	)
 	if not names:
 		return []
-	return frappe.get_all(
+	return frappe.db.get_values(
 		_items_doctype(doctype),
-		filters={"parenttype": doctype, "parent": ["in", names]},
+		{"parenttype": doctype, "parent": ["in", names]},
 		# Purchase invoice rows have no is_free_item field.
-		fields=["*"],
+		"*",
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
 	)
 
 

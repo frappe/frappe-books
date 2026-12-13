@@ -83,3 +83,9 @@ def make_return(source_name: str):
 @frappe.whitelist()
 def make_purchase_receipt(source_name: str):
 	return map_invoice_transfer("Books Purchase Invoice", source_name)
+
+
+def on_doctype_update():
+	# Posting and cancelling lock the submitted documents of a link, which these indexes find alone.
+	frappe.db.add_index("Books Purchase Invoice", ["return_against", "docstatus"])
+	frappe.db.add_index("Books Purchase Invoice", ["back_reference", "docstatus"])

@@ -159,8 +159,9 @@ class StockTransferController(StockTransactionController):
 			validate_transfer_return(self)
 
 	def before_submit(self):
-		super().before_submit()
+		# Locks the invoice before the stock check locks the items, as cancelling the invoice does.
 		invoice_transfer.validate_transfer(self)
+		super().before_submit()
 
 	def on_submit(self):
 		super().on_submit()
@@ -198,7 +199,15 @@ class StockTransferController(StockTransactionController):
 		"""Flag the original transfer as returned while a submitted return against it remains."""
 		if not self.return_against:
 			return
-		is_returned = frappe.db.exists(self.doctype, {"return_against": self.return_against, "docstatus": 1})
+		# A locking read sees a return of the same original committed after this request's first read.
+		is_returned = frappe.db.get_values(
+			self.doctype,
+			{"return_against": self.return_against, "docstatus": 1},
+			"name",
+			limit=1,
+			order_by=None,
+			for_update=True,
+		)
 		frappe.db.set_value(
 			self.doctype, self.return_against, "is_returned", int(bool(is_returned)), update_modified=False
 		)

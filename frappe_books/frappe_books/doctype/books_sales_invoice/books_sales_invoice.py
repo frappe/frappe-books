@@ -291,3 +291,9 @@ def make_shipment(source_name: str):
 
 def _serial_count(row):
 	return len(parse_serial_numbers(row.serial_number))
+
+
+def on_doctype_update():
+	# Posting and cancelling lock the submitted documents of a link, which these indexes find alone.
+	frappe.db.add_index("Books Sales Invoice", ["return_against", "docstatus"])
+	frappe.db.add_index("Books Sales Invoice", ["back_reference", "docstatus"])

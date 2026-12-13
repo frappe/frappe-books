@@ -49,7 +49,7 @@ def validate_transfer_return(transfer):
 	# A sales return is valued at its shipment's cost, which must not depend on the return.
 	if get_datetime(transfer.date) < get_datetime(original.date):
 		frappe.throw(_("A return cannot be dated before its original {0}.").format(original.name))
-	returned = returned_rows(original, exclude=transfer.name)
+	returned = returned_rows(original, exclude=transfer.name, for_update=transfer.docstatus == 1)
 	validate_moved_quantities(
 		original, [*returned, *transfer.items], _("Returns of {0} exceed the quantity of {1} in {2}.")
 	)
@@ -57,18 +57,27 @@ def validate_transfer_return(transfer):
 	_validate_serial_numbers(original, returned, transfer.items)
 
 
-def returned_rows(original, exclude=None):
-	"""Return the item rows of the submitted returns against a transfer, but the excluded one."""
+def returned_rows(original, exclude=None, *, for_update=False):
+	"""Return the item rows of the submitted returns against a transfer, but the excluded one.
+
+	A posting reads them `for_update`, under its lock on the original: a locking read sees the returns committed
+	after this request's first read, which a plain read does not.
+	"""
 	filters = {"return_against": original.name, "docstatus": 1}
 	if exclude:
 		filters["name"] = ["!=", exclude]
-	names = frappe.get_all(original.doctype, filters=filters, pluck="name")
+	names = frappe.db.get_values(
+		original.doctype, filters, "name", pluck=True, order_by=None, for_update=for_update
+	)
 	if not names:
 		return []
-	return frappe.get_all(
+	return frappe.db.get_values(
 		original.meta.get_field("items").options,
-		filters={"parenttype": original.doctype, "parent": ["in", names]},
-		fields=["item", "batch", "quantity", "serial_number", RETURN_ROW_FIELD],
+		{"parenttype": original.doctype, "parent": ["in", names]},
+		["item", "batch", "quantity", "serial_number", RETURN_ROW_FIELD],
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
 	)
 
 

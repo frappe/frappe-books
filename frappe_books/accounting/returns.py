@@ -107,9 +107,17 @@ def validate_quantity_signs(document):
 		frappe.throw(_("Quantity must be greater than zero."))
 
 
-def validate_no_submitted_returns(doctype, name):
-	"""An invoice with submitted returns cannot be cancelled before them."""
-	names = frappe.get_all(doctype, filters={"return_against": name, "docstatus": 1}, pluck="name")
+def validate_no_submitted_returns(doctype, name, *, for_update=False):
+	"""A document with submitted returns cannot be cancelled before them. A cancel reads them `for_update`, to
+	see a return submitted while it waited for the document's lock."""
+	names = frappe.db.get_values(
+		doctype,
+		{"return_against": name, "docstatus": 1},
+		"name",
+		pluck=True,
+		order_by=None,
+		for_update=for_update,
+	)
 	if names:
 		frappe.throw(
 			_("Cancel the returns of {0} first: {1}.").format(name, ", ".join(names)), frappe.LinkExistsError
@@ -122,7 +130,9 @@ def validate_return(invoice):
 		frappe.throw(_("Returns can only reference a submitted original invoice."))
 	if original.party != invoice.party:
 		frappe.throw(_("A return must use the same party as the original invoice."))
-	returns, returned_rows = _submitted_returns(original, exclude=invoice.name)
+	returns, returned_rows = _submitted_returns(
+		original, exclude=invoice.name, for_update=invoice.docstatus == 1
+	)
 	_validate_returned_rows(original, returned_rows, invoice.items)
 	_validate_returned_rates(invoice, original)
 	_validate_value(invoice, original, returns, len(returned_rows))
@@ -213,7 +223,7 @@ def _fixed_discounts_per_unit(rows, key):
 def update_return_status(return_invoice, *, include_current):
 	"""Keep the original invoice's return indicators consistent after submit or cancel."""
 	original = frappe.get_doc(return_invoice.doctype, return_invoice.return_against)
-	returned_rows = _submitted_returns(original, exclude=return_invoice.name)[1]
+	returned_rows = _submitted_returns(original, exclude=return_invoice.name, for_update=True)[1]
 	if include_current:
 		returned_rows += return_invoice.items
 	returned_quantities = _item_quantities(returned_rows)
@@ -230,22 +240,36 @@ def update_return_status(return_invoice, *, include_current):
 	)
 
 
-def _submitted_returns(original, *, exclude=None):
-	"""Return the other submitted returns and their item rows."""
+def _submitted_returns(original, *, exclude=None, for_update=False):
+	"""Return the other submitted returns and their item rows.
+
+	A posting reads them `for_update`, under its lock on the original: a locking read sees the returns committed
+	after this request's first read, which a plain read does not.
+	"""
 	filters = {"return_against": original.name, "docstatus": 1}
 	if exclude:
 		filters["name"] = ["!=", exclude]
-	returns = frappe.get_all(original.doctype, filters=filters, fields=["name", "grand_total"])
+	returns = frappe.db.get_values(
+		original.doctype,
+		filters,
+		["name", "grand_total"],
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
+	)
 	if not returns:
 		return [], []
-	rows = frappe.get_all(
+	rows = frappe.db.get_values(
 		original.meta.get_field("items").options,
-		filters={
+		{
 			"parenttype": original.doctype,
 			"parentfield": "items",
 			"parent": ["in", [row.name for row in returns]],
 		},
-		fields=["item", "batch", "quantity", "serial_number", RETURN_ROW_FIELD],
+		["item", "batch", "quantity", "serial_number", RETURN_ROW_FIELD],
+		as_dict=True,
+		order_by=None,
+		for_update=for_update,
 	)
 	return returns, rows
 

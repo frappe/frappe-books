@@ -10,6 +10,7 @@ from frappe_books.reports.periods import get_fiscal_year
 LEDGER = "Books Ledger Entry"
 CREDIT_ROOT_TYPES = {"Liability", "Equity", "Income"}
 BALANCE_SHEET = ("Asset", "Liability", "Equity")
+PROFIT_AND_LOSS = ("Income", "Expense")
 TRIAL_BALANCE = ("Asset", "Liability", "Income", "Expense", "Equity")
 TRIAL_BALANCE_KEYS = ("opening_debit", "opening_credit", "debit", "credit", "closing_debit", "closing_credit")
 
@@ -110,9 +111,10 @@ def get_balance_sheet(filters, periods) -> list[dict]:
 
 
 def get_trial_balance(filters) -> list[dict]:
-	"""Return each account's opening, period and closing debit and credit."""
+	"""Return each account's opening, period and closing debit and credit, and the profit of earlier years."""
 	from_date = getdate(filters.from_date)
-	opening = _ledger_sums(None, add_days(from_date, -1))
+	accounts = _accounts()
+	opening, earlier_profit = _opening_sums(accounts, from_date)
 	period = _ledger_sums(from_date, filters.to_date)
 	values = {}
 	for account in opening.keys() | period.keys():
@@ -120,16 +122,36 @@ def get_trial_balance(filters) -> list[dict]:
 		during = period.get(account, (as_decimal(0), as_decimal(0)))
 		closing = (before[0] + during[0], before[1] + during[1])
 		values[account] = [*_split(before), *during, *_split(closing)]
-	sections = _sections(TRIAL_BALANCE, values, len(TRIAL_BALANCE_KEYS))
+	sections = _sections(TRIAL_BALANCE, values, len(TRIAL_BALANCE_KEYS), accounts)
 	rows = _rows(sections, TRIAL_BALANCE_KEYS, filters.hide_group_amounts)
 	if not sections:
 		return rows
-	total = [sum_decimal(values) for values in zip(*(section["total"] for section in sections), strict=True)]
-	return [
-		*rows,
-		{},
-		{"account": _("Total"), "indent": 0, **dict(zip(TRIAL_BALANCE_KEYS, total, strict=True))},
-	]
+	totals = [section["total"] for section in sections]
+	if any(earlier_profit):
+		profit = [*_split(earlier_profit), as_decimal(0), as_decimal(0), *_split(earlier_profit)]
+		rows += [{}, {"account": _("Profit / Loss of Earlier Years"), "indent": 0, **_trial_balance(profit)}]
+		totals.append(profit)
+	total = [sum_decimal(values) for values in zip(*totals, strict=True)]
+	return [*rows, {}, {"account": _("Total"), "indent": 0, **_trial_balance(total)}]
+
+
+def _opening_sums(accounts, from_date):
+	"""Return each account's debit and credit before `from_date`, and the income and expense before its
+	fiscal year. Income and expense accounts open at the fiscal year start, as in ERPNext."""
+	year_start = get_fiscal_year(from_date)[0]
+	opening = _ledger_sums(year_start, add_days(from_date, -1))
+	earlier = (as_decimal(0), as_decimal(0))
+	for account, (debit, credit) in _ledger_sums(None, add_days(year_start, -1)).items():
+		if accounts[account].root_type in PROFIT_AND_LOSS:
+			earlier = (earlier[0] + debit, earlier[1] + credit)
+		else:
+			this_year = opening.get(account, (as_decimal(0), as_decimal(0)))
+			opening[account] = (this_year[0] + debit, this_year[1] + credit)
+	return opening, earlier
+
+
+def _trial_balance(values):
+	return dict(zip(TRIAL_BALANCE_KEYS, values, strict=True))
 
 
 @frappe.whitelist()

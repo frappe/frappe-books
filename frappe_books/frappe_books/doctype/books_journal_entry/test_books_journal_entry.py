@@ -9,7 +9,15 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, nowdate, set_request
 
 from frappe_books.accounting.money import as_decimal, format_money
-from frappe_books.tests.accounting import ensure_user, ledger_entries, make_account, make_number_series
+from frappe_books.frappe_books.doctype.books_stock_movement.test_books_stock_movement import make_movement
+from frappe_books.tests.accounting import (
+	ensure_user,
+	ledger_entries,
+	make_account,
+	make_item,
+	make_number_series,
+	set_inventory_accounts,
+)
 
 READ_ONLY_USER = "books-journal-preview-reader@example.com"
 
@@ -138,6 +146,28 @@ class IntegrationTestBooksJournalEntry(IntegrationTestCase):
 					{"account": self.equity.name, "credit": 0.004},
 				]
 			)
+
+	def test_a_journal_entry_posts_to_a_stock_account_only_to_correct_it(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_inventory", 1)
+		stock = make_account("Test Stock", account_type="Stock").name
+		received = make_account("Test Received", root_type="Liability").name
+		set_inventory_accounts(stock, received, make_account("Test COGS", root_type="Expense").name)
+		item = make_item(make_account("Test Income", root_type="Income").name, received, track_item=1)
+		receipt = [{"item": item.name, "to_location": "Stores", "quantity": 5, "rate": 10}]
+		make_movement("MaterialReceipt", receipt).submit()
+		debit = [{"account": stock, "debit": 30}, {"account": self.equity.name, "credit": 30}]
+		credit = [{"account": stock, "credit": 30}, {"account": self.equity.name, "debit": 30}]
+		message = f"Account: {stock} can only be updated via Stock Transactions"
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			make_journal_entry(debit)
+
+		# Posted while inventory is off, it puts the account out of step with the stock ledger.
+		frappe.db.set_single_value("Books Accounting Settings", "enable_inventory", 0)
+		make_journal_entry(debit).submit()
+		frappe.db.set_single_value("Books Accounting Settings", "enable_inventory", 1)
+		make_journal_entry(credit).submit()
+		with self.assertRaisesRegex(frappe.ValidationError, message):
+			make_journal_entry(credit)
 
 	def test_preview_fills_the_default_series_without_saving(self):
 		series = make_number_series("JournalEntry")

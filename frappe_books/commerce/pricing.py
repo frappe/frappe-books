@@ -55,7 +55,7 @@ def standard_rates(invoice):
 		(item.name, None): item.rate
 		for item in frappe.get_all("Books Item", filters={"name": ["in", items]}, fields=["name", "rate"])
 	}
-	if invoice.price_list and frappe.db.get_single_value("Books Accounting Settings", "enable_price_list"):
+	if _uses_price_list(invoice):
 		for row in frappe.get_all(
 			"Books Price List Item",
 			filters={"parent": invoice.price_list, "item": ["in", items]},
@@ -65,12 +65,17 @@ def standard_rates(invoice):
 	return rates
 
 
+def _uses_price_list(invoice):
+	"""Whether the document has a price list and price lists are on; while off, its list is ignored."""
+	return invoice.price_list and frappe.db.get_single_value("Books Accounting Settings", "enable_price_list")
+
+
 def validate_price_list(invoice):
 	"""Sales and quotes take enabled sales price lists, purchases enabled purchase price lists.
 
 	A return keeps its original's price list, as its rates come from the original.
 	"""
-	if not invoice.price_list or invoice.get("return_against"):
+	if not _uses_price_list(invoice) or invoice.get("return_against"):
 		return
 	side = "is_purchase" if invoice.is_purchase else "is_sales"
 	price_list = frappe.db.get_value(

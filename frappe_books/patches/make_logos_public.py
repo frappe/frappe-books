@@ -16,18 +16,19 @@ def execute():
 
 
 def make_public(file_url):
-	"""The new URL of the private image File at `file_url`, made public, else None. Only a File uploaded as a
-	logo, or attached to nothing, is made public: one attached to another document keeps its privacy."""
+	"""The new URL of the private image File at `file_url`, made public, else None. Only an image whose Files
+	were all uploaded as a logo, or are attached to nothing, is made public: one that another document is
+	attached to keeps its privacy."""
 	if not (is_image(file_url) and file_url.startswith("/private/files/")):
 		return None
 	files = frappe.get_all(
 		"File", {"file_url": file_url, "is_private": 1}, ["name", "file_url", "attached_to_doctype"]
 	)
 	# MariaDB compares case-insensitively, so match the stored URL exactly.
-	name = next((file.name for file in files if file.file_url == file_url and _is_logo_upload(file)), None)
-	if not name:
+	files = [file for file in files if file.file_url == file_url]
+	if not files or not all(_is_logo_upload(file) for file in files):
 		return None
-	file = frappe.get_doc("File", name)
+	file = frappe.get_doc("File", files[0].name)
 	file.is_private = 0
 	try:
 		file.save(ignore_permissions=True)

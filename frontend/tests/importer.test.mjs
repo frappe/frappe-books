@@ -72,6 +72,83 @@ test('a party template holds a tax ID, not Indian GST fields', () => {
   assert.ok(!labels.includes('GSTIN No.'));
 });
 
+test('an invoice template holds HSN/SAC only for an Indian company', () => {
+  const headers = () =>
+    parseCSV(new Importer('SalesInvoice', fyo).getCSVTemplate())[0];
+  fyo.singles.AccountingSettings = { country: 'India' };
+  assert.ok(headers().includes('HSN/SAC (Items)'));
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  assert.ok(!headers().includes('HSN/SAC (Items)'));
+});
+
+test('a non-Indian company can still pick HSN/SAC, for a file that holds it', () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('SalesInvoice', fyo);
+  const key = [...importer.templateFieldsMap.keys()].find((k) =>
+    k.endsWith('.hsn_code')
+  );
+  assert.equal(importer.templateFieldsPicked.get(key), false);
+
+  importer.pickColumn(key, true);
+  assert.ok(parseCSV(importer.getCSVTemplate())[0].includes('HSN/SAC (Items)'));
+});
+
+test('a field picked before a file is loaded gets a column in the grid', () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('SalesInvoice', fyo);
+  const key = [...importer.templateFieldsMap.keys()].find((k) =>
+    k.endsWith('.hsn_code')
+  );
+
+  importer.pickColumn(key, true);
+  importer.addRow();
+
+  const column = importer.assignedTemplateFields.indexOf(key);
+  assert.ok(column >= 0);
+  assert.equal(
+    importer.valueMatrix[0].length,
+    importer.assignedTemplateFields.length
+  );
+});
+
+test("a non-Indian company's file maps its HSN/SAC column", () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('SalesInvoice', fyo);
+  const headers = parseCSV(importer.getCSVTemplate())[0];
+  importer.selectFile(`${[...headers, 'HSN/SAC (Items)'].join(',')}\n`);
+
+  const key = importer.assignedTemplateFields.at(-1);
+  assert.ok(key?.endsWith('.hsn_code'));
+  assert.equal(importer.templateFieldsPicked.get(key), true);
+
+  // The next file has no such column, so its template leaves HSN/SAC out again.
+  importer.selectFile(`${headers.join(',')}\n`);
+  assert.equal(importer.templateFieldsPicked.get(key), false);
+  assert.ok(
+    !parseCSV(importer.getCSVTemplate())[0].includes('HSN/SAC (Items)')
+  );
+});
+
+test("a file's HSN/SAC column does not pick it back once the user left it out", () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const importer = new Importer('SalesInvoice', fyo);
+  const headers = parseCSV(importer.getCSVTemplate())[0];
+  const key = [...importer.templateFieldsMap.keys()].find((k) =>
+    k.endsWith('.hsn_code')
+  );
+  importer.pickColumn(key, false);
+  importer.selectFile(`${[...headers, 'HSN/SAC (Items)'].join(',')}\n`);
+
+  assert.equal(importer.assignedTemplateFields.at(-1), null);
+  assert.equal(importer.templateFieldsPicked.get(key), false);
+});
+
+test("a non-Indian company's export offers HSN/SAC, left out by default", () => {
+  fyo.singles.AccountingSettings = { country: 'United States' };
+  const field = getExportFields('Item').find((f) => f.fieldname === 'hsn_code');
+  assert.equal(field?.export, false);
+});
+
 test('an invoice template keeps Books’ column order, without the quantity the server sets', () => {
   const importer = new Importer('SalesInvoice', fyo);
   const headers = parseCSV(importer.getCSVTemplate())[0];

@@ -764,6 +764,35 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		)
 		return invoice, item, location
 
+	def test_return_of_a_foreign_currency_bill_takes_the_receipt_back_at_its_rate(self):
+		# The bill posts 332.89 at its exchange rate; the receipt is worth 365.42.
+		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")
+		received = make_account("FX Received", root_type="Liability")
+		set_inventory_accounts(
+			make_account("FX Stock", account_type="Stock").name,
+			received.name,
+			make_account("FX Expense", root_type="Expense").name,
+		)
+		item = make_item(make_account("Income", root_type="Income").name, received.name, is_stock_item=1)
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"supplier": make_supplier(payable.name, default_currency=foreign_currency()).name,
+				**posting_values(now_datetime()),
+				"items": [{"item_code": item.name, "warehouse": "Stores", "qty": 1, "rate": 365.42}],
+			}
+		).insert()
+		receipt.submit()
+		bill = make_receipt_invoice(receipt.name)
+		bill.conversion_rate = 84.2763
+		bill.insert().submit()
+
+		debit_note = make_purchase_return(bill.name)
+		debit_note.make_auto_stock_transfer = 1
+		debit_note.insert().submit()
+
+		self.assertEqual(made_transfer(debit_note).grand_total, -365.42)
+
 	def _received_not_billed_after_auto_receipt(self, rows, conversion_rate, **item_values):
 		"""The Stock Received But Not Billed balance a foreign currency invoice and its receipt leave."""
 		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")

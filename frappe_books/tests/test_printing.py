@@ -1,8 +1,10 @@
 """Frappe print formats for Books documents."""
 
 from decimal import Decimal
+from urllib.parse import quote, unquote
 
 import frappe
+from bs4 import BeautifulSoup
 from frappe.tests import IntegrationTestCase
 from frappe.utils import money_in_words, now_datetime
 from frappe.utils.pdf import read_options_from_html
@@ -16,6 +18,7 @@ from frappe_books.frappe_books.doctype.books_defaults.books_defaults import (
 )
 from frappe_books.frappe_books.doctype.books_print_settings.books_print_settings import set_font
 from frappe_books.frappe_books.doctype.books_shipment.test_books_shipment import make_batch
+from frappe_books.patches import make_logos_public
 from frappe_books.printing import (
 	books_format,
 	default_print_format,
@@ -26,6 +29,7 @@ from frappe_books.printing import (
 	set_default_print_format,
 )
 from frappe_books.reports.gst import place_of_supply
+from frappe_books.setup_service import _update_print_settings
 from frappe_books.tests.accounting import (
 	ensure_user,
 	make_account,
@@ -324,6 +328,145 @@ class IntegrationTestPrinting(IntegrationTestCase):
 		self.assertEqual(settings["address"], address.address_display)
 		self.assertEqual(settings["gstin"], "27AAACB1234A1ZJ")
 
+	def test_built_in_formats_escape_the_logo_url(self):
+		logo = make_file("png", file_name='logo" onerror="alert(1)').file_url
+		frappe.db.set_single_value("Books Print Settings", {"logo": logo, "display_logo": 1})
+		invoice = self.make_invoice()
+
+		for print_format in ("Business - Sales Invoice", "Business-POS - Sales Invoice"):
+			with self.subTest(print_format=print_format):
+				html = get_print(invoice.doctype, invoice.name, print_format=print_format)
+				image = BeautifulSoup(html, "html.parser").select_one("img.books-logo")
+
+				self.assertEqual(image["src"], quote(logo, safe="/"))
+				self.assertNotIn("onerror", image.attrs)
+
+	def test_print_settings_encode_the_logo_url_for_formats_that_do_not_escape_it(self):
+		logo = make_file("png", file_name='Acme "Blue"').file_url
+		frappe.db.set_single_value("Books Print Settings", "logo", logo)
+
+		html = frappe.render_template('<img src="{{ print.logo }}">', {"print": get_print_settings()})
+		image = BeautifulSoup(html, "html.parser").img
+
+		self.assertEqual(image.attrs, {"src": quote(logo, safe="/")})
+		# The web server decodes the URL back to the uploaded file.
+		self.assertEqual(unquote(image["src"]), logo)
+
+	def test_patch_makes_a_private_logo_public(self):
+		private = make_file("png", is_private=1).file_url
+		for doctype in make_logos_public.LOGO_DOCTYPES:
+			frappe.db.set_single_value(doctype, "logo", private)
+
+		make_logos_public.execute()
+
+		logo = frappe.db.get_single_value("Books Print Settings", "logo")
+		self.assertTrue(logo.startswith("/files/"))
+		self.assertEqual(frappe.db.get_single_value("Books Setup Wizard", "logo"), logo)
+		self.assertEqual(get_print_settings()["logo"], quote(logo, safe="/"))
+
+	def test_patch_leaves_an_attachment_of_another_document_private(self):
+		attachment = make_file("png", is_private=1)
+		attachment.db_set({"attached_to_doctype": "Books Party", "attached_to_name": self.party.name})
+		frappe.db.set_single_value("Books Print Settings", "logo", attachment.file_url)
+
+		make_logos_public.execute()
+
+		self.assertEqual(frappe.db.get_single_value("Books Print Settings", "logo"), attachment.file_url)
+		self.assertTrue(frappe.db.get_value("File", attachment.name, "is_private"))
+
+	def test_patch_leaves_a_logo_another_document_shares_private(self):
+		logo = make_file("png", is_private=1)
+		attachment = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_url": logo.file_url,
+				"is_private": 1,
+				"attached_to_doctype": "Books Party",
+				"attached_to_name": self.party.name,
+			}
+		).insert(ignore_permissions=True)
+		frappe.db.set_single_value("Books Print Settings", "logo", logo.file_url)
+
+		make_logos_public.execute()
+
+		self.assertEqual(frappe.db.get_single_value("Books Print Settings", "logo"), logo.file_url)
+		self.assertTrue(frappe.db.get_value("File", logo.name, "is_private"))
+		self.assertTrue(frappe.db.get_value("File", attachment.name, "is_private"))
+
+	def test_patch_leaves_a_logo_with_the_content_of_an_attachment_private(self):
+		logo = make_file("png", is_private=1)
+		attachment = make_file("png", is_private=1)
+		attachment.db_set(
+			{
+				"content_hash": logo.content_hash,
+				"attached_to_doctype": "Books Party",
+				"attached_to_name": self.party.name,
+			}
+		)
+		frappe.db.set_single_value("Books Print Settings", "logo", logo.file_url)
+
+		make_logos_public.execute()
+
+		self.assertEqual(frappe.db.get_single_value("Books Print Settings", "logo"), logo.file_url)
+		self.assertTrue(frappe.db.get_value("File", attachment.name, "is_private"))
+
+	def test_patch_leaves_a_logo_without_a_content_hash_private(self):
+		logo = make_file("png", is_private=1)
+		logo.db_set("content_hash", "")
+		frappe.db.set_single_value("Books Print Settings", "logo", logo.file_url)
+
+		make_logos_public.execute()
+
+		self.assertTrue(frappe.db.get_value("File", logo.name, "is_private"))
+
+	def test_built_in_formats_escape_what_they_print(self):
+		unit = make_uom("Parts &copy;")
+		item = make_item(self.income.name, self.expense.name, unit=unit)
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			item.name,
+			self.income.name,
+			make_auto_payment=0,
+		)
+
+		html = get_print(invoice.doctype, invoice.name, print_format="Business - Sales Invoice")
+
+		self.assertIn(unit.replace("&", "&amp;"), html)
+
+	def test_print_logo_must_be_an_uploaded_public_image(self):
+		for logo, error in (
+			("/files/no-such-logo.png", True),
+			(make_file("png", is_private=1).file_url, True),
+			(make_file("txt").file_url, True),
+			(make_remote_file("https://example.com/logo.png").file_url, True),
+			(make_file("png", file_name="Logo").file_url.replace("Logo", "logo"), True),
+			(make_file("png").file_url, False),
+		):
+			with self.subTest(logo=logo):
+				settings = frappe.get_single("Books Print Settings").update({"logo": logo})
+				if error:
+					self.assertRaisesRegex(
+						frappe.ValidationError, "must be an uploaded public image", settings.save
+					)
+				else:
+					settings.save()
+
+	def test_print_settings_leave_out_a_logo_saved_before_books_checked_it(self):
+		logo = '/files/logo.png" onerror="alert(1)'
+		frappe.db.set_single_value("Books Print Settings", {"logo": logo, "display_logo": 1})
+
+		self.assertIsNone(get_print_settings()["logo"])
+
+	def test_setup_leaves_out_a_logo_saved_before_books_checked_it(self):
+		_update_print_settings(frappe._dict(logo="https://example.com/logo.png", company_name="Print Co"))
+
+		settings = frappe.get_single("Books Print Settings")
+		self.assertFalse(settings.logo)
+		self.assertFalse(settings.display_logo)
+		self.assertEqual(settings.company_name, "Print Co")
+
 	def test_print_font_is_frappes_print_settings_font(self):
 		frappe_options = frappe.get_meta("Print Settings").get_options("font")
 		self.assertEqual(frappe.get_meta("Books Print Settings").get_options("font"), frappe_options)
@@ -612,3 +755,17 @@ def save_defaults(values):
 	defaults = frappe.get_single("Books Defaults")
 	defaults.update(values)
 	defaults.save()
+
+
+def make_file(extension, is_private=0, file_name="logo"):
+	file_name = f"{unique_name(file_name)}.{extension}"
+	# Frappe reuses a file of the same content, so each one has its own.
+	return frappe.get_doc(
+		{"doctype": "File", "file_name": file_name, "content": file_name.encode(), "is_private": is_private}
+	).insert(ignore_permissions=True)
+
+
+def make_remote_file(file_url):
+	return frappe.get_doc({"doctype": "File", "file_url": file_url, "is_private": 0}).insert(
+		ignore_permissions=True
+	)

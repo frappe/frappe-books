@@ -34,9 +34,9 @@ def get_status(doc) -> str:
 
 
 def _invoice_status(invoice) -> str:
-	"""A fully returned invoice, or a settled one with a return, shows the return; else what it owes."""
+	"""What the invoice owes; a settled invoice with a return shows the return, as in ERPNext."""
 	settled = not as_decimal(invoice.outstanding_amount)
-	if invoice.is_fully_returned or (invoice.is_returned and settled):
+	if settled and (invoice.is_fully_returned or invoice.is_returned):
 		return "Return Issued"
 	return _payment_status(invoice)
 

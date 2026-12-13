@@ -115,7 +115,7 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 	def set_amounts(self):
 		"""Allocate each invoice what it owes, and settle what is allocated unless an amount is set."""
 		for row in self.payment_references:
-			row.amount = row.amount or _outstanding(row)
+			row.amount = row.amount or _outstanding(row, self.payment_type)
 		self.amount = self.amount or sum_decimal(row.amount for row in self.payment_references)
 		self.amount_paid = rounded(as_decimal(self.amount) - as_decimal(self.writeoff))
 
@@ -191,19 +191,22 @@ class PaymentController(StatusMixin, SeriesNamingMixin, Document):
 		"""Settle each referenced invoice by its allocation, or take it back, and the party's total."""
 		for row in self.payment_references:
 			invoice = frappe.get_doc(row.reference_type, row.reference_name, for_update=True)
-			settlement.settle(invoice, row.amount, reverse)
+			settlement.settle(invoice, abs(as_decimal(row.amount)), reverse)
 		settlement.refresh_party(self.party)
 
 	def on_trash(self):
 		delete_entries(self)
 
 
-def _outstanding(row):
-	"""What the referenced invoice still owes."""
+def _outstanding(row, payment_type):
+	"""What the referenced invoice still owes; negative for one the payment nets off."""
 	if not row.reference_name or row.reference_type not in REFERENCE_DOCTYPES.values():
 		return 0
-	invoice = frappe.db.get_value(row.reference_type, row.reference_name, "outstanding_amount", as_dict=True)
-	return settlement.due(invoice) if invoice else 0
+	fields = ["outstanding_amount", "return_against"]
+	invoice = frappe.db.get_value(row.reference_type, row.reference_name, fields, as_dict=True)
+	if not invoice:
+		return 0
+	return reference_sign(payment_type, row.reference_type, invoice.return_against) * settlement.due(invoice)
 
 
 def _default_payment_type(party, invoice):
@@ -256,32 +259,45 @@ def _is_counter_only(account, payment_method):
 
 
 def _validate_allocations(payment):
-	allocated = defaultdict(as_decimal)
+	"""Lock and check each referenced invoice by its row, as each invoice has one row."""
+	allocations = []
+	references = set()
 	for row in payment.payment_references:
-		if as_decimal(row.amount) <= 0:
+		key = (row.reference_type, row.reference_name)
+		if key in references:
+			frappe.throw(_("Row #{0}: Duplicate entry in References {1} {2}").format(row.idx, *key))
+		references.add(key)
+		amount = as_decimal(row.amount)
+		if not amount:
 			frappe.throw(_("Allocated amounts must be greater than zero."))
-		allocated[row.reference_type, row.reference_name] += as_decimal(row.amount)
-	allocations = [(_referenced_invoice(payment, *key), amount) for key, amount in allocated.items()]
-	for invoice, amount in allocations:
+		invoice = _referenced_invoice(payment, *key)
 		_validate_allocation(payment, invoice, amount)
-	if sum_decimal(allocated.values()) > as_decimal(payment.amount):
+		allocations.append((invoice, amount))
+	total = sum_decimal(amount for _invoice, amount in allocations)
+	if total > as_decimal(payment.amount):
 		frappe.throw(_("Payment allocations cannot exceed the settled amount, including the write-off."))
+	if allocations and total <= 0:
+		frappe.throw(_("Payment allocations must add up to more than zero."))
 	return allocations
 
 
 def _validate_allocation(payment, invoice, amount):
+	"""An invoice of the payment's type takes a positive amount, and one the payment nets off, like a
+	sale's credit note in a receipt, a negative one, as in ERPNext."""
+	payment_type = payment_type_for(invoice.doctype, bool(invoice.return_against))
+	if payment.payment_type != payment_type and amount > 0:
+		frappe.throw(_("A payment for {0} must be a {1} payment.").format(invoice.name, payment_type))
+	if payment.payment_type == payment_type and amount < 0:
+		frappe.throw(_("Allocated amounts must be greater than zero."))
 	outstanding = settlement.due(invoice)
-	if amount > outstanding:
+	if abs(amount) > outstanding:
 		frappe.throw(_("Allocated amount exceeds the invoice outstanding amount."))
-	if amount < outstanding and not frappe.db.get_single_value(
+	if abs(amount) < outstanding and not frappe.db.get_single_value(
 		"Books Accounting Settings", "enable_partial_payment"
 	):
 		frappe.throw(
 			_("Enable partial payments to pay less than the outstanding amount of {0}.").format(invoice.name)
 		)
-	payment_type = payment_type_for(invoice.doctype, bool(invoice.return_against))
-	if payment.payment_type != payment_type:
-		frappe.throw(_("A payment for {0} must be a {1} payment.").format(invoice.name, payment_type))
 	_validate_party_account(payment, invoice)
 
 
@@ -311,7 +327,7 @@ def _realised_taxes(allocations):
 	realised = _realised_so_far([invoice for invoice, _amount in allocations])
 	taxes = []
 	for invoice, amount in allocations:
-		taxes += _invoice_realised_taxes(invoice, amount, realised)
+		taxes += _invoice_realised_taxes(invoice, abs(amount), realised)
 	return [tax for tax in taxes if tax["amount"]]
 
 
@@ -385,8 +401,12 @@ def _tax_payment_accounts(invoice):
 
 
 def _post_taxes(payment, posting):
+	"""Move each realised tax from its invoice account to its payment account, as a payment of its invoice's own
+	type would."""
+	netted = netted_references(payment)
 	for tax in payment.taxes:
-		if payment.payment_type == "Receive":
+		is_netted = (tax.reference_doctype, tax.reference_name) in netted
+		if (payment.payment_type == "Receive") != is_netted:
 			posting.debit(tax.from_account, tax.amount)
 			posting.credit(tax.account, tax.amount)
 		else:
@@ -410,6 +430,22 @@ def _post_writeoff(payment, posting):
 def payment_type_for(invoice_doctype, is_return):
 	"""Money comes in for sales and for purchase returns, and goes out otherwise."""
 	return "Receive" if (invoice_doctype == "Books Sales Invoice") != is_return else "Pay"
+
+
+def reference_sign(payment_type, invoice_doctype, return_against):
+	"""1 for an invoice of the payment's type, -1 for one it nets off, like a sale's credit note in a receipt."""
+	if not payment_type or payment_type_for(invoice_doctype, bool(return_against)) == payment_type:
+		return 1
+	return -1
+
+
+def netted_references(payment):
+	"""The (doctype, name) of the invoices a payment nets off, by their negative allocation."""
+	return {
+		(row.reference_type, row.reference_name)
+		for row in payment.payment_references
+		if as_decimal(row.amount) < 0
+	}
 
 
 def map_invoice_payment(invoice_doctype, invoice_name, ignore_permissions=False):

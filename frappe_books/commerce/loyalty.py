@@ -103,10 +103,12 @@ def process_invoice(invoice):
 	program = frappe.get_doc("Books Loyalty Program", invoice.loyalty_program)
 	if invoice.return_against:
 		_reverse_original_points(invoice)
-	elif invoice.redeem_loyalty_points:
-		_redeem_points(invoice, program)
-	elif _is_active(program, invoice.date):
-		_earn_points(invoice, program)
+	else:
+		# As ERPNext: a sale that redeems points also earns on what is left to pay.
+		if invoice.redeem_loyalty_points:
+			_redeem_points(invoice, program)
+		if _is_active(program, invoice.date):
+			_earn_points(invoice, program)
 	update_party_points(invoice.party)
 
 
@@ -204,7 +206,8 @@ def expire_programs_and_points():
 
 
 def _earn_points(invoice, program):
-	"""Earn on the company-currency total, which the tiers and redemptions are in."""
+	"""Earn on the company-currency total, which is net of redeemed points, as the tiers and redemptions are
+	in the company currency."""
 	total = _base_total(invoice)
 	tier = _tier_for_total(program, _total_spent(invoice) + total)
 	if not tier:
@@ -232,8 +235,7 @@ def _redeem_points(invoice, program):
 def _reverse_original_points(invoice):
 	if invoice.redeem_loyalty_points:
 		_restore_points(invoice)
-	else:
-		_take_back_points(invoice)
+	_take_back_points(invoice)
 
 
 def _restore_points(invoice):
@@ -255,17 +257,21 @@ def _restore_points(invoice):
 
 def _unrestored_redemptions(invoice):
 	"""Return (expiry date, points) the original redeemed and no return gave back, latest expiry first."""
-	invoices = [invoice.return_against, *(row.name for row in _other_returns(invoice, ["name"]))]
+	fields = ["expiry_date", "loyalty_points"]
+	returns = [row.name for row in _other_returns(invoice, ["name"])]
+	# The original's redemption and the other returns' restorations, not the points they earn or take back.
+	rows = [row for row in _entries([invoice.return_against], fields) if row.loyalty_points < 0]
+	rows += [row for row in _entries(returns, fields) if row.loyalty_points > 0]
 	totals = defaultdict(int)
-	for row in _entries(invoices, ["expiry_date", "loyalty_points"]):
+	for row in rows:
 		totals[row.expiry_date] += row.loyalty_points
 	redeemed = [(expiry_date, -points) for expiry_date, points in totals.items() if points < 0]
 	return sorted(redeemed, key=lambda row: (row[0] is None, row[0] or date.min), reverse=True)
 
 
 def _take_back_points(invoice):
-	"""Take back the returned share of the points the original invoice earned, rounded with the earlier
-	returns' share, and all once the returns take back every item."""
+	"""Take back the points the original invoice earned that what its customer still pays no longer earns, at
+	the rate the original earned them; all once the returns take back every item."""
 	earned = frappe.db.get_value(
 		ENTRY,
 		{"invoice": invoice.return_against, "loyalty_points": [">", 0]},
@@ -273,11 +279,15 @@ def _take_back_points(invoice):
 		as_dict=True,
 	)
 	original = frappe.get_doc(invoice.doctype, invoice.return_against)
-	if not earned or not _total_before_redemption(original):
+	paid = _paid(original)
+	if not earned or paid <= 0:
 		return
-	own_total = _total_before_redemption(invoice)
-	taken_back = _whole(_returned_part(invoice, original, earned.loyalty_points, own_total))
-	points = int(taken_back) + _returned_points(invoice)
+	kept = 0
+	if not _returns_every_item(invoice, original):
+		others = _other_returns(invoice, ["base_grand_total"])
+		still_paid = paid - _paid(invoice) - sum(_paid(row) for row in others)
+		kept = max(int(as_decimal(earned.loyalty_points) * still_paid / paid), 0)
+	points = earned.loyalty_points - kept + _returned_points(invoice)
 	if points > 0:
 		_insert_entry(invoice, -points, earned.expiry_date)
 		_validate_balance(invoice.party, invoice.loyalty_program)
@@ -285,15 +295,25 @@ def _take_back_points(invoice):
 
 def _returned_part(invoice, original, whole, own_total):
 	"""The part of `whole` that this return, of `own_total`, and the other submitted ones take back: all once
-	they return each item the original billed, else their share of its total. The original is locked, so a
-	locking read sees every return committed before."""
+	they return each item the original billed, else their share of its total."""
 	whole = as_decimal(whole)
-	returned_items = returned_rows(original, exclude=invoice.name, for_update=True)
-	if returns_all(original, [*returned_items, *invoice.items]):
+	if _returns_every_item(invoice, original):
 		return whole
 	others = _other_returns(invoice, RETURN_FIELDS)
 	returned = own_total + sum(_total_before_redemption(row) for row in others)
 	return min(whole, whole * returned / _total_before_redemption(original))
+
+
+def _returns_every_item(invoice, original):
+	"""Whether this return and the other submitted ones take back every item the original billed. The
+	original is locked, so a locking read sees every return committed before."""
+	returned_items = returned_rows(original, exclude=invoice.name, for_update=True)
+	return returns_all(original, [*returned_items, *invoice.items])
+
+
+def _paid(invoice):
+	"""What the customer paid, or a return refunds, beyond the redeemed points, in the company currency."""
+	return _base_total(invoice)
 
 
 def _total_before_redemption(invoice):
@@ -325,8 +345,9 @@ def _restored_points(invoice):
 
 
 def _returned_points(invoice):
+	"""The earned points the other returns took back, as a negative number."""
 	returns = [row.name for row in _other_returns(invoice, ["name"])]
-	return sum(int(row.loyalty_points) for row in _entries(returns, ["loyalty_points"]))
+	return sum(min(int(row.loyalty_points), 0) for row in _entries(returns, ["loyalty_points"]))
 
 
 def _insert_entry(invoice, points, expiry_date, tier=None):

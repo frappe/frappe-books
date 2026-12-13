@@ -53,6 +53,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A purchase return takes stock at the cost its purchase receipt received it at. If no stock is left at that cost, it takes the oldest stock (first in, first out).
 - Only a return takes quantities back. Another document refuses a negative quantity. A return makes its quantities negative.
 - Stock cannot move through an expired batch. A material issue can take it, to write it off.
+- A receipt of an item with a serial number series keeps its serial numbers in step with its quantity. It adds the missing ones from the series and drops the last ones past the quantity that the series made. It refuses other serial numbers past the quantity. ERPNext makes these serial numbers only on submit, so it has no rule for a draft.
 
 ## Point of Sale
 

@@ -24,6 +24,9 @@ from frappe_books.accounting.money import (
 DOCTYPE = "Books Stock Ledger Entry"
 KEY_FIELDS = ["item", "location", "batch"]
 STATE_FIELDS = ["name", "date", "quantity", "rate", "balance_quantity", "balance_value", "stock_queue"]
+# A purchase return sends stock back at the rate it came in at, zero included, as ERPNext's
+# is_return_purchase_entry does; other stock leaves at its FIFO cost.
+FIXED_RATE_REFERENCES = ("Books Purchase Receipt",)
 
 
 def insert_entry(values, value=None):
@@ -33,9 +36,7 @@ def insert_entry(values, value=None):
 	"""
 	values = frappe._dict(values)
 	previous = _entry_before(values, values.date)
-	state = next_state(
-		previous, values.quantity, values.rate, currency_unit(), values.get("outgoing_rate"), value
-	)
+	state = next_state(previous, values.quantity, values.rate, currency_unit(), _outgoing_rate(values), value)
 	entry = frappe.get_doc({"doctype": DOCTYPE, **values, **state}).insert(ignore_permissions=True)
 	return entry, restate_after(entry, entry)
 
@@ -65,7 +66,7 @@ def restate_after(anchor, previous):
 	unit = currency_unit()
 	for entry in _entries_after(anchor):
 		state = next_state(
-			previous, entry.quantity, entry.rate, unit, entry.outgoing_rate, _posted_value(entry)
+			previous, entry.quantity, entry.rate, unit, _outgoing_rate(entry), _posted_value(entry)
 		)
 		if _restates(entry, state):
 			restated.add((entry.reference_type, entry.reference_name))
@@ -96,6 +97,13 @@ def revalue_entries(entries, rates, values=None):
 	return restated
 
 
+def _outgoing_rate(entry):
+	"""The fixed rate the entry's stock leaves at, if any."""
+	if entry.reference_type in FIXED_RATE_REFERENCES and as_decimal(entry.quantity) < 0:
+		return as_decimal(entry.outgoing_rate)
+	return None
+
+
 def _posted_value(entry):
 	"""The value stock that came in keeps when earlier entries change: only a revaluation changes it."""
 	return entry.value_change if as_decimal(entry.quantity) > 0 else None
@@ -117,9 +125,9 @@ def same_rate(rate, stored_rate):
 def next_state(previous, quantity, rate, unit, outgoing_rate=None, value=None):
 	"""Return the FIFO state after an entry of `quantity` at `rate`, with its value rounded to `unit`.
 
-	Stock with an `outgoing_rate` leaves at that rate, not at the FIFO cost. Stock that leaves keeps
-	the rate it left at to 9 decimals; only its value is rounded to the currency. Stock that comes in
-	at a `value`, like a transfer's, adds that value, with its layer at `rate`.
+	Stock with an `outgoing_rate`, zero included, leaves at that rate, not at the FIFO cost. Stock that
+	leaves keeps the rate it left at to 9 decimals; only its value is rounded to the currency. Stock that
+	comes in at a `value`, like a transfer's, adds that value, with its layer at `rate`.
 	"""
 	quantity = as_decimal(quantity)
 	opening_value = as_decimal(previous.balance_value) if previous else as_decimal(0)
@@ -128,7 +136,7 @@ def next_state(previous, quantity, rate, unit, outgoing_rate=None, value=None):
 		[as_decimal(layer_quantity), as_decimal(layer_rate)]
 		for layer_quantity, layer_rate in json.loads(previous.stock_queue if previous else "[]")
 	)
-	if quantity < 0 and as_decimal(outgoing_rate) > 0:
+	if quantity < 0 and outgoing_rate is not None:
 		moved_value = _remove_at_rate(layers, -quantity, as_decimal(outgoing_rate))
 	else:
 		moved_value = _consume_layers(layers, quantity, as_decimal(rate))

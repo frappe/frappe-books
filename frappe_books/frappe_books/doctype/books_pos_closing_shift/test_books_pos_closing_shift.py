@@ -150,6 +150,12 @@ class IntegrationTestBooksPosClosingShift(IntegrationTestCase):
 
 		self.assertRaisesRegex(frappe.ValidationError, "before reopening", closing.cancel)
 
+	def test_only_the_latest_shift_can_be_reopened(self):
+		earlier = close_shift(open_shift(0), 0)
+		close_shift(open_shift(0), 0)
+
+		self.assertRaisesRegex(frappe.ValidationError, "Only the latest shift", earlier.cancel)
+
 	def test_opening_shift_with_closing_cannot_be_cancelled(self):
 		opening = open_shift(0)
 		close_shift(opening, 0)

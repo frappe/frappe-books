@@ -28,3 +28,10 @@ test('CSV import reads back the values export escaped as formulas', () => {
   ];
   assert.deepEqual(parseCSV(generateCSV([row])), [row]);
 });
+
+test('CSV import refuses a quote that is never closed', () => {
+  for (const newline of ['\r\n', '\n']) {
+    const csv = ['Item Name', 'Pen', '"Ink'].join(newline);
+    assert.throws(() => parseCSV(csv), /never closed/);
+  }
+});

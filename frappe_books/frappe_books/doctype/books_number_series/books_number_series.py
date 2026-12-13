@@ -14,6 +14,8 @@ from frappe_books.series import (
 	validate_prefix,
 )
 
+SERIES_PREFIX_LENGTH = 100  # Width of the name column of Frappe's tabSeries counter.
+
 
 class BooksNumberSeries(Document):
 	# begin: auto-generated types
@@ -49,13 +51,32 @@ class BooksNumberSeries(Document):
 		return NamingSeries(self.pattern).get_current_value()
 
 	def validate(self):
-		message = _("The following characters cannot be used {0} in a Number Series name.")
-		validate_prefix(self.name, message.format(INVALID_SERIES_PREFIX_CHARACTERS), INVALID_SERIES_PREFIX)
-		self.validate_name_length()
+		self.validate_series_name(self.name)
 
-	def validate_name_length(self):
-		"""The names it gives must fit Frappe's name column."""
-		if len(self.name) + self.pad_zeros > frappe.db.VARCHAR_LEN:
+	def before_rename(self, old, new, merge):
+		# A merge keeps the series it merges into, which was checked when it was saved.
+		if merge:
+			self.validate_merge(new)
+		else:
+			self.validate_series_name(new)
+
+	def validate_merge(self, new):
+		"""A merge moves documents and defaults to `new`, so it must number the same documents."""
+		if frappe.db.get_value(self.doctype, new, "reference_type") != self.reference_type:
+			frappe.throw(_("A Number Series can be merged only into one of the same Reference Type."))
+
+	def validate_series_name(self, name):
+		message = _("The following characters cannot be used {0} in a Number Series name.")
+		validate_prefix(name, message.format(INVALID_SERIES_PREFIX_CHARACTERS), INVALID_SERIES_PREFIX)
+		self.validate_name_length(name)
+
+	def validate_name_length(self, name):
+		"""The prefix must fit Frappe's series counter, and the names it gives Frappe's name column."""
+		if len(name) > SERIES_PREFIX_LENGTH:
+			frappe.throw(
+				_("A Number Series prefix cannot be longer than {0} characters.").format(SERIES_PREFIX_LENGTH)
+			)
+		if len(name) + self.pad_zeros > frappe.db.VARCHAR_LEN:
 			frappe.throw(
 				_("Prefix and Digits together cannot be longer than {0} characters.").format(
 					frappe.db.VARCHAR_LEN

@@ -6,7 +6,12 @@ from frappe.model.document import Document
 
 from frappe_books.accounting.accounts import validate_item_usage, validate_party_role
 from frappe_books.accounting.money import as_decimal
-from frappe_books.accounting.returns import original_rows, set_quantity_signs, validate_quantity_signs
+from frappe_books.accounting.returns import (
+	original_rows,
+	set_quantity_signs,
+	validate_no_submitted_returns,
+	validate_quantity_signs,
+)
 from frappe_books.inventory import entry_costs, invoice_transfer, stock_posting
 from frappe_books.inventory.returns import validate_transfer_return
 from frappe_books.inventory.stock import (
@@ -161,6 +166,11 @@ class StockTransferController(StockTransactionController):
 		validate_hsn_codes(self.items)
 		if self.return_against:
 			validate_transfer_return(self)
+
+	def before_cancel(self):
+		# Named before the stock check, which would only say the returned stock is short.
+		validate_no_submitted_returns(self.doctype, self.name, for_update=True)
+		super().before_cancel()
 
 	def before_submit(self):
 		# Locks the invoice before the stock check locks the items, as cancelling the invoice does.

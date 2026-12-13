@@ -282,6 +282,44 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 			**values,
 		)
 
+	def test_tier_follows_the_customers_total_spend(self):
+		rules = [
+			{"tier_name": "Silver", "collection_factor": 1, "minimum_total_spent": 0},
+			{"tier_name": "Gold", "collection_factor": 2, "minimum_total_spent": 300},
+		]
+		program = self._loyalty_program(collection_rules=rules)
+		first = self._loyalty_invoice(program).submit()
+		second = self._loyalty_invoice(program).submit()
+
+		# As ERPNext: 180 spent is Silver, 180 + 180 reaches Gold.
+		entries = frappe.get_all(
+			"Books Loyalty Point Entry",
+			filters={"invoice": ["in", [first.name, second.name]]},
+			fields=["loyalty_program_tier", "loyalty_points"],
+			order_by="creation",
+		)
+		self.assertEqual([tuple(row.values()) for row in entries], [("Silver", 180), ("Gold", 360)])
+
+	def test_lowest_tier_starts_at_zero(self):
+		rules = [{"tier_name": "Gold", "collection_factor": 1, "minimum_total_spent": 100}]
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "minimum spend of 0", self._loyalty_program, collection_rules=rules
+		)
+
+	def test_a_program_saved_before_the_lowest_tier_rule_can_still_be_disabled(self):
+		program = self._loyalty_program()
+		frappe.db.set_value(
+			"Books Collection Rules Items", program.collection_rules[0].name, "minimum_total_spent", 100
+		)
+		program.reload()
+
+		program.is_enabled = 0
+		program.save()
+
+		program.collection_rules[0].minimum_total_spent = 50
+		self.assertRaisesRegex(frappe.ValidationError, "minimum spend of 0", program.save)
+
 	def test_expense_account_is_an_expense_ledger(self):
 		for account, message in (
 			(root_group("Expense"), "group account"),

@@ -55,6 +55,29 @@ class IntegrationTestUnits(IntegrationTestCase):
 		stored = frappe.db.get_value("Books Sales Invoice Item", invoice.items[0].name, ["qty", "quantity"])
 		self.assertEqual(stored, (2, 24))
 
+	def test_a_row_quantity_rounds_to_its_precision_before_it_is_priced(self):
+		# 1.0004 boxes rounds to 1.000 at the float precision of 3, so the row bills and moves one box.
+		row = self._sales_invoice({"transfer_unit": self.box, "transfer_quantity": 1.0004}).items[0]
+		self.assertEqual((row.transfer_quantity, row.quantity, row.amount), (1, 12, 1200))
+		# 1.0004 pieces rounds to one piece, which the row prices.
+		row = self._sales_invoice({"quantity": 1.0004}).items[0]
+		self.assertEqual((row.quantity, row.amount), (1, 100))
+
+	def test_a_transfer_quantity_mapped_from_a_quantity_keeps_all_of_it(self):
+		# 7 pieces is 0.583 boxes rounded; the row still moves all 7, and again when it is saved again.
+		invoice = self._sales_invoice({"transfer_unit": self.box, "transfer_quantity": None, "quantity": 7})
+		invoice.save()
+		row = invoice.items[0]
+		self.assertEqual((Decimal(str(row.transfer_quantity)), row.quantity), (Decimal("0.583"), 7))
+
+	def test_a_quantity_that_disagrees_with_the_rounded_transfer_quantity_follows_it(self):
+		# 1.0004 boxes bills one box, so the row moves one box, not the 12.0048 pieces given with it.
+		invoice = self._sales_invoice(
+			{"transfer_unit": self.box, "transfer_quantity": 1.0004, "quantity": 12.0048}
+		)
+		row = invoice.items[0]
+		self.assertEqual((row.transfer_quantity, row.quantity), (1, 12))
+
 	def test_stock_row_converts_with_the_item_factor(self):
 		movement = self._receipt({"transfer_unit": self.box, "transfer_quantity": 3, "quantity": 3}).insert()
 
@@ -289,6 +312,18 @@ class IntegrationTestUnits(IntegrationTestCase):
 					self.expense.name,
 					uom_conversions=conversions,
 				)
+
+	def _sales_invoice(self, row):
+		receivable = make_account("Unit Receivable", account_type="Receivable")
+		invoice = make_invoice(
+			"Books Sales Invoice",
+			make_party(receivable.name).name,
+			receivable.name,
+			self.item.name,
+			self.income.name,
+		)
+		invoice.items[0].update({"item_discount_percent": 0, "item_discount_amount": 0, **row})
+		return invoice.save()
 
 	def _receipt(self, values):
 		row = {"item": self.item.name, "to_location": "Stores", "rate": 10, **values}

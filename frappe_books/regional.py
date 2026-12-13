@@ -30,7 +30,7 @@ INDIAN_STATES = {
 	"19": "West Bengal",
 	"20": "Jharkhand",
 	"21": "Odisha",
-	"22": "Chattisgarh",
+	"22": "Chhattisgarh",
 	"23": "Madhya Pradesh",
 	"24": "Gujarat",
 	"26": "Dadra and Nagar Haveli and Daman and Diu",
@@ -47,6 +47,8 @@ INDIAN_STATES = {
 	"38": "Ladakh",
 	"97": "Other Territory",
 }
+# Former spellings an address may still hold, by the official name.
+LEGACY_STATE_NAMES = {"Chattisgarh": "Chhattisgarh"}
 GSTIN_PATTERN = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
 GSTIN_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 HSN_CODE_PATTERN = re.compile(r"[0-9]{4}|[0-9]{6}|[0-9]{8}")
@@ -92,8 +94,9 @@ def populate_address(address):
 		)
 		if value
 	)
-	if address.country == "India" and address.state in INDIAN_STATES.values():
-		address.pos = address.state
+	state = LEGACY_STATE_NAMES.get(address.state, address.state)
+	if address.country == "India" and state in INDIAN_STATES.values():
+		address.pos = state
 	elif address.get("pos"):
 		address.pos = None
 

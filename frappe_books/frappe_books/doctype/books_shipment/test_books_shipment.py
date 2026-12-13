@@ -690,6 +690,19 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		# The row shipped from Stores comes back at its cost of 5, not at the shipment's average of 10.
 		self.assertEqual(stock_value_change(returned), Decimal("25"))
 
+	def test_a_return_takes_stock_back_at_the_unrounded_rate_it_left_at(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=2500, rate="0.012345679")
+		shipment = self._make_shipment(item, quantity=1, rate=1)
+		shipment.submit()
+
+		returned = make_return(shipment.name).insert()
+		returned.submit()
+
+		# The unit left at 0.012345679, not at the 0.01 its rounded value gives.
+		rate = frappe.db.get_value("Books Stock Ledger Entry", {"reference_name": returned.name}, "rate")
+		self.assertEqual(Decimal(str(rate)), Decimal("0.012345679"))
+
 	def test_a_repost_reads_the_rows_returns_take_back_with_a_locking_read(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=2, rate=5, date=add_to_date(now_datetime(), hours=-2))

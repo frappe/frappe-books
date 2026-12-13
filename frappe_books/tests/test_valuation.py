@@ -10,7 +10,8 @@ from frappe.utils import add_to_date, now_datetime
 from frappe_books.frappe_books.doctype.books_stock_movement.test_books_stock_movement import (
 	movement_values,
 )
-from frappe_books.inventory.valuation import next_state
+from frappe_books.inventory.valuation import next_state, same_rate
+from frappe_books.patches import store_outgoing_entry_rates
 from frappe_books.reports.stock import get_ledger_data
 from frappe_books.tests.accounting import make_account, make_item, unique_name
 
@@ -47,6 +48,17 @@ class UnitTestFifoState(UnitTestCase):
 		state = next_state(fifo_state(6, 80, [["4", "10"], ["2", "20"]]), -2, 99, CENT, outgoing_rate=25)
 
 		self.assertEqual(state_values(state), (-20, 4, 60, [["2", "10"], ["2", "20"]]))
+
+	def test_issue_keeps_the_rate_it_left_at_unrounded(self):
+		state = next_state(fifo_state(2500, "30.86", [["2500", "0.012345679"]]), -1, 0, CENT)
+
+		self.assertEqual(state["value_change"], Decimal("-0.01"))
+		self.assertEqual(state["rate"], Decimal("0.012345679"))
+
+	def test_a_rate_read_back_as_the_nearest_float_is_the_same_rate(self):
+		# SQLite stores 10,000,000.003333333 as a float, which reads back as ...334.
+		self.assertTrue(same_rate(Decimal("10000000.003333333"), 10000000.003333334))
+		self.assertFalse(same_rate(Decimal("0.004"), Decimal("0.006")))
 
 	def test_value_is_rounded_half_up_to_the_currency_unit(self):
 		self.assertEqual(next_state(None, 3, "3.335", CENT)["value_change"], Decimal("10.01"))
@@ -133,6 +145,79 @@ class IntegrationTestValuation(IntegrationTestCase):
 				)
 		move(self.item, "MaterialIssue", 5, 10, add_to_date(now, hours=1))
 
+	def test_stock_moves_at_its_unrounded_rate_through_reposts_and_cancels(self):
+		now = now_datetime()
+		receipt = move(self.item, "MaterialReceipt", 2500, "0.012345679", add_to_date(now, hours=-3))
+		issue = move(self.item, "MaterialIssue", 1, 0, add_to_date(now, hours=-2))
+		transfer = self._transfer(3, add_to_date(now, hours=-1))
+		moved = [receipt, issue, transfer]
+		self.assert_moved_at("0.012345679", issue, transfer, moved)
+
+		# A back-dated receipt at 0.02 restates the issue and the transfer, and its cancel undoes that.
+		earlier = move(self.item, "MaterialReceipt", 10, "0.02", add_to_date(now, hours=-4))
+		self.assert_moved_at("0.02", issue, transfer, [*moved, earlier])
+		earlier.cancel()
+		self.assert_moved_at("0.012345679", issue, transfer, moved)
+
+	def test_a_new_rate_out_reaches_the_stock_it_moved_though_its_value_stays(self):
+		now = now_datetime()
+		move(self.item, "MaterialReceipt", 2, "0.006", add_to_date(now, hours=-3))
+		transfer = self._transfer(2, add_to_date(now, hours=-1))
+
+		# The transfer now takes the earlier stock at 0.004; its value stays 0.01 either way.
+		move(self.item, "MaterialReceipt", 2, "0.004", add_to_date(now, hours=-4))
+
+		self.assertEqual(set(entry_rates(transfer).values()), {Decimal("0.004")})
+
+	def test_an_issue_row_is_worth_what_its_entries_posted(self):
+		move(self.item, "MaterialReceipt", 3, "0.334")
+		issues = [move(self.item, "MaterialIssue", 1, 0) for _ in range(3)]
+
+		# 1.00 came in, so the last issue clears 0.34, though 0.334 a unit is 0.33.
+		self.assertEqual([issue.reload().items[0].amount for issue in issues], [0.33, 0.33, 0.34])
+
+	def test_a_transfer_adds_the_value_its_source_takes_out(self):
+		now = now_datetime()
+		receipt = move(self.item, "MaterialReceipt", 3, "0.334", add_to_date(now, hours=-4))
+		issues = [move(self.item, "MaterialIssue", 1, 0, add_to_date(now, hours=-3)) for _ in range(2)]
+		transfer = self._transfer(1, add_to_date(now, hours=-1))
+		shop = transfer.items[0].to_location
+		moved = [receipt, *issues, transfer]
+
+		# Stores clears its last 0.34, though 0.334 a unit is 0.33; the shop takes the 0.34 at 0.334.
+		self.assertEqual(entry_values(transfer), {"Stores": Decimal("-0.34"), shop: Decimal("0.34")})
+		self.assertEqual(entry_rates(transfer), {"Stores": Decimal("0.334"), shop: Decimal("0.334")})
+		self.assertEqual(stock_account_balance(moved), stock_value(self.item))
+
+		# Once an issue is cancelled, the transfer leaves a unit in Stores and moves 0.33 at the same rate.
+		issues[0].cancel()
+		self.assertEqual(entry_values(transfer), {"Stores": Decimal("-0.33"), shop: Decimal("0.33")})
+		self.assertEqual(stock_account_balance(moved), stock_value(self.item))
+
+	def test_the_patch_gives_old_outgoing_entries_the_rate_of_their_value(self):
+		move(self.item, "MaterialReceipt", 3, "0.333")
+		issue = move(self.item, "MaterialIssue", 1, 0)
+		frappe.db.set_value("Books Stock Ledger Entry", {"reference_name": issue.name}, "rate", 99)
+
+		store_outgoing_entry_rates.execute()
+
+		self.assertEqual(entry_rates(issue), {"Stores": Decimal("0.33")})
+
+	def assert_moved_at(self, rate, issue, transfer, movements):
+		"""The issue and both sides of the transfer move stock at `rate`, and the stock account holds the stock value."""
+		self.assertEqual(set(entry_rates(issue).values()), {Decimal(rate)})
+		self.assertEqual(set(entry_rates(transfer).values()), {Decimal(rate)})
+		self.assertEqual(len(entry_rates(transfer)), 2)
+		self.assertEqual(issue.reload().items[0].rate, float(rate))
+		self.assertEqual(stock_account_balance(movements), stock_value(self.item))
+
+	def _transfer(self, quantity, date):
+		shop = frappe.get_doc({"doctype": "Books Location", "name": unique_name("Shop")}).insert().name
+		row = {"item": self.item, "from_location": "Stores", "to_location": shop, "quantity": quantity}
+		transfer = frappe.get_doc({**movement_values("MaterialTransfer", [row]), "date": date}).insert()
+		transfer.submit()
+		return transfer
+
 	def test_receipt_used_by_a_later_issue_cannot_be_cancelled(self):
 		now = now_datetime()
 		receipt = move(self.item, "MaterialReceipt", 5, 10, add_to_date(now, hours=-3))
@@ -150,6 +235,52 @@ def move(item, movement_type, quantity, rate, date=None):
 	movement = frappe.get_doc({**values, "date": date or now_datetime()}).insert()
 	movement.submit()
 	return movement
+
+
+def entry_rates(movement):
+	"""Map each location to the rate its stock moved at."""
+	entries = frappe.get_all(
+		"Books Stock Ledger Entry",
+		filters={"reference_type": movement.doctype, "reference_name": movement.name},
+		fields=["location", "rate"],
+	)
+	return {entry.location: Decimal(str(entry.rate)) for entry in entries}
+
+
+def entry_values(movement):
+	"""Map each location to the value its stock moved."""
+	entries = frappe.get_all(
+		"Books Stock Ledger Entry",
+		filters={"reference_type": movement.doctype, "reference_name": movement.name},
+		fields=["location", "value_change"],
+	)
+	return {entry.location: Decimal(str(entry.value_change)) for entry in entries}
+
+
+def stock_account_balance(movements):
+	"""What the movements posted to the stock account, their cancels included."""
+	entries = frappe.get_all(
+		"Books Ledger Entry",
+		filters={
+			"account": frappe.db.get_single_value("Books Inventory Settings", "stock_in_hand"),
+			"voucher_no": ["in", [movement.name for movement in movements]],
+		},
+		fields=["debit", "credit"],
+	)
+	return sum((Decimal(str(entry.debit)) - Decimal(str(entry.credit)) for entry in entries), Decimal(0))
+
+
+def stock_value(item):
+	"""The item's stock value in every location, from each one's latest stock ledger entry."""
+	values = {}
+	for entry in frappe.get_all(
+		"Books Stock Ledger Entry",
+		filters={"item": item},
+		fields=["location", "balance_value"],
+		order_by="date asc, name asc",
+	):
+		values[entry.location] = Decimal(str(entry.balance_value))
+	return sum(values.values(), Decimal(0))
 
 
 def ledger_entry(movement):

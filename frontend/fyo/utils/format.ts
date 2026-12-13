@@ -1,7 +1,7 @@
 import { Fyo } from 'fyo';
 import type { FrappeDoc } from 'src/frappe/document';
 import { DateTime } from 'luxon';
-import { Field, FieldType, FieldTypeEnum } from 'schemas/types';
+import { Field, FieldType, FieldTypeEnum, NumberField } from 'schemas/types';
 import { getFloatPrecision } from 'src/utils/precision';
 import { getIsNullOrUndef, safeParseFloat } from 'utils';
 import { getOptionList, isPesa } from '.';
@@ -132,18 +132,36 @@ function formatCurrency(
   doc: FrappeDoc | null,
   fyo: Fyo
 ): string {
-  return formatCurrencyValue(value, getCurrency(field, doc, fyo), fyo);
+  const { precision } = field as NumberField;
+  return formatCurrencyValue(
+    value,
+    getCurrency(field, doc, fyo),
+    fyo,
+    precision
+  );
 }
 
-/** An amount in the locale's number format, after its currency's symbol. */
+/**
+ * An amount in the locale's number format, after its currency's symbol.
+ * With a `precision`, such as a rate's, it shows up to that many decimals.
+ */
 export function formatCurrencyValue(
   value: unknown,
   currency: string,
-  fyo: Fyo
+  fyo: Fyo,
+  precision?: number
 ): string {
   let valueString;
   try {
-    valueString = formatNumber(value, fyo);
+    valueString =
+      precision === undefined
+        ? formatNumber(value, fyo)
+        : formatNumber(
+            value,
+            fyo,
+            precision,
+            Math.min(precision, getDisplayPrecision(fyo))
+          );
   } catch (err) {
     (err as Error).message += ` value: '${String(
       value
@@ -159,16 +177,17 @@ export function formatCurrencyValue(
   return valueString;
 }
 
-/** The number in the locale's format, to `precision` decimals or the display precision. */
+/** The number in the locale's format, to `precision` decimals (at least `minimum`) or the display precision. */
 export function formatNumber(
   value: unknown,
   fyo: Fyo,
-  precision?: number
+  precision?: number,
+  minimum = precision
 ): string {
   const numberFormatter =
     precision === undefined
       ? getNumberFormatter(fyo)
-      : getPrecisionFormatter(fyo, precision);
+      : getPrecisionFormatter(fyo, precision, minimum);
   if (typeof value === 'number') {
     value = fyo.pesa(value.toFixed(20));
   }
@@ -300,14 +319,18 @@ function roundToEven(tie: number): number {
 
 const precisionFormatters = new Map<string, Intl.NumberFormat>();
 
-function getPrecisionFormatter(fyo: Fyo, precision: number) {
+function getPrecisionFormatter(
+  fyo: Fyo,
+  precision: number,
+  minimum = precision
+) {
   const { locale } = getNumberFormatter(fyo).resolvedOptions();
-  const key = `${locale}|${precision}`;
+  const key = `${locale}|${precision}|${minimum}`;
   let formatter = precisionFormatters.get(key);
   if (!formatter) {
     formatter = Intl.NumberFormat(locale, {
       style: 'decimal',
-      minimumFractionDigits: precision,
+      minimumFractionDigits: minimum,
       maximumFractionDigits: precision,
     });
     precisionFormatters.set(key, formatter);
@@ -335,9 +358,7 @@ function getNumberFormatter(fyo: Fyo) {
 
   const locale =
     (fyo.singles.SystemSettings?.locale as string) ?? DEFAULT_LOCALE;
-  const display =
-    (fyo.singles.SystemSettings?.currency_precision as number) ??
-    DEFAULT_DISPLAY_PRECISION;
+  const display = getDisplayPrecision(fyo);
 
   return (fyo.currencyFormatter = Intl.NumberFormat(latinDigitsLocale(locale), {
     style: 'decimal',
@@ -373,4 +394,12 @@ function getField(df: string | Field): Field {
   }
 
   return df;
+}
+
+/** The decimals an amount shows: the system's currency precision. */
+function getDisplayPrecision(fyo: Fyo): number {
+  return (
+    (fyo.singles.SystemSettings?.currency_precision as number) ??
+    DEFAULT_DISPLAY_PRECISION
+  );
 }

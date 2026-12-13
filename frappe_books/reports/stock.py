@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_datetime, get_system_timezone
 
-from frappe_books.accounting.money import as_decimal, rate_rounded, sum_decimal
+from frappe_books.accounting.money import RATE_PRECISION, as_decimal, rate_rounded, sum_decimal
 from frappe_books.reports.filters import datetime_conditions
 
 DOCTYPE = "Books Stock Ledger Entry"
@@ -25,6 +25,8 @@ KEY_FIELDS = ("item_code", "warehouse", "batch_no")
 GROUP_FIELDS = ("item_code", "warehouse", "voucher_no")
 QUANTITY_SUM = {"SUM": "actual_qty", "as": "actual_qty"}
 VALUE_SUM = {"SUM": "stock_value_difference", "as": "value"}
+# A rate per unit shows to the precision it is stored at, as it can be less than the smallest currency unit.
+RATE_COLUMN = {"fieldtype": "Currency", "precision": RATE_PRECISION}
 # Columns that show what stock is worth
 VALUE_COLUMNS = {
 	"incoming_rate",
@@ -59,8 +61,8 @@ def get_ledger_columns() -> list[dict]:
 		*_tracking_columns(show_serial_numbers=True),
 		{"fieldname": "actual_qty", "label": _("Quantity"), "fieldtype": "Float"},
 		{"fieldname": "qty_after_transaction", "label": _("Balance Qty."), "fieldtype": "Float"},
-		{"fieldname": "incoming_rate", "label": _("Incoming rate"), "fieldtype": "Currency"},
-		{"fieldname": "valuation_rate", "label": _("Valuation Rate"), "fieldtype": "Currency"},
+		{"fieldname": "incoming_rate", "label": _("Incoming rate"), **RATE_COLUMN},
+		{"fieldname": "valuation_rate", "label": _("Valuation Rate"), **RATE_COLUMN},
 		{"fieldname": "stock_value", "label": _("Balance Value"), "fieldtype": "Currency"},
 		{"fieldname": "stock_value_difference", "label": _("Value Change"), "fieldtype": "Currency"},
 		{"fieldname": "voucher_no", "label": _("Ref Name"), "fieldtype": "Data"},
@@ -88,7 +90,7 @@ def get_balance_columns(filters) -> list[dict]:
 		{"fieldname": "incoming_value", "label": _("In Value"), "fieldtype": "Currency"},
 		{"fieldname": "outgoing_quantity", "label": _("Out Qty."), "fieldtype": "Float"},
 		{"fieldname": "outgoing_value", "label": _("Out Value"), "fieldtype": "Currency"},
-		{"fieldname": "valuation_rate", "label": _("Valuation rate"), "fieldtype": "Currency"},
+		{"fieldname": "valuation_rate", "label": _("Valuation rate"), **RATE_COLUMN},
 	]
 	return _visible_columns(columns)
 

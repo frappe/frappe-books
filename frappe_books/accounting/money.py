@@ -15,7 +15,8 @@ NUMBER_FIELDTYPES = ("Currency", "Float", "Percent")
 # with a message, not its rounding.
 ROUNDING_CONTEXT = Context(prec=400)
 # Rate fields store a rate per unit to 9 decimals, as it can be less than the smallest currency unit.
-RATE_UNIT = Decimal(1).scaleb(-9)
+RATE_PRECISION = 9
+RATE_UNIT = Decimal(1).scaleb(-RATE_PRECISION)
 
 
 def as_decimal(value=0) -> Decimal:

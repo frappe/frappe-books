@@ -266,7 +266,7 @@ export abstract class Report extends Observable<RawValue> {
       return getLinkLabel(column.target, String(rawValue));
     }
 
-    return this.fyo.format(rawValue, column.fieldtype);
+    return this.fyo.format(rawValue, column as Field);
   }
 
   getEmptyRow(): ReportRow {

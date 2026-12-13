@@ -35,6 +35,8 @@ export interface ColumnField extends Omit<BaseField, 'fieldtype'> {
   target?: string;
   /** Frappe's column options: a Link's doctype, or the row field holding a Currency's currency. */
   options?: string;
+  /** Frappe's column precision: the most decimals a number shows. */
+  precision?: number;
 }
 
 export type Periodicity = 'Monthly' | 'Quarterly' | 'Half Yearly' | 'Yearly';

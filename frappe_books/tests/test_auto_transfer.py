@@ -2,6 +2,7 @@
 
 import re
 from decimal import Decimal
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -411,6 +412,34 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			f"Cancel the returns of {invoice.name} first: {credit_note.name}",
 			invoice.cancel,
 		)
+
+	def test_invoice_cancel_names_the_shipment_made_from_it_to_cancel_first(self):
+		invoice, _item = self._sales_invoice()
+		invoice.submit()
+		shipment = make_shipment(invoice.name).insert()
+		shipment.submit()
+
+		self.assertRaisesRegex(
+			frappe.LinkExistsError,
+			f"Cancel the stock transfers of {invoice.name} first: {shipment.name}",
+			invoice.cancel,
+		)
+
+	def test_a_return_reads_the_returns_before_it_with_locking_reads(self):
+		invoice, _item = self._sales_invoice()
+		invoice.submit()
+		shipment = make_shipment(invoice.name).insert()
+		shipment.submit()
+		shipment_return = make_shipment_return(shipment.name)
+		shipment_return.items[0].update({"quantity": -1, "transfer_quantity": -1})
+		shipment_return.insert()
+
+		with patch.object(frappe.db, "get_values", wraps=frappe.db.get_values) as get_values:
+			shipment_return.submit()
+
+		reads = [call for call in get_values.call_args_list if "return_against" in str(call.args[1])]
+		self.assertTrue(reads)
+		self.assertTrue(all(call.kwargs.get("for_update") for call in reads))
 
 	def _ship_one_at_a_time(self, invoice):
 		"""Submit the invoice and ship each unit of its two on its own shipment."""

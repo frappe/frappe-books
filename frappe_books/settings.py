@@ -87,6 +87,36 @@ def company_country() -> str | None:
 	return frappe.db.get_single_value("System Settings", "country")
 
 
+def validate_company_change(settings, method=None):
+	"""System Settings holds the company currency and country, which cannot change while the ledger has
+	live entries, as in ERPNext."""
+	_validate_unchanged(
+		settings,
+		"currency",
+		_(
+			"Cannot change company's default currency, because there are existing transactions. "
+			"Transactions must be cancelled to change the default currency."
+		),
+	)
+	_validate_unchanged(
+		settings,
+		"country",
+		_(
+			"Cannot change company's country, because there are existing transactions. "
+			"Transactions must be cancelled to change the country."
+		),
+	)
+
+
+def _validate_unchanged(settings, fieldname, message):
+	"""A blank value cannot be set either."""
+	before = settings.get_doc_before_save()
+	if not before or (before.get(fieldname) or None) == (settings.get(fieldname) or None):
+		return
+	if frappe.db.exists("Books Ledger Entry", {"reverted": 0}):
+		frappe.throw(message)
+
+
 def regional_code() -> str:
 	"""The regional schema code /books loads for the company country, or "-" for none."""
 	country = company_country()

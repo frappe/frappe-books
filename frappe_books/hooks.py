@@ -51,6 +51,9 @@ before_tests = [
 	"frappe_books.tests.accounting.set_default_inventory_accounts",
 ]
 
+# System Settings holds the company currency and country.
+doc_events = {"System Settings": {"validate": "frappe_books.settings.validate_company_change"}}
+
 scheduler_events = {
 	"daily": ["frappe_books.commerce.loyalty.expire_programs_and_points"],
 }

@@ -74,6 +74,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A number series prefix cannot contain `.`, `#`, `{` or `}`. The prefix and its digits fit in 140 characters.
 - An item price cannot be negative.
 - A new pricing rule starts as a price discount.
+- The company currency and country cannot change, or be set from blank, while the ledger has an entry that is not reverted, as in ERPNext.
 
 ## Reports
 

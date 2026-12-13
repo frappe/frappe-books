@@ -2,6 +2,7 @@
 # See license.txt
 
 from decimal import Decimal
+from unittest.mock import patch
 
 import frappe
 from frappe.permissions import add_permission, add_user_permission, update_permission_property
@@ -634,6 +635,19 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 
 		self.assertEqual(self._balance(unrealised), 0)
 		self.assertEqual(self._balance(realised), Decimal("-0.03"))
+
+	def test_a_payment_reads_the_tax_realised_so_far_with_a_locking_read(self):
+		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")
+		realised = make_account("Realised Tax", root_type="Liability", account_type="Tax")
+		invoice = self._taxed_invoice(unrealised, realised, discount_after_tax=0)
+		payment = self._payment(invoice, paid_amount=99)
+
+		with patch.object(frappe.db, "get_values", wraps=frappe.db.get_values) as get_values:
+			payment.insert()
+
+		reads = [call for call in get_values.call_args_list if call.args[0] == "Books Realised Tax"]
+		self.assertTrue(reads)
+		self.assertTrue(all(call.kwargs.get("for_update") for call in reads))
 
 	def test_a_negative_tax_is_realised_as_a_negative_amount(self):
 		withheld, settled, (invoice,) = self._withheld_invoices(1)

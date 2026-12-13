@@ -8,6 +8,7 @@ from frappe_books.frappe_books.doctype.books_pos_opening_shift.test_books_pos_op
 	start_pos_shift,
 )
 from frappe_books.frappe_books.doctype.books_sales_quote.books_sales_quote import make_sales_invoice
+from frappe_books.patches import keep_applied_rule_types
 from frappe_books.tests.accounting import (
 	ensure_user,
 	foreign_currency,
@@ -768,6 +769,48 @@ class IntegrationTestPricing(IntegrationTestCase):
 			for doctype in ("Books Price List", "Books Pricing Rule", "Books Coupon Code"):
 				with self.assertRaises(frappe.PermissionError):
 					frappe.new_doc(doctype).preview()
+
+	def test_a_rule_whose_type_changes_undoes_what_it_set(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		percentage = {"price_discount_type": "percentage", "discount_percentage": 10}
+		rate = {"price_discount_type": "rate", "discount_rate": 30}
+		for before, after, total in ((percentage, rate, 30), (rate, percentage, 45)):
+			with self.subTest(before=before, after=after):
+				self.item = make_item(self.income.name, self.expense.name, rate=50)
+				rule = self._pricing_rule(**before)
+				invoice = self._unpriced_invoice()
+				rule.update(after).save()
+				invoice.save()
+				self.assertEqual(invoice.grand_total, total)
+
+				rule.reload().update({"is_enabled": 0}).save()
+				row = invoice.save().reload().items[0]
+				self.assertEqual((row.rate, row.item_discount_percent, row.item_discount_amount), (50, 0, 0))
+
+	def test_a_draft_priced_before_the_upgrade_undoes_its_rule(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		self.item = make_item(self.income.name, self.expense.name, rate=50)
+		rule = self._pricing_rule(price_discount_type="rate", discount_rate=30)
+		invoice = self._unpriced_invoice()
+		frappe.db.set_value(
+			"Books Pricing Rule Detail", {"parent": invoice.name}, "price_discount_type", None
+		)
+		keep_applied_rule_types.execute()
+
+		rule.update({"price_discount_type": "percentage", "discount_percentage": 10}).save()
+		invoice.reload().save()
+		self.assertEqual(invoice.grand_total, 45)
+
+	def _unpriced_invoice(self):
+		"""A draft whose one row takes its rate from the item and its rules."""
+		return make_invoice(
+			"Books Sales Invoice",
+			self.party.name,
+			self.receivable.name,
+			self.item.name,
+			self.income.name,
+			items=[{"item": self.item.name, "account": self.income.name, "quantity": 1}],
+		)
 
 	def _pricing_rule(self, **values):
 		data = {

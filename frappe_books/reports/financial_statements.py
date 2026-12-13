@@ -121,14 +121,16 @@ def get_trial_balance(filters) -> list[dict]:
 		before = opening.get(account, (as_decimal(0), as_decimal(0)))
 		during = period.get(account, (as_decimal(0), as_decimal(0)))
 		closing = (before[0] + during[0], before[1] + during[1])
-		values[account] = [*_split(before), *during, *_split(closing)]
+		values[account] = [*before, *during, *closing]
 	sections = _sections(TRIAL_BALANCE, values, len(TRIAL_BALANCE_KEYS), accounts)
+	for section in sections:
+		_net_balances(section, filters.hide_group_amounts)
 	rows = _rows(sections, TRIAL_BALANCE_KEYS, filters.hide_group_amounts)
 	if not sections:
 		return rows
 	totals = [section["total"] for section in sections]
 	if any(earlier_profit):
-		profit = [*_split(earlier_profit), as_decimal(0), as_decimal(0), *_split(earlier_profit)]
+		profit = _netted([*earlier_profit, as_decimal(0), as_decimal(0), *earlier_profit])
 		rows += [{}, {"account": _("Profit / Loss of Earlier Years"), "indent": 0, **_trial_balance(profit)}]
 		totals.append(profit)
 	total = [sum_decimal(values) for values in zip(*totals, strict=True)]
@@ -148,6 +150,25 @@ def _opening_sums(accounts, from_date):
 			this_year = opening.get(account, (as_decimal(0), as_decimal(0)))
 			opening[account] = (this_year[0] + debit, this_year[1] + credit)
 	return opening, earlier
+
+
+def _net_balances(section, hide_group_amounts):
+	"""Net each account's opening and closing, groups' too, as ERPNext shows net values.
+
+	With group amounts hidden, the total sums the accounts shown, as in ERPNext.
+	"""
+	for account in section["accounts"]:
+		account["values"] = _netted(account["values"])
+	if hide_group_amounts:
+		leaves = [account["values"] for account in section["accounts"] if not account["is_group"]]
+		section["total"] = [sum_decimal(values) for values in zip(*leaves, strict=True)]
+	else:
+		section["total"] = _total(section["accounts"], len(TRIAL_BALANCE_KEYS))
+
+
+def _netted(values):
+	"""Opening and closing on the side of their balance; the period's debit and credit as they are."""
+	return [*_split(values[0:2]), *values[2:4], *_split(values[4:6])]
 
 
 def _trial_balance(values):

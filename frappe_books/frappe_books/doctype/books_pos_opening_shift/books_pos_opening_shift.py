@@ -12,6 +12,8 @@ from frappe_books.commerce.pos import (
 	cash_account,
 	cash_total,
 	is_cash_method,
+	is_open_shift,
+	latest_shift,
 	lock_pos_settings,
 	make_cash_journal,
 	open_shift_name,
@@ -93,11 +95,20 @@ class BooksPosOpeningShift(StatusMixin, Document):
 
 	def before_submit(self):
 		lock_pos_settings()
-		self.validate_no_open_shift()
+		self.validate_no_open_shift(for_update=True)
 
-	def validate_no_open_shift(self):
-		"""A cashier has one open shift at a time; a draft of another would only linger."""
-		if open_shift_name(self.owner):
+	def validate_no_open_shift(self, for_update=False):
+		"""A cashier has one open shift at a time; a draft of another would only linger.
+
+		A submit reads `for_update`, under the POS Settings lock and in the order a closing's cancel locks: the
+		cashier's shifts, then the closing. A locking read sees the shifts opened or closed after this request's
+		first read. A save reads plainly, so it waits on no lock."""
+		if for_update:
+			shift = latest_shift(self.owner)
+			is_open = bool(shift) and is_open_shift(shift)
+		else:
+			is_open = bool(open_shift_name(self.owner))
+		if is_open:
 			frappe.throw(_("{0} already has an open POS shift.").format(get_fullname(self.owner)))
 
 	def on_submit(self):

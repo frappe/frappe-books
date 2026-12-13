@@ -38,6 +38,24 @@ def _open_shift(user=None):
 	return names[0] if names else None
 
 
+def latest_shift(user, after=None):
+	"""The user's latest submitted shift, opened after `after` if given. Only a cashier's latest shift can be open.
+
+	A locking read sees the shifts opened after this request's first read."""
+	filters = {"owner": user, "docstatus": 1}
+	if after:
+		filters["opening_date"] = [">", after]
+	return frappe.db.get_value(
+		"Books Pos Opening Shift", filters, "name", order_by="opening_date desc", for_update=True
+	)
+
+
+def is_open_shift(shift):
+	"""Whether the shift has no submitted closing, by a locking read."""
+	filters = {"opening_shift": shift, "docstatus": 1}
+	return not frappe.db.get_value("Books Pos Closing Shift", filters, "name", for_update=True)
+
+
 def pos_profile():
 	"""Return the POS profile of the user's open shift, else that of POS Settings."""
 	shift = open_shift_name()

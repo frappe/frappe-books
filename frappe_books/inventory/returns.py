@@ -44,6 +44,7 @@ def _prepare_return(transfer, return_transfer):
 
 def validate_transfer_return(transfer):
 	"""Stop a return from taking back more than its original transfer moved, or before it moved it."""
+	_validate_serial_numbers_exist(transfer)
 	original = frappe.get_doc(transfer.doctype, transfer.return_against, for_update=True)
 	if original.docstatus != 1 or original.return_against:
 		frappe.throw(_("A return must reference a submitted original {0}.").format(_(transfer.doctype)))
@@ -56,6 +57,19 @@ def validate_transfer_return(transfer):
 	)
 	validate_returned_row_quantities(original, returned, transfer.items)
 	_validate_serial_numbers(original, returned, transfer.items)
+
+
+def _validate_serial_numbers_exist(transfer):
+	"""A return takes back only serial numbers that still exist, as ERPNext links them: rows list them as text,
+	which a rename did not change."""
+	serial_numbers = {serial for row in transfer.items for serial in parse_serial_numbers(row.serial_number)}
+	if not serial_numbers:
+		return
+	existing = frappe.get_all(
+		"Books Serial Number", filters={"name": ["in", sorted(serial_numbers)]}, pluck="name"
+	)
+	if missing := sorted(serial_numbers - set(existing)):
+		frappe.throw(_("Serial number {0} does not exist.").format(", ".join(missing)))
 
 
 def returned_rows(original, exclude=None, *, for_update=False):

@@ -100,6 +100,32 @@ class IntegrationTestFeatureSwitches(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, f"Loyalty Program {OFF}"):
 			self.party.save()
 
+	def test_records_need_their_features(self):
+		rule = {
+			"doctype": "Books Pricing Rule",
+			"title": unique_name("Promotion"),
+			"applied_items": [{"item": self.item.name}],
+			"discount_type": "Price Discount",
+			"price_discount_type": "amount",
+			"discount_amount": 10,
+		}
+		enquiry = {"doctype": "Books Item Enquiry", "item": self.item.name}
+		for feature, values in (
+			("enableitem_group", {"doctype": "Books Item Group", "name": unique_name("Group")}),
+			(
+				"enable_price_list",
+				{"doctype": "Books Price List", "name": unique_name("Price List"), "is_sales": 1},
+			),
+			("enable_pricing_rule", rule),
+			("enable_item_enquiry", enquiry),
+			("enable_point_of_sale", enquiry),
+		):
+			with self.subTest(feature=feature, doctype=values["doctype"]):
+				enable_features()
+				self.switch_off(feature)
+				with self.assertRaisesRegex(frappe.ValidationError, OFF):
+					frappe.get_doc(values).insert()
+
 	def test_stock_movements_need_inventory(self):
 		self.switch_off("enable_inventory")
 		movement = frappe.get_doc(

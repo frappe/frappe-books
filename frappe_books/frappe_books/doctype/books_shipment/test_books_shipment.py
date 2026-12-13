@@ -247,6 +247,18 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 			frappe.LinkExistsError, f"Cancel the returns .*{returned.name}", shipment.cancel
 		)
 
+	def test_a_return_takes_stock_back_to_the_location_its_row_left(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=1, rate=10)
+		shipment = self._make_shipment(item, quantity=1, rate=25)
+		shipment.submit()
+		credit = make_return(shipment.name)
+		credit.items[0].location = (
+			frappe.get_doc({"doctype": "Books Location", "name": unique_name("Other Shelf")}).insert().name
+		)
+
+		self.assertRaisesRegex(frappe.ValidationError, "must use location Stores", credit.insert)
+
 	def test_a_return_cannot_take_back_a_serial_number_that_no_longer_exists(self):
 		item, _cogs, _stock = self._tracked_item(has_serial_number=1)
 		serial = unique_name("SER")

@@ -670,12 +670,15 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		return make_item(income.name, received.name, track_item=1, **values), cogs, stock
 
 	def _make_shipment(self, item, quantity, rate, **values):
-		receivable = make_account("Receivable", account_type="Receivable")
-		party = make_party(receivable.name)
+		invoice = values.get("back_reference")
+		if invoice:
+			party = frappe.db.get_value("Books Sales Invoice", invoice, "party")
+		else:
+			party = make_party(make_account("Receivable", account_type="Receivable").name).name
 		return frappe.get_doc(
 			{
 				"doctype": "Books Shipment",
-				"party": party.name,
+				"party": party,
 				"date": now_datetime(),
 				"items": [{"item": item.name, "location": "Stores", "quantity": quantity, "rate": rate}],
 				**values,

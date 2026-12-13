@@ -441,6 +441,14 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		self.assertTrue(reads)
 		self.assertTrue(all(call.kwargs.get("for_update") for call in reads))
 
+	def test_shipment_made_from_an_invoice_ships_to_its_customer(self):
+		invoice, _item = self._sales_invoice()
+		invoice.submit()
+		shipment = make_shipment(invoice.name)
+		shipment.party = make_party(make_account("Other Receivable", account_type="Receivable").name).name
+
+		self.assertRaisesRegex(frappe.ValidationError, "must use its party", shipment.insert().submit)
+
 	def _ship_one_at_a_time(self, invoice):
 		"""Submit the invoice and ship each unit of its two on its own shipment."""
 		invoice.submit()

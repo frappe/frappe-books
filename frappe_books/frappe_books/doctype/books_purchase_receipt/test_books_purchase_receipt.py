@@ -20,6 +20,7 @@ from frappe_books.tests.accounting import (
 	stock_quantity,
 	unique_name,
 )
+from frappe_books.tests.test_units import make_uom
 
 
 class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
@@ -212,6 +213,42 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		)
 		self.assertEqual(receipt.items[1].serial_number, f"{prefix}1003")
 
+	def test_receipt_is_returned_at_its_conversion_factor_after_the_item_changes_it(self):
+		receipt = receive_a_box_of_12_now_6()
+
+		purchase_return = make_return(receipt.name).insert()
+		purchase_return.submit()
+
+		row = purchase_return.items[0]
+		self.assertEqual((row.unit_conversion_factor, row.quantity), (12, -12))
+		self.assertEqual(stock_value(row.item), 0)
+
+	def test_receipt_return_takes_the_conversion_factor_of_its_row(self):
+		receipt = receive_a_box_of_12_now_6()
+		purchase_return = make_return(receipt.name)
+		purchase_return.items[0].unit_conversion_factor = 11.9996
+
+		row = purchase_return.insert().items[0]
+		self.assertEqual((row.unit_conversion_factor, row.quantity), (12, -12))
+
+	def test_receipt_return_keeps_the_unit_of_its_row(self):
+		receipt = receive_a_box_of_12_now_6()
+		purchase_return = make_return(receipt.name)
+		purchase_return.items[0].update({"transfer_unit": None, "transfer_quantity": None})
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "must have the item and unit of its row", purchase_return.insert
+		)
+
+	def test_invoice_made_from_a_receipt_bills_its_supplier(self):
+		receipt = make_receipt(self._tracked_item(), quantity=2, rate=10)
+		invoice = make_purchase_invoice(receipt.name)
+		invoice.party = make_party(
+			make_account("Payable", root_type="Liability", account_type="Payable").name, role="Supplier"
+		).name
+
+		self.assertRaisesRegex(frappe.ValidationError, "must use its party", invoice.insert().submit)
+
 	def _tracked_item(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,
@@ -222,7 +259,28 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		return make_item(income, make_account("Received", root_type="Liability").name, track_item=1).name
 
 
-def make_receipt(item, quantity, rate, return_against=None, date=None):
+def receive_a_box_of_12_now_6():
+	"""Receive 1 Box of 12 of a new stock item at 10 a unit, then change its Box to 6."""
+	received = make_account("Received", root_type="Liability").name
+	set_inventory_accounts(
+		make_account("Stock", account_type="Stock").name,
+		received,
+		make_account("COGS", root_type="Expense").name,
+	)
+	box = make_uom("Box")
+	item = make_item(
+		make_account("Income", root_type="Income").name,
+		received,
+		track_item=1,
+		uom_conversions=[{"uom": box, "conversion_factor": 12}],
+	)
+	receipt = make_receipt(item.name, quantity=None, rate=10, transfer_unit=box, transfer_quantity=1)
+	item.uom_conversions[0].conversion_factor = 6
+	item.save()
+	return receipt
+
+
+def make_receipt(item, quantity, rate, return_against=None, date=None, **row):
 	payable = make_account("Payable", root_type="Liability", account_type="Payable")
 	receipt = frappe.get_doc(
 		{
@@ -230,7 +288,7 @@ def make_receipt(item, quantity, rate, return_against=None, date=None):
 			"party": make_party(payable.name, role="Supplier").name,
 			"date": date or now_datetime(),
 			"return_against": return_against,
-			"items": [{"item": item, "location": "Stores", "quantity": quantity, "rate": rate}],
+			"items": [{"item": item, "location": "Stores", "quantity": quantity, "rate": rate, **row}],
 		}
 	).insert()
 	receipt.submit()

@@ -129,6 +129,23 @@ class IntegrationTestBooksStockEntry(IntegrationTestCase):
 			[row],
 		)
 
+	def test_stock_a_group_warehouse_held_before_the_rule_can_leave_it(self):
+		row = {"item_code": self.item.name, "qty": 1, "basic_rate": 10}
+		make_movement("Material Receipt", [{**row, "t_warehouse": self.warehouse.name}]).submit()
+		# Made a group before groups were refused stock.
+		frappe.db.set_value("Books Warehouse", self.warehouse.name, "is_group", 1)
+
+		make_movement("Material Issue", [{**row, "s_warehouse": self.warehouse.name}]).submit()
+
+		self.assertEqual(stock_quantity(self.item.name, self.warehouse.name), 0)
+
+	def test_a_warehouse_with_stock_transactions_cannot_be_made_a_group(self):
+		row = {"item_code": self.item.name, "t_warehouse": self.warehouse.name, "qty": 1, "basic_rate": 10}
+		make_movement("Material Receipt", [row]).submit()
+		self.warehouse.is_group = 1
+
+		self.assertRaisesRegex(frappe.ValidationError, "cannot be made a group", self.warehouse.save)
+
 	def test_receipt_cannot_be_cancelled_once_its_stock_is_used(self):
 		receipt = self._receive(10)
 		make_movement(

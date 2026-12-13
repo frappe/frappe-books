@@ -19,13 +19,10 @@ def make_public(file_url):
 	"""The new URL of the private image File at `file_url`, made public, else None. Only an image whose Files
 	were all uploaded as a logo, or are attached to nothing, is made public: one that another document is
 	attached to keeps its privacy."""
-	if not (is_image(file_url) and file_url.startswith("/private/files/")):
+	# Frappe moves a file by its name alone, so one in a folder could take another's place.
+	if not (is_image(file_url) and file_url == f"/private/files/{file_url.rsplit('/', 1)[-1]}"):
 		return None
-	files = frappe.get_all(
-		"File", {"file_url": file_url, "is_private": 1}, ["name", "file_url", "attached_to_doctype"]
-	)
-	# MariaDB compares case-insensitively, so match the stored URL exactly.
-	files = [file for file in files if file.file_url == file_url]
+	files = _files_of(file_url)
 	if not files or not all(_is_logo_upload(file) for file in files):
 		return None
 	file = frappe.get_doc("File", files[0].name)
@@ -36,6 +33,21 @@ def make_public(file_url):
 		# The file is gone from storage, or must stay private; migrate goes on without it.
 		return None
 	return file.file_url
+
+
+def _files_of(file_url):
+	"""The private Files at `file_url`, then every other File of the same content, which Frappe makes public
+	with them."""
+	fields = ["name", "file_url", "content_hash", "attached_to_doctype"]
+	files = frappe.get_all("File", {"file_url": file_url, "is_private": 1}, fields)
+	# MariaDB compares case-insensitively, so match the stored URL exactly.
+	files = [file for file in files if file.file_url == file_url]
+	if hashes := {file.content_hash for file in files if file.content_hash}:
+		names = [file.name for file in files]
+		files += frappe.get_all(
+			"File", {"content_hash": ("in", list(hashes)), "name": ("not in", names)}, fields
+		)
+	return files
 
 
 def _is_logo_upload(file):

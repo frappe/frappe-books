@@ -12,7 +12,7 @@ from frappe_books.frappe_books.doctype.books_stock_movement.test_books_stock_mov
 )
 from frappe_books.inventory.valuation import next_state, same_rate
 from frappe_books.patches import store_outgoing_entry_rates
-from frappe_books.reports.stock import get_ledger_data
+from frappe_books.reports.stock import get_balance_data, get_ledger_data
 from frappe_books.tests.accounting import make_account, make_item, unique_name
 
 CENT = Decimal("0.01")
@@ -81,6 +81,16 @@ class IntegrationTestValuation(IntegrationTestCase):
 		self.assertEqual(entries[-1]["balance_quantity"], 3)
 		self.assertEqual(entries[-1]["balance_value"], Decimal("30.00"))
 		self.assertEqual(entries[-1]["valuation_rate"], Decimal("10.00"))
+
+	def test_stock_reports_keep_a_rate_below_a_cent(self):
+		# 1000 grams at 0.012345679 each are worth 12.35, or 0.01235 a gram.
+		move(self.item, "MaterialReceipt", 1000, "0.012345679")
+
+		ledger = get_ledger_data({"item": self.item})
+		balance = get_balance_data({"item": self.item})
+
+		self.assertEqual(ledger[0]["valuation_rate"], Decimal("0.01235"))
+		self.assertEqual(balance[0]["valuation_rate"], Decimal("0.01235"))
 
 	def test_transfer_moves_stock_at_the_cost_it_leaves_with(self):
 		shop = frappe.get_doc({"doctype": "Books Location", "name": unique_name("Shop")}).insert().name

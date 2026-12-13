@@ -57,6 +57,16 @@ class IntegrationTestBooksSerialNumber(IntegrationTestCase):
 
 		self.assertRaisesRegex(frappe.ValidationError, "has later transactions", issue.cancel)
 
+	def test_serial_number_cannot_be_renamed(self):
+		self.assertRaisesRegex(
+			frappe.ValidationError,
+			"not allowed to be renamed",
+			frappe.rename_doc,
+			"Books Serial Number",
+			self.serial_number,
+			unique_name("SER"),
+		)
+
 	def test_item_cannot_change(self):
 		serial = frappe.get_doc("Books Serial Number", self.serial_number)
 		serial.item = make_serial_item()

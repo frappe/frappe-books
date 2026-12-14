@@ -559,6 +559,31 @@ class IntegrationTestPaymentRules(IntegrationTestCase):
 		self.assertEqual(self._balance(realised), Decimal("18"))
 		self.assertEqual(self._balance(unrealised), 0)
 
+	def test_a_negative_tax_is_realised_as_a_negative_amount(self):
+		withheld = make_account("Withheld Tax", root_type="Liability", account_type="Tax")
+		settled = make_account("Withheld Tax Settled", root_type="Liability", account_type="Tax")
+		tax = frappe.get_doc(
+			{
+				"doctype": "Books Tax",
+				"name": unique_name("Withholding"),
+				"details": [{"account": withheld.name, "payment_account": settled.name, "rate": -2}],
+			}
+		).insert()
+		supplier = make_party(self.payable.name, role="Supplier")
+		invoice = make_invoice(
+			"Books Purchase Invoice", supplier.name, self.payable.name, self.item.name, self.expense.name
+		)
+		invoice.items[0].tax = tax.name
+		invoice.save().submit()
+		# 180 less 3.6 withheld.
+		self.assertEqual(self._balance(withheld), Decimal("3.6"))
+
+		payment = self._payment(invoice, payment_type="Pay", account=self.payable.name).insert().submit()
+
+		self.assertEqual(Decimal(str(payment.taxes[0].amount)), Decimal("-3.6"))
+		self.assertEqual(self._balance(withheld), 0)
+		self.assertEqual(self._balance(settled), Decimal("3.6"))
+
 	def test_a_payment_reads_the_tax_realised_so_far_with_a_locking_read(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_partial_payment", 1)
 		unrealised = make_account("Unrealised Tax", root_type="Liability", account_type="Tax")

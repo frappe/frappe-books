@@ -7,7 +7,7 @@ from frappe.utils import get_datetime
 
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.returns import RETURN_ROW_FIELD, return_unreturned_rows, validate_return_party
-from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
+from frappe_books.inventory.stock import format_quantity, net_rate, parse_serial_numbers
 from frappe_books.inventory.units import validate_source_unit
 from frappe_books.settings import require_feature
 
@@ -36,10 +36,19 @@ def map_transfer_return(doctype, name):
 def _prepare_return(transfer, return_transfer):
 	if transfer.return_against:
 		frappe.throw(_("Create a return from the original {0}.").format(_(transfer.doctype)))
+	_take_net_rates(return_transfer.items)
 	return_unreturned_rows(transfer, return_transfer)
 	if not return_transfer.items:
 		frappe.throw(_("{0} is already fully returned.").format(transfer.name))
 	return_transfer.calculate()
+
+
+def _take_net_rates(rows):
+	"""A return takes stock back at its original's value, so its rows take their original's rates net of
+	their discounts, which any part of a row keeps."""
+	for row in rows:
+		row.rate = net_rate(row)
+		row.item_discount_percent = row.item_discount_amount = 0
 
 
 def validate_transfer_return(transfer):

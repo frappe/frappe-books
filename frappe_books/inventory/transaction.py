@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from frappe_books.accounting.accounts import validate_item_usage, validate_party_role
 from frappe_books.accounting.money import as_decimal
 from frappe_books.accounting.returns import (
+	RETURN_ROW_FIELD,
 	original_rows,
 	set_quantity_signs,
 	validate_no_submitted_returns,
@@ -18,10 +19,12 @@ from frappe_books.inventory.stock import (
 	create_series_batches,
 	create_series_serial_numbers,
 	fill_serial_numbers,
+	net_rate,
 	populate_stock_rows,
 	reverse_transfers,
 	start_row_quantities,
 	validate_batch_expiry,
+	validate_item_discounts,
 	validate_stock_available,
 	validate_stock_kept,
 	validate_transfer_rows,
@@ -150,7 +153,7 @@ class StockTransferController(StockTransactionController):
 		start_row_quantities(self.items)
 		set_quantity_signs(self.items, bool(self.return_against))
 		self.grand_total = populate_stock_rows(
-			self.items, *original_rows(self), rated_items=invoice_transfer.invoice_items(self)
+			self.items, *original_rows(self), rated_items=_rated_items(self)
 		)
 		if self.transfer_type == "sales" and not self.return_against:
 			fill_serial_numbers(self.items)
@@ -164,6 +167,7 @@ class StockTransferController(StockTransactionController):
 		if self.transfer_type == "purchase" and not self.return_against:
 			create_series_batches(self.items)
 			create_series_serial_numbers(self.items)
+		validate_item_discounts(self.items)
 		validate_transfer_rows(self.transfer_rows())
 		validate_hsn_codes(self.items)
 		if self.return_against:
@@ -246,13 +250,20 @@ def fill_default_location(rows, fieldname):
 			row.set(fieldname, location)
 
 
+def _rated_items(transfer) -> set:
+	"""The items whose rows keep their rate, even a zero one: an invoice's, and those of a return's rows that
+	take their original row's rate."""
+	returned = {row.item for row in transfer.items if row.get(RETURN_ROW_FIELD)}
+	return invoice_transfer.invoice_items(transfer) | returned
+
+
 def _transfer_row(row, from_location, to_location, quantity):
 	return {
 		"item": row.item,
 		"from_location": from_location,
 		"to_location": to_location,
 		"quantity": quantity,
-		"rate": row.rate,
+		"rate": net_rate(row),
 		"batch": row.batch,
 		"serial_number": row.serial_number,
 		"reference_row": row.name,

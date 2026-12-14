@@ -136,6 +136,10 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 	def validate(self):
 		validate_invoice(self)
 
+	def posted_amount(self, row):
+		"""The row's amount net of its discount, as it posts, unless its discount comes after tax."""
+		return as_decimal(row.amount if self.discount_after_tax else row.item_discounted_total)
+
 	@property
 	def total_discount(self):
 		"""Item discounts, as a virtual field."""
@@ -261,7 +265,7 @@ class PostingInvoiceController(InvoiceController):
 		posting.on_party_side(self.account, self.grand_total, self.party)
 		# Rows post net of their discounts, as in ERPNext; only a discount after tax posts on its own.
 		for row in self.items:
-			posting.on_item_side(row.account, posted_amount(self, row))
+			posting.on_item_side(row.account, self.posted_amount(row))
 		for tax in self.taxes:
 			posting.on_item_side(tax.account, tax.amount)
 		if self.discount_after_tax and self.total_discount:
@@ -424,11 +428,6 @@ def row_discount(invoice, row):
 	"""Return the item discount of a calculated row, signed like its amount."""
 	undiscounted = row.item_taxed_total if invoice.discount_after_tax else row.amount
 	return as_decimal(undiscounted) - as_decimal(row.item_discounted_total)
-
-
-def posted_amount(invoice, row):
-	"""The row's amount net of its discount, as it posts, unless its discount comes after tax."""
-	return as_decimal(row.amount if invoice.discount_after_tax else row.item_discounted_total)
 
 
 def validate_invoice(invoice):

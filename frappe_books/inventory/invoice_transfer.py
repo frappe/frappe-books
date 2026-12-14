@@ -15,7 +15,7 @@ from frappe_books.inventory.returns import (
 	unreturned_quantities,
 	validate_moved_quantities,
 )
-from frappe_books.inventory.stock import format_quantity, parse_serial_numbers
+from frappe_books.inventory.stock import format_quantity, net_rate, parse_serial_numbers
 
 # Fields an invoice and its transfer do not share when one is mapped from the other.
 UNSHARED_FIELDS = ["date", "number_series", "terms", "attachment", "is_returned", "return_against"]
@@ -346,12 +346,15 @@ def _bill_transfer(transfer, invoice):
 
 
 def _bill_row(invoice, row, quantity):
-	"""Bill the row's quantity at its rate and discount, which a transfer keeps in the company currency."""
+	"""Bill the row's quantity at its rate and discount, which a transfer keeps in the company currency. A
+	fixed discount, which the transfer applies without a percentage, is billed in its share."""
+	share = quantity / abs(as_decimal(row.quantity))
 	row.quantity = quantity
 	row.transfer_quantity = None  # populate_units derives it from the quantity
 	row.rate = in_invoice_currency(invoice, row.rate)
+	row.set_item_discount_amount = 0 if as_decimal(row.item_discount_percent) else 1
 	row.item_discount_amount = rounded(
-		in_invoice_currency(invoice, row.item_discount_amount), invoice.currency
+		in_invoice_currency(invoice, as_decimal(row.item_discount_amount) * share), invoice.currency
 	)
 
 
@@ -461,7 +464,7 @@ def _returnable(doctype, name):
 			row_values={
 				"transfer_unit": row.transfer_unit,
 				"unit_conversion_factor": row.unit_conversion_factor,
-				"rate": row.rate,
+				"rate": net_rate(row),
 				"location": row.location,
 			},
 			serials=[serial for serial in parse_serial_numbers(row.serial_number) if serial not in taken],
@@ -551,12 +554,11 @@ def _pos_location() -> str | None:
 
 def _stock_rows(invoice) -> list[dict]:
 	"""Return the rows still to transfer, negative for a return like the invoice's own. A row's rate is per
-	stock unit, in the company currency: the invoice row's amount per unit, so the transfer is worth what the
-	invoice posts, as in ERPNext."""
+	stock unit, in the company currency: what the invoice posts for the row, net of its discount, per unit, so
+	the transfer is worth what the invoice posts, as in ERPNext."""
 	pending = pending_quantities(invoice)
 	amounts = _company_amounts(invoice, pending)
 	sign = -1 if invoice.get("return_against") else 1
-	exchange_rate = as_decimal(invoice.exchange_rate or 1)
 	return [
 		{
 			"item": row.item,
@@ -570,8 +572,6 @@ def _stock_rows(invoice) -> list[dict]:
 			"rate": amounts[row.name] / pending[row.name],
 			"description": row.description,
 			"hsn_code": row.hsn_code,
-			"item_discount_amount": rounded(as_decimal(row.item_discount_amount) * exchange_rate),
-			"item_discount_percent": row.item_discount_percent,
 		}
 		for row in invoice.items
 		if pending.get(row.name)
@@ -579,15 +579,15 @@ def _stock_rows(invoice) -> list[dict]:
 
 
 def _company_amounts(invoice, pending):
-	"""Each pending row's share of its amount in the company currency. The invoice posts its rows in one
-	rounded total, so each share rounds with the running total and the shares add up to that total."""
+	"""Each pending row's share of its posted amount in the company currency. The invoice posts its rows in
+	one rounded total, so each share rounds with the running total and the shares add up to that total."""
 	exchange_rate = as_decimal(invoice.exchange_rate or 1)
 	amounts, total, posted = {}, as_decimal(0), as_decimal(0)
 	for row in invoice.items:
 		if not pending.get(row.name):
 			continue
 		share = pending[row.name] / abs(as_decimal(row.quantity))
-		total += abs(as_decimal(row.amount)) * exchange_rate * share
+		total += abs(invoice.posted_amount(row)) * exchange_rate * share
 		amounts[row.name] = rounded(total) - posted
 		posted += amounts[row.name]
 	return amounts

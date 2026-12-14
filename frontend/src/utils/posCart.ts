@@ -1,18 +1,13 @@
 import { t } from 'fyo';
 import type { DocValue } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
-import type { Item } from 'models/baseModels/Item/Item';
-import { getStockShortfalls } from 'models/inventory/stockShortfalls';
 import type { SalesInvoiceItem } from 'models/invoices/InvoiceItem';
 import type { SalesInvoice } from 'models/invoices/SalesInvoice';
-import { ModelNameEnum } from 'models/types';
 import { FieldTypeEnum } from 'schemas/types';
 import type { Money } from 'pesa';
 import { parseNumericDraft } from 'src/components/POS/numericKeypad';
 import type { POSItem } from 'src/components/POS/types';
-import { askDocMethod } from 'src/frappe/api';
 import { setChildDocIdx } from 'src/frappe/docValues';
-import { getFrappeDoc } from 'src/frappe/documents';
 import { fyo } from 'src/initFyo';
 import { getErrorMessage } from 'src/utils';
 import { safeParseFloat } from 'utils/index';
@@ -81,10 +76,6 @@ export function setCartBatch(row: SalesInvoiceItem, batch: string) {
       }
 
       await row.set('batch_no', batch);
-      // A return brings stock back.
-      if (!row.isReturn) {
-        await validateStock(getSale(row), row.item_code as string, batch);
-      }
     })
   );
 }
@@ -114,10 +105,7 @@ export function setPOSRowValue(
 
   // The server keeps a percentage or an amount per unit, as ERPNext does.
   return editCart(getSale(row), () =>
-    changeRow(row, [field], async () => {
-      await row.set(field, value);
-      await validatePrices(row);
-    })
+    changeRow(row, [field], () => row.set(field, value))
   );
 }
 
@@ -139,20 +127,6 @@ export async function setPOSRowDraft(
   } catch (error) {
     return getErrorMessage(error as Error, row);
   }
-}
-
-/** The server refuses a rate or discount of the row that the sale's save would. */
-async function validatePrices(row: SalesInvoiceItem) {
-  // The server previews the sale as edited, filling again what follows the edit.
-  const sale = getSale(row);
-  const document = sale.getMethodDocument({
-    keepRowNames: true,
-    clearServerFilled: true,
-  });
-  await askDocMethod('check_prices', document, {
-    row: row.name,
-    changed: sale.getChanged(),
-  });
 }
 
 /** Resolves once the sale's cart changes are done, those queued meanwhile too. */
@@ -208,18 +182,29 @@ export function validateCartAddition(sale: SalesInvoice) {
 }
 
 /**
- * Makes `edit`, then waits for the server to fill it. Any failure, of the
- * cart's checks, the server or the network, runs `undo`. No preview runs
- * until the edit and its checks pass or are undone, so none applies, say by
- * dropping a coupon, an edit they refuse.
+ * Makes `edit`, then waits for the server to fill it. With `row`, the preview
+ * refuses what the sale's save would of the row: its rate and discount and,
+ * when what it ships changed, its batch and stock. Any failure, of the edit,
+ * the server or the network, runs `undo`. No other preview runs until the
+ * edit is filled or undone, so none applies, say by dropping a coupon, an
+ * edit the server refuses.
  */
 async function applyEdit(
   sale: SalesInvoice,
   edit: () => Promise<unknown>,
-  undo: () => Promise<unknown>
+  undo: () => Promise<unknown>,
+  row?: SalesInvoiceItem
 ) {
-  await sale.holdPreviews(() => undoIfFailed(edit, undo));
-  await undoIfFailed(() => sale.whenFilled(), undo);
+  await sale.holdPreviews(async () => {
+    await undoIfFailed(edit, undo);
+    if (row) {
+      const check = { check_row: row.name };
+      await undoIfFailed(() => sale.previewHeldEdit(check), undo);
+    }
+  });
+  if (!row) {
+    await undoIfFailed(() => sale.whenFilled(), undo);
+  }
 }
 
 async function undoIfFailed(
@@ -247,10 +232,15 @@ async function changeRow(
     fields.map((field) => [field, row[field] as DocValue])
   );
   const restorePreview = row.savePreviewState();
-  await applyEdit(getSale(row), edit, async () => {
-    Object.assign(row, previous);
-    restorePreview();
-  });
+  await applyEdit(
+    getSale(row),
+    edit,
+    async () => {
+      Object.assign(row, previous);
+      restorePreview();
+    },
+    row
+  );
 }
 
 function getSale(row: SalesInvoiceItem): SalesInvoice {
@@ -282,16 +272,12 @@ async function writeCartQuantity(row: SalesInvoiceItem, quantity: number) {
 
   const field = getQuantityField();
   const other = field === 'qty' ? 'stock_qty' : 'qty';
-  // The server refuses some quantities too, such as part of a whole-number
-  // unit. A preview during the stock check may pick serial numbers for the
+  // The server refuses some quantities, such as part of a whole-number unit
+  // or more than is in stock. A preview may pick serial numbers for the
   // refused quantity, so they go back too.
-  await changeRow(row, [field, other, 'serial_no'], async () => {
-    await writeQuantity(row, field, quantity);
-    // A return brings stock back.
-    if (!row.isReturn) {
-      await validateStock(getSale(row), row.item_code as string, row.batch_no);
-    }
-  });
+  await changeRow(row, [field, other, 'serial_no'], () =>
+    writeQuantity(row, field, quantity)
+  );
 }
 
 async function stepQuantity(row: SalesInvoiceItem, step: number) {
@@ -434,9 +420,8 @@ function toCartQuantity(row: SalesInvoiceItem, stockQuantity: number): number {
 }
 
 /**
- * Sets the row's quantity in `field`. The other quantity shows at once, for
- * the stock check and the cart; the server derives it again, and signs both
- * as the sale takes them.
+ * Sets the row's quantity in `field`. The other quantity shows at once in the
+ * cart; the server derives it again, and signs both as the sale takes them.
  */
 async function writeQuantity(
   row: SalesInvoiceItem,
@@ -449,33 +434,6 @@ async function writeQuantity(
     row.stock_qty = row.qty! * factor;
   } else {
     row.qty = row.stock_qty! / factor;
-  }
-}
-
-/**
- * Checks the sale's POS location has the stock its rows of the item, from
- * `batch`, need, with the free rows the server prices them with. Another
- * item's shortfall does not block this edit.
- */
-async function validateStock(
-  sale: SalesInvoice,
-  item: string,
-  batch?: string | null
-) {
-  const doc = (await getFrappeDoc(ModelNameEnum.Item, item)) as Item;
-  if (doc.has_batch_no && !batch) {
-    throw new ValidationError(t`Please select a batch first`);
-  }
-
-  if (!doc.is_stock_item) {
-    return;
-  }
-
-  const shortfall = (await getStockShortfalls(sale)).find(
-    (row) => row.item_code === item && (row.batch_no ?? '') === (batch ?? '')
-  );
-  if (shortfall) {
-    throw new ValidationError(shortfall.message);
   }
 }
 
@@ -516,9 +474,9 @@ async function addRow(
     async () => {
       await row.set('item_code', item);
       await writeQuantity(row, getQuantityField(), quantity);
-      await validateStock(sale, item, batch);
     },
-    () => sale.remove('items', sale.items!.indexOf(row))
+    () => sale.remove('items', sale.items!.indexOf(row)),
+    row
   );
   return row;
 }

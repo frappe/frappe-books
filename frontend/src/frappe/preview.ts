@@ -217,13 +217,26 @@ export class PreviewTracker {
       await Promise.all(this.holds);
     }
 
+    await this.previewHeld(doc, kwargs);
+  }
+
+  /**
+   * See `FrappeDoc.previewHeldEdit`. An edit's preview goes to the server
+   * whatever the client thinks, and a document changed elsewhere fails it,
+   * so the server's refusals reach the edit.
+   */
+  async previewHeld(
+    doc: FrappeDoc,
+    kwargs?: Record<string, unknown>,
+    isEdit = false
+  ) {
     this.unschedule();
-    if (!doc.previewMethod || !doc.canEdit) {
+    if (!doc.previewMethod || (!doc.canEdit && !isEdit)) {
       return;
     }
 
     const stamp = this.stamp(doc);
-    const previewing = this.previewAndApply(doc, kwargs);
+    const previewing = this.previewAndApply(doc, kwargs, isEdit);
     this.previewing = previewing.catch(() => undefined);
     try {
       await previewing;
@@ -245,14 +258,23 @@ export class PreviewTracker {
     return `${doc._edits}.${this.generation}`;
   }
 
-  async previewAndApply(doc: FrappeDoc, kwargs?: Record<string, unknown>) {
+  async previewAndApply(
+    doc: FrappeDoc,
+    kwargs?: Record<string, unknown>,
+    isEdit = false
+  ) {
     const stamp = this.stamp(doc);
     const document = doc.getMethodDocument({
       keepRowNames: true,
       clearServerFilled: true,
     });
     const changed = this.getChanged(doc);
-    const previewed = await fetchPreview(doc, document, { changed, ...kwargs });
+    const previewed = await fetchPreview(
+      doc,
+      document,
+      { changed, ...kwargs },
+      isEdit
+    );
     // A saved document takes only the preview asked for it.
     if (stamp !== this.stamp(doc) || !(doc.dirty || this.isDue)) {
       return;
@@ -315,16 +337,20 @@ export class PreviewTracker {
   }
 }
 
-/** The server's preview, or none for a document changed elsewhere, which only its save reports. */
+/**
+ * The server's preview, or none for a document changed elsewhere, which only
+ * its save reports; an edit's preview fails for it instead.
+ */
 async function fetchPreview(
   doc: FrappeDoc,
   document: DocValues,
-  kwargs?: Record<string, unknown>
+  kwargs?: Record<string, unknown>,
+  isEdit = false
 ): Promise<DocValues | undefined> {
   try {
     return await api.runDocMethod(doc.previewMethod!, document, kwargs);
   } catch (error) {
-    if (error instanceof ConflictError) {
+    if (error instanceof ConflictError && !isEdit) {
       return;
     }
 

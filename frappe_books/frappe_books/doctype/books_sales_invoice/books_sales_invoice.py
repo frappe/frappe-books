@@ -20,6 +20,8 @@ from frappe_books.returns import map_return
 
 # The row fields whose edit changes how many serial numbers a row needs.
 QUANTITY_FIELDS = {"qty", "stock_qty", "uom"}
+# A cart row ships another item, batch or quantity when one of these changes.
+SHIPPED_FIELDS = {*QUANTITY_FIELDS, "item_code", "batch_no"}
 
 
 class BooksSalesInvoice(PostingInvoiceController):
@@ -151,20 +153,39 @@ class BooksSalesInvoice(PostingInvoiceController):
 		return posting
 
 	@frappe.whitelist()
-	def preview(self, check_coupons: bool = False, changed: list[str] | None = None):
+	def preview(
+		self, check_coupons: bool = False, changed: list[str] | None = None, check_row: str | None = None
+	):
 		"""Also give a POS sale's serialised rows serial numbers in stock where it ships from.
 
-		A row whose quantity or unit changed picks them again when its own no longer match.
+		A row whose quantity or unit changed picks them again when its own no longer match. `check_row`, the row a
+		POS cart edits, is refused as the sale's save would refuse it, so the cart undoes the edit as it is made.
 		"""
 		super().preview(check_coupons, changed)
+		edits = Edits(changed)
 		if self.is_pos and not self.return_against:
-			edits = Edits(changed)
 			for row in self.items:
 				if edits.of(row) & QUANTITY_FIELDS and serial_number_count(row.serial_no) != abs(
 					as_decimal(row.stock_qty)
 				):
 					row.serial_no = None
 			fill_serial_numbers(self.items, default_location(self))
+		if check_row:
+			self.check_cart_row(check_row, edits)
+
+	def check_cart_row(self, name, edits):
+		"""Refuse the row's rate and discount and, when what it ships changed, its missing batch and the stock its
+		item and batch need with their free rows. Another row does not block it."""
+		row = next((row for row in self.items if row.name == name), None)
+		if not row:
+			return
+		validate_prices(self, [row])
+		if self.return_against or not edits.of(row) & SHIPPED_FIELDS:
+			return
+		if not row.batch_no and frappe.get_cached_value("Books Item", row.item_code, "has_batch_no"):
+			frappe.throw(_("Please select a batch first"))
+		if shortfall := stock_shortfalls(self, {(row.item_code, row.batch_no or "")}, as_user=True):
+			frappe.throw(shortfall[0]["message"])
 
 	@frappe.whitelist()
 	def get_stock_shortfalls(self):
@@ -173,14 +194,6 @@ class BooksSalesInvoice(PostingInvoiceController):
 		check_preview_permission(self)
 		self.calculate(drop_invalid_coupons=bool(self.is_pos))
 		return stock_shortfalls(self, as_user=True)
-
-	@frappe.whitelist()
-	def check_prices(self, row: str, changed: list[str] | None = None):
-		"""Refuse a rate or discount of the edited row that the sale's save would, so the POS cart undoes
-		the edit as it is made. The sale is previewed first, following the `changed` fields. Another row's
-		prices do not block it."""
-		self.preview(changed=changed)
-		validate_prices(self, [item for item in self.items if item.name == row])
 
 	def calculate(self, drop_invalid_coupons=False):
 		"""A POS sale is dated now each time it is priced, as it is checked out now: a sale held overnight

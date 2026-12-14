@@ -52,11 +52,12 @@ The client keeps one generic fact: a value that it sent empty and that the serve
 | `models/inventory/posStock.ts:49`, `src/utils/pos.ts:74` | POS stock and quantity checks | b | Kept. The server gives the shortfalls and refuses them on submit. |
 | `src/utils/posItemSearch.ts:122` | A scale barcode's layout, its item and its weight in kilograms or units | d | Moved to `frappe_books.inventory.barcodes.scan_barcode`, which the POS and the form scanner call, as ERPNext reads scans on the server. fc9d9b43 |
 | `src/utils/posCart.ts:95` | A cart quantity is above zero | b | Kept. The server refuses zero with "Item quantity cannot be zero", and a negative quantity outside a return with the same message as the cart. |
-| `src/utils/posCart.ts:294` | The other quantity shows at once | b | Kept for the instant stock check. The edit goes in `changed`, and the server works the other quantity out again. |
+| `src/utils/posCart.ts:426` | The other quantity shows at once | b | Kept, so the cart shows it at once. The edit goes in `changed`, and the server works the other quantity out again. |
 | `src/utils/posCart.ts:151` | A discount amount clears the percentage, and the other way | d | Moved to `ROW_FOLLOWS`, as ERPNext keeps one of the two. 0cc4d652 |
-| `src/utils/posCart.ts:156` | Rate and discount limits | b | Kept. The messages match `invoice.py`. |
+| `src/utils/posCart.ts:156`, `:460` | Rate and discount limits, stock of an edited row | b | Moved to the sales invoice preview: a cart edit previews with `check_row`, and the server refuses the row's rate, discount and stock as its save would. One request fills and checks the edit. |
 | `src/utils/posCart.ts:335`, `:133` | A changed quantity or unit lets the server pick serial numbers again | d | Moved to the sales invoice preview. 0cc4d652 |
-| `src/utils/posCart.ts:265` | Serial number count, batch required | b | Kept. The messages match `serial_numbers.py` and `stock.py`. |
+| `src/utils/posCart.ts:398` | Serial number count | b | Kept. The message matches `serial_numbers.py`. |
+| `src/utils/posCart.ts:265` | Batch required | b | Moved to the sales invoice preview's `check_row`. The cart still refuses picking no batch. |
 | `src/utils/posCheckout.ts:112` | Tenders are complete. A refund and non-cash pay at most what is due. | b | Kept. The server checks them in `counter_payment_amounts` and `validate_payment_details`. |
 | `src/utils/posDiscounts.ts:64` | Points available, redemption within the total. The dialog's points set the redeem check. | b | Kept. The messages match `loyalty.py`, which refuses a redeem check without points. |
 | `src/utils/posSetup.ts:75` | Warn of missing POS settings | a | Kept. It only warns. The server refuses a missing cash or write-off account where it uses it. |

@@ -1199,6 +1199,16 @@ export class FrappeDoc extends Observable<DocValue | FrappeDoc[]> {
     return this._preview.preview(this, kwargs);
   }
 
+  /**
+   * Previews an edit made in `holdPreviews` from within the hold, so no other
+   * preview applies the edit before this one answers for it. It fails, as the
+   * server refuses the edit, for a document the user cannot edit or that
+   * changed elsewhere.
+   */
+  previewHeldEdit(kwargs?: Record<string, unknown>): Promise<void> {
+    return this._preview.previewHeld(this, kwargs, true);
+  }
+
   /** The fields edited since the last preview: the document's own, and a row's as `table.row.field`. */
   getChanged(): string[] {
     return this._preview.getChanged(this);

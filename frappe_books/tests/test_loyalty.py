@@ -454,6 +454,22 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		)
 		self.assertEqual([tuple(row.values()) for row in entries], [("Silver", 18), ("Gold", 36)])
 
+	def test_tier_counts_what_was_spent_net_of_redeemed_points(self):
+		rules = [
+			{"tier_name": "Silver", "collection_factor": 10, "min_spent": 0},
+			{"tier_name": "Gold", "collection_factor": 5, "min_spent": 540},
+		]
+		program = self._loyalty_program(collection_rules=rules)
+		self._loyalty_invoice(program).submit()
+		self._loyalty_invoice(program, redeem_loyalty_points=1, loyalty_points=10).submit()
+		third = self._loyalty_invoice(program).submit()
+
+		# As ERPNext: 180, then 180 less the 5.00 its points paid, then 180 is 535 spent, short of Gold.
+		tier = frappe.db.get_value(
+			"Books Loyalty Point Entry", {"invoice": third.name}, "loyalty_program_tier"
+		)
+		self.assertEqual(tier, "Silver")
+
 	def test_lowest_tier_starts_at_zero(self):
 		rules = [{"tier_name": "Gold", "collection_factor": 1, "min_spent": 100}]
 

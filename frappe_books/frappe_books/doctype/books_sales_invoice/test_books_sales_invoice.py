@@ -49,8 +49,9 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 
 		invoice.submit()
 		entries = ledger_entries(invoice.doctype, invoice.name)
-		self.assertEqual(sum(Decimal(str(row.debit or 0)) for row in entries), Decimal("218"))
-		self.assertEqual(sum(Decimal(str(row.credit or 0)) for row in entries), Decimal("218"))
+		# The row posts 180, net of its discount.
+		self.assertEqual(sum(Decimal(str(row.debit or 0)) for row in entries), Decimal("198"))
+		self.assertEqual(sum(Decimal(str(row.credit or 0)) for row in entries), Decimal("198"))
 		self.assertEqual(Decimal(str(invoice.db_get("outstanding_amount"))), Decimal("198"))
 
 	def test_total_discount_is_a_virtual_field(self):
@@ -68,10 +69,10 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		invoice = frappe.get_doc(saved.doctype, saved.name).submit()
 
 		self.assertEqual(Decimal(str(invoice.grand_total)), Decimal("198"))
-		discount = next(
-			row for row in ledger_entries(invoice.doctype, invoice.name) if row.account == self.discount.name
+		income = next(
+			row for row in ledger_entries(invoice.doctype, invoice.name) if row.account == self.income.name
 		)
-		self.assertEqual(Decimal(str(discount.debit)), Decimal("20"))
+		self.assertEqual(Decimal(str(income.credit)), Decimal("180"))
 
 	def test_row_tax_defaults_to_the_item_group_tax(self):
 		group = frappe.get_doc(
@@ -133,8 +134,8 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 		invoice.cancel()
 
 		entries = ledger_entries(invoice.doctype, invoice.name)
-		self.assertEqual(len(entries), 8)
-		self.assertEqual(sum(bool(row.reverts) for row in entries), 4)
+		self.assertEqual(len(entries), 6)
+		self.assertEqual(sum(bool(row.reverts) for row in entries), 3)
 		self.assertEqual(invoice.db_get("outstanding_amount"), 0)
 
 	def test_multi_currency_posting_balances_with_round_off(self):
@@ -149,6 +150,8 @@ class IntegrationTestBooksSalesInvoice(IntegrationTestCase):
 			item.name,
 			self.income.name,
 			exchange_rate=1.2345,
+			# A discount after tax posts on its own, so its entry rounds apart from the row's.
+			discount_after_tax=1,
 		)
 		invoice.items[0].update({"rate": 10, "quantity": 3, "item_discount_percent": 5})
 		invoice.save().submit()

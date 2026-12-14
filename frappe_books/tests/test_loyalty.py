@@ -56,8 +56,9 @@ class IntegrationTestLoyalty(IntegrationTestCase):
 		# 180 less the 20 redeemed, plus the 170 the rest of the sale earns.
 		self.assertEqual(frappe.db.get_value("Books Party", self.party.name, "loyalty_points"), 330)
 		entries = ledger_entries(redemption.doctype, redemption.name)
-		self.assertEqual(sum(Decimal(str(row.debit or 0)) for row in entries), Decimal("200"))
-		self.assertEqual(sum(Decimal(str(row.credit or 0)) for row in entries), Decimal("200"))
+		# The row posts its 180 net of its discount.
+		self.assertEqual(sum(Decimal(str(row.debit or 0)) for row in entries), Decimal("180"))
+		self.assertEqual(sum(Decimal(str(row.credit or 0)) for row in entries), Decimal("180"))
 		redemption.cancel()
 		self.assertEqual(frappe.db.get_value("Books Party", self.party.name, "loyalty_points"), 180)
 

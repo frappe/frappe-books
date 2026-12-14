@@ -33,29 +33,35 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 		frappe.db.set_single_value("Books Accounting Settings", "discount_account", self.discount)
 		self.item = make_item(self.income, self.expense, make_tax(self.tax_account).name).name
 
-	def test_party_and_discount_post_opposite_the_items_and_taxes(self):
-		# 2 x 100 less 10% is 180, with 10% tax 198.
+	def test_rows_post_net_of_their_discount_and_a_discount_after_tax_posts_on_its_own(self):
+		# 2 x 100 less 10% is 180, with 10% tax 198, as ERPNext posts it. After tax, 220 less 10% is 198.
 		for doctype, is_return, party_side in (
 			("Books Sales Invoice", False, "debit"),
 			("Books Purchase Invoice", False, "credit"),
 			("Books Sales Invoice", True, "credit"),
 			("Books Purchase Invoice", True, "debit"),
 		):
-			with self.subTest(doctype=doctype, is_return=is_return):
-				invoice = self.submit_invoice(doctype, is_return)
-				item_account = self.expense if doctype == "Books Purchase Invoice" else self.income
-				item_side = "credit" if party_side == "debit" else "debit"
-				self.assertEqual(
-					posted_amounts(invoice),
-					{
+			for discount_after_tax in (0, 1):
+				with self.subTest(
+					doctype=doctype, is_return=is_return, discount_after_tax=discount_after_tax
+				):
+					invoice = self.submit_invoice(doctype, is_return, discount_after_tax=discount_after_tax)
+					item_account = self.expense if doctype == "Books Purchase Invoice" else self.income
+					item_side = "credit" if party_side == "debit" else "debit"
+					expected = {
 						(self.ledgers[doctype], party_side): Decimal("198"),
-						(self.discount, party_side): Decimal("20"),
-						(item_account, item_side): Decimal("200"),
+						(item_account, item_side): Decimal("180"),
 						(self.tax_account, item_side): Decimal("18"),
-					},
-				)
-				outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
-				self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
+					}
+					if discount_after_tax:
+						expected |= {
+							(self.discount, party_side): Decimal("22"),
+							(item_account, item_side): Decimal("200"),
+							(self.tax_account, item_side): Decimal("20"),
+						}
+					self.assertEqual(posted_amounts(invoice), expected)
+					outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
+					self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
 
 	def test_a_negative_tax_posts_on_the_party_side(self):
 		withholding = make_account("Withholding", root_type="Asset", account_type="Tax").name
@@ -77,9 +83,8 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 					posted_amounts(invoice),
 					{
 						(self.ledgers[doctype], party_side): Decimal("194.4"),
-						(self.discount, party_side): Decimal("20"),
 						(withholding, party_side): Decimal("3.6"),
-						(item_account, item_side): Decimal("200"),
+						(item_account, item_side): Decimal("180"),
 						(self.tax_account, item_side): Decimal("18"),
 					},
 				)
@@ -177,12 +182,12 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 		):
 			invoice.submit()
 
-	def submit_invoice(self, doctype, is_return):
+	def submit_invoice(self, doctype, is_return, **values):
 		role = "Supplier" if doctype == "Books Purchase Invoice" else "Customer"
 		party = make_party(self.ledgers[doctype], role=role).name
 		item_account = self.expense if role == "Supplier" else self.income
 		invoice = make_invoice(
-			doctype, party, self.ledgers[doctype], self.item, item_account, **NO_FOLLOW_UPS
+			doctype, party, self.ledgers[doctype], self.item, item_account, **NO_FOLLOW_UPS, **values
 		).submit()
 		if not is_return:
 			return invoice

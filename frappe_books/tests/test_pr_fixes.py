@@ -87,7 +87,8 @@ class IntegrationTestPrFixes(IntegrationTestCase):
 			debit = sum(Decimal(str(row.debit or 0)) for row in entries)
 			credit = sum(Decimal(str(row.credit or 0)) for row in entries)
 			self.assertEqual(debit, credit)
-			self.assertEqual(debit, Decimal("300"))
+			# The row posts net of its discount.
+			self.assertEqual(debit, Decimal("250"))
 
 	def test_manual_zero_rate_survives_save(self):
 		invoice, _, _ = self.make_invoice("Receive")

@@ -407,10 +407,10 @@ def _preview(document, **kwargs):
 
 
 def _check_prices(values, changed=None):
-	"""Check the prices of the first row of a POS sale, as the cart does after an edit of it."""
+	"""Preview a POS sale checking its first row, as the cart does after an edit of the row's prices."""
 	document = _new_document({**values, "is_pos": 1})
 	document["items"] = [{"name": f"row-{idx}", **row} for idx, row in enumerate(document["items"])]
-	run_doc_method("check_prices", document, {"row": "row-0", "changed": changed})
+	run_doc_method("preview", document, {"check_row": "row-0", "changed": changed})
 
 
 def _new_document(values):

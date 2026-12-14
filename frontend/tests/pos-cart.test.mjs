@@ -33,16 +33,17 @@ const items = {
 
 /** What the POS location has, by item or by `item|batch`. */
 let stock = {};
-/** A message the server's next preview refuses with. */
+/** A message the server's next preview refuses with, and its error type if not a validation one. */
 let refusal;
-/** A message the server's price check refuses with. */
+let refusalType;
+/** A message the server refuses a checked row's price with. */
 let priceRefusal;
 /** The free row a pricing rule adds to each preview, if any. */
 let freeRow;
 /** The network goes down as the server refuses that preview. */
 let isGoingOffline = false;
 let isOffline = false;
-/** Runs as the server checks stock, like a preview answered meanwhile. */
+/** Runs as the server checks a row's stock, like a preview answered meanwhile. */
 let onStockCheck;
 /** Runs as the server answers any request. */
 let onRequest;
@@ -69,21 +70,8 @@ const requests = await loadFrappeModels(
       return { message: 'POS Counter' };
     }
 
-    if (body.method === 'get_stock_shortfalls') {
-      const hook = onStockCheck;
-      onStockCheck = undefined;
-      hook?.();
-      // The server prices the sale first, adding its free rows.
-      const free = freeRow ? [{ ...freeRow, is_free_item: 1 }] : [];
-      return { data: getShortfalls([...body.document.items, ...free]) };
-    }
-
-    if (body.method === 'check_prices') {
-      return priceRefusal ? refuse(priceRefusal) : { data: null };
-    }
-
     if (path.endsWith('run_doc_method')) {
-      return previewSale(body.document);
+      return previewSale(body.document, body.kwargs);
     }
 
     return { data: [] };
@@ -264,6 +252,21 @@ test('a cart quantity the server refuses is restored', async () => {
   assert.deepEqual([row.qty, row.stock_qty], [2, 2]);
 });
 
+test('a cart edit of a sale changed elsewhere is undone, not left unchecked', async (t) => {
+  stock = { [tea]: 10 };
+  setUOMConversions(false);
+  const [row] = makeSale([{ item_code: tea, stock_qty: 1 }]).items;
+  refusal = 'Stale';
+  refusalType = 'TimestampMismatchError';
+  t.after(() => (refusalType = undefined));
+
+  await assert.rejects(
+    posCart.setCartQuantity(row, 2),
+    /changed after it was opened/
+  );
+  assert.equal(row.stock_qty, 1);
+});
+
 test('a cart quantity must be above zero, and a return takes it back', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);
@@ -299,10 +302,7 @@ test('a new cart row needs its item in stock and leaves its price to the server'
   );
   assert.equal(sale.items.length, 0);
 
-  requests.length = 0;
   await posCart.addToCart(sale, { name: service }, 2);
-  const shortfalls = requests.filter(isStockCheck);
-  assert.deepEqual(shortfalls, []);
   const sent = getSentRow(sale);
   assert.deepEqual([sent.item_code, sent.qty], [service, 2]);
   const row = sale.items[0].name;
@@ -413,9 +413,9 @@ test('a rate or discount the server price check refuses is undone', async (t) =>
     /cannot exceed the row rate/
   );
   assert.equal(row.discount_amount.float, 0);
-  // The server previews the sale as edited before it checks the row.
-  const check = requests.findLast(({ body }) => body.method === 'check_prices');
-  assert.equal(check.body.kwargs.row, row.name);
+  // The server checks the row as its preview of the sale as edited.
+  const check = requests.findLast(({ body }) => body.kwargs?.check_row);
+  assert.equal(check.body.kwargs.check_row, row.name);
   assert.ok(
     check.body.kwargs.changed.includes(`items.${row.name}.discount_amount`)
   );
@@ -522,10 +522,9 @@ test('a quantity refused for stock gives back serial numbers a preview picked fo
   assert.deepEqual([row.stock_qty, row.serial_no], [1, 'S1']);
 });
 
-test('no preview applies a quantity while its item and stock are checked', async (t) => {
+test('no preview but its check sends a quantity while its stock is checked', async (t) => {
   stock = { [sugar]: 3 };
   setUOMConversions(false);
-  // Sugar is in no earlier test, so the check loads the item first.
   const sale = makeSale([{ item_code: sugar, stock_qty: 1 }]);
   let scheduled;
   setPreviewScheduler((preview) => {
@@ -544,7 +543,12 @@ test('no preview applies a quantity while its item and stock are checked', async
   });
 
   await assert.rejects(posCart.setCartQuantity(sale.items[0], 4));
-  assert.ok(requests.every((request) => getSentQuantity(request) !== 4));
+  assert.ok(
+    requests.every(
+      (request) =>
+        getSentQuantity(request) !== 4 || request.body.kwargs?.check_row
+    )
+  );
 });
 
 test('a preview the sale asks for during a stock check waits for the refused edit to be undone', async () => {
@@ -560,7 +564,7 @@ test('a preview the sale asks for during a stock check waits for the refused edi
   assert.equal(getLastSentRow().stock_qty, 1);
 });
 
-test('an edit fills its row even when another preview fails while its stock is checked', async () => {
+test('an edit fills its row before another preview asked for while its stock is checked', async () => {
   stock = { [tea]: 10 };
   setUOMConversions(false);
   const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
@@ -573,13 +577,17 @@ test('an edit fills its row even when another preview fails while its stock is c
 
   await posCart.setCartQuantity(sale.items[0], 2);
   await previewing;
+  const [check, coupon] = requests
+    .filter(({ path }) => path.endsWith('run_doc_method'))
+    .slice(-2)
+    .map(({ body }) => body.kwargs);
   assert.deepEqual(
-    [getLastSentRow().stock_qty, getLastPreview().kwargs.check_coupons],
-    [2, undefined]
+    [sale.items[0].stock_qty, check.check_row, coupon.check_coupons],
+    [2, sale.items[0].name, true]
   );
 });
 
-test('a preview timer that goes off during a stock check previews once, after it', async (t) => {
+test('a cart edit previews once, the preview its edit timed included', async (t) => {
   stock = { [tea]: 10 };
   setUOMConversions(false);
   const sale = makeSale([{ item_code: tea, stock_qty: 1 }]);
@@ -589,14 +597,11 @@ test('a preview timer that goes off during a stock check previews once, after it
     return () => (scheduled = undefined);
   });
   t.after(() => setPreviewScheduler(manualScheduler));
-  onStockCheck = () => {
-    refusal = 'Not now';
-    scheduled?.();
-  };
+  onStockCheck = () => scheduled?.();
   const previews = countPreviews();
 
-  await assert.rejects(posCart.setCartQuantity(sale.items[0], 2), /Not now/);
-  assert.equal(countPreviews() - previews, 1);
+  await posCart.setCartQuantity(sale.items[0], 2);
+  assert.deepEqual([countPreviews() - previews, scheduled], [1, undefined]);
 });
 
 test('a new row the server refuses is taken off the cart again', async () => {
@@ -733,43 +738,33 @@ function getLastSentRow() {
 
 /** The quantity a preview sent for the sale's first row. */
 function getSentQuantity({ path, body }) {
-  return path.endsWith('run_doc_method') && !isStockCheck({ body })
+  return path.endsWith('run_doc_method')
     ? body.document.items[0]?.stock_qty
     : undefined;
 }
 
-/** The previews the server has answered, besides stock and price checks. */
+/** The previews the server has answered. */
 function countPreviews() {
-  return requests.filter(
-    ({ path, body }) =>
-      path.endsWith('run_doc_method') &&
-      !isStockCheck({ body }) &&
-      body.method !== 'check_prices'
-  ).length;
+  return requests.filter(({ path }) => path.endsWith('run_doc_method')).length;
 }
 
 function getLastPreview() {
-  return requests
-    .filter(({ path }) => path.endsWith('run_doc_method'))
-    .filter((request) => !isStockCheck(request))
-    .at(-1).body;
-}
-
-function isStockCheck({ body }) {
-  return body.method === 'get_stock_shortfalls';
+  return requests.filter(({ path }) => path.endsWith('run_doc_method')).at(-1)
+    .body;
 }
 
 /**
  * The server's preview: it derives the quantity a row was not sent, signs a
  * return's quantities, and refuses part of a tea, as its unit is whole, or
- * with the `refusal` set.
+ * with the `refusal` set. It refuses what it would of the row a cart edit
+ * checks.
  */
-function previewSale(document) {
+function previewSale(document, kwargs = {}) {
   if (refusal) {
     const message = refusal;
     refusal = undefined;
     isOffline = isGoingOffline;
-    return refuse(message);
+    return refuse(message, refusalType);
   }
 
   const sign = document.return_against ? -1 : 1;
@@ -784,22 +779,61 @@ function previewSale(document) {
     };
   });
   if (
-    items.every((row) => row.item_code !== tea || Number.isInteger(row.qty))
+    items.some((row) => row.item_code === tea && !Number.isInteger(row.qty))
   ) {
-    // It also fills the checks a preview sends empty.
-    const filled = { make_auto_payment: 0, make_auto_stock_transfer: 1 };
-    return { docs: [{ ...document, ...filled, items }] };
+    return refuse(`Quantity of ${tea} must be a whole number of Unit.`);
   }
 
-  return refuse(`Quantity of ${tea} must be a whole number of Unit.`);
+  const rowRefusal = kwargs.check_row && checkRow(document, items, kwargs);
+  if (rowRefusal) {
+    return refuse(rowRefusal);
+  }
+
+  // It also fills the checks a preview sends empty.
+  const filled = { make_auto_payment: 0, make_auto_stock_transfer: 1 };
+  return { docs: [{ ...document, ...filled, items }] };
+}
+
+/** The fields whose edit changes what a cart row ships. */
+const shippedFields = ['qty', 'stock_qty', 'uom', 'item_code', 'batch_no'];
+
+/**
+ * What the server refuses of the checked row: its price, and when what it
+ * ships changed, its missing batch and the stock its item and batch need,
+ * with the free rows pricing adds.
+ */
+function checkRow(document, rows, { check_row, changed = [] }) {
+  if (priceRefusal) {
+    return priceRefusal;
+  }
+
+  const row = rows.find(({ name }) => name === check_row);
+  const shipsOther = changed.some((field) => {
+    const [, name, fieldname] = field.split('.');
+    return name === check_row && shippedFields.includes(fieldname);
+  });
+  if (!row || document.return_against || !shipsOther) {
+    return;
+  }
+
+  const hook = onStockCheck;
+  onStockCheck = undefined;
+  hook?.();
+  if (items[row.item_code]?.has_batch_no && !row.batch_no) {
+    return 'Please select a batch first';
+  }
+
+  const free = freeRow ? [{ ...freeRow, is_free_item: 1 }] : [];
+  return getShortfalls([...rows, ...free]).find(
+    (shortfall) =>
+      shortfall.item_code === row.item_code &&
+      (shortfall.batch_no ?? '') === (row.batch_no ?? '')
+  )?.message;
 }
 
 /** The server's answer to a request it refuses with `message`. */
-function refuse(message) {
-  return {
-    status: 417,
-    body: { errors: [{ type: 'ValidationError', message }] },
-  };
+function refuse(message, type = 'ValidationError') {
+  return { status: 417, body: { errors: [{ type, message }] } };
 }
 
 /** The server's stock shortfalls of the rows at the POS location, with its message. */

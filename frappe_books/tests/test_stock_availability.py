@@ -101,6 +101,22 @@ class IntegrationTestStockAvailability(IntegrationTestCase):
 
 		self.assertEqual([row["required"] for row in sale.get_stock_shortfalls()], [6])
 
+	def test_the_pos_cart_is_told_of_the_stock_and_batch_an_edit_of_what_a_row_ships_needs(self):
+		pen, ink = self.make_item(is_stock_item=1), self.make_item(is_stock_item=1, has_batch_no=1)
+		seed_stock(pen, quantity=2, rate=10)
+		frappe.db.set_single_value("Books POS Settings", {"warehouse": "Stores", "pos_profile": None})
+		sale = self._rows_sale([(pen, None, 3), (ink, None, 1)], is_pos=1)
+		pen_row, ink_row = sale.items
+		pen_row.name, ink_row.name = "pen-row", "ink-row"
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Insufficient stock"):
+			sale.preview(changed=["items.pen-row.stock_qty"], check_row="pen-row")
+		with self.assertRaisesRegex(frappe.ValidationError, "select a batch"):
+			sale.preview(changed=["items.ink-row.item_code"], check_row="ink-row")
+		# A rate edit changes nothing the row ships, so neither row is refused for its stock or batch.
+		sale.preview(changed=["items.pen-row.price_list_rate"], check_row="pen-row")
+		sale.preview(changed=["items.ink-row.price_list_rate"], check_row="ink-row")
+
 	def test_a_sale_billing_its_delivery_note_needs_no_stock_again(self):
 		ink = self.make_item(is_stock_item=1, has_batch_no=1)
 		batch = make_batch(ink)

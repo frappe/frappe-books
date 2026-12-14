@@ -193,7 +193,14 @@ def _taxes_with_totals(doctype, names):
 		frappe.qb.from_(invoice)
 		.join(tax)
 		.on((tax.parent == invoice.name) & (tax.parenttype == doctype) & (tax.parentfield == "taxes"))
-		.select(invoice.name, invoice.base_grand_total, invoice.exchange_rate, tax.account, tax.amount)
+		.select(
+			invoice.name,
+			invoice.base_grand_total,
+			invoice.exchange_rate,
+			invoice.return_against,
+			tax.account,
+			tax.amount,
+		)
 		.where(invoice.name.isin(list(names)) & (invoice.base_grand_total != 0))
 		.orderby(tax.idx)
 		.run(as_dict=True)

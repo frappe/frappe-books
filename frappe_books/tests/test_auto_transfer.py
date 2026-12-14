@@ -41,6 +41,7 @@ from frappe_books.tests.accounting import (
 	make_item,
 	make_number_series,
 	make_party,
+	post_purchase_as_before_net_rows,
 	set_inventory_accounts,
 	stock_quantity,
 	unique_name,
@@ -676,6 +677,24 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		credit_note.insert().submit()
 
 		self.assertEqual(made_transfer(credit_note).grand_total, -365.42)
+
+	def test_a_receipt_of_a_bill_posted_before_rows_posted_net_clears_stock_received_but_not_billed(self):
+		invoice, _item = self._purchase_invoice()
+		invoice.submit()
+		post_purchase_as_before_net_rows(invoice)
+
+		receipt = make_purchase_receipt(invoice.name).insert().submit()
+
+		# The bill posted its row's 200 and its discount of 20 on its own, so the receipt is worth 200.
+		received = invoice.items[0].account
+		entries = [
+			*ledger_entries(invoice.doctype, invoice.name),
+			*ledger_entries(receipt.doctype, receipt.name),
+		]
+		balance = sum(
+			Decimal(str(row.debit)) - Decimal(str(row.credit)) for row in entries if row.account == received
+		)
+		self.assertEqual((receipt.grand_total, balance), (200, 0))
 
 	def test_return_of_a_bill_of_a_discounted_receipt_shows_the_receipt_net_rate(self):
 		payable = make_account("Map Payable", root_type="Liability", account_type="Payable")

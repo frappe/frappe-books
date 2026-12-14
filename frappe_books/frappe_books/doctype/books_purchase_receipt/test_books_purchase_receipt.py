@@ -136,6 +136,32 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 			(Decimal("-25"), Decimal("-25")),
 		)
 
+	def test_a_bill_of_a_receipt_valued_before_its_discount_clears_stock_received_but_not_billed(self):
+		received = make_account("Received", root_type="Liability")
+		stock = make_account("Stock", account_type="Stock")
+		set_inventory_accounts(stock.name, received.name, make_account("COGS", root_type="Expense").name)
+		discount = make_account("Discount", root_type="Expense").name
+		frappe.db.set_single_value("Books Accounting Settings", "discount_account", discount)
+		item = make_item(make_account("Income", root_type="Income").name, received.name, track_item=1)
+		receipt = make_receipt(item.name, quantity=2, rate=100, item_discount_percent=10)
+		# Receipts were worth their rows before their discounts, before rows were worth their net amount.
+		receipt.items[0].db_set("amount", 200)
+		for entry in ledger_entries(receipt.doctype, receipt.name):
+			side = "debit" if entry.debit else "credit"
+			frappe.db.set_value(
+				"Books Ledger Entry", {"voucher_no": receipt.name, "account": entry.account}, side, 200
+			)
+
+		bill = make_purchase_invoice(receipt.name).insert().submit()
+
+		entries = [*ledger_entries(receipt.doctype, receipt.name), *ledger_entries(bill.doctype, bill.name)]
+		balance = sum(
+			Decimal(str(row.debit)) - Decimal(str(row.credit))
+			for row in entries
+			if row.account == received.name
+		)
+		self.assertEqual(balance, 0)
+
 	def test_a_return_of_a_fully_discounted_row_keeps_its_zero_rate(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,

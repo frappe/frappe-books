@@ -126,6 +126,18 @@ def ledger_entries(voucher_type, voucher_no):
 	)
 
 
+def post_purchase_as_before_net_rows(invoice):
+	"""Rewrite a submitted purchase's ledger as purchases posted before rows posted net: its row before its
+	discount, which posts on its own."""
+	[row] = invoice.items
+	entry = frappe.get_doc("Books Ledger Entry", {"voucher_no": invoice.name, "account": row.account})
+	entry.db_set("debit", row.amount)
+	discount = frappe.copy_doc(entry)
+	account = frappe.db.get_single_value("Books Accounting Settings", "discount_account")
+	discount.update({"account": account, "debit": 0, "credit": row.amount - row.item_discounted_total})
+	discount.insert(ignore_permissions=True)
+
+
 def restored_company_settings():
 	"""Restore the System Settings a Books setup changes, so cached defaults stay right."""
 	settings = frappe.get_single("System Settings")

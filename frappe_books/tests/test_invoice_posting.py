@@ -13,6 +13,7 @@ from frappe_books.tests.accounting import (
 	make_item,
 	make_party,
 	make_tax,
+	post_purchase_as_before_net_rows,
 )
 
 NO_FOLLOW_UPS = {"make_auto_payment": 0, "make_auto_stock_transfer": 0}
@@ -62,6 +63,22 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 					self.assertEqual(posted_amounts(invoice), expected)
 					outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
 					self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
+
+	def test_a_return_posts_its_discount_on_its_own_when_its_original_did(self):
+		purchase = self.submit_invoice("Books Purchase Invoice", is_return=False)
+		post_purchase_as_before_net_rows(purchase)
+
+		debit_note = map_return(purchase.doctype, purchase.name).update(NO_FOLLOW_UPS).insert().submit()
+
+		self.assertEqual(
+			posted_amounts(debit_note),
+			{
+				(self.ledgers[purchase.doctype], "debit"): Decimal("198"),
+				(self.discount, "debit"): Decimal("20"),
+				(self.expense, "credit"): Decimal("200"),
+				(self.tax_account, "credit"): Decimal("18"),
+			},
+		)
 
 	def test_a_negative_tax_posts_on_the_party_side(self):
 		withholding = make_account("Withholding", root_type="Asset", account_type="Tax").name

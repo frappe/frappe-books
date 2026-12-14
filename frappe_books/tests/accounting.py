@@ -7,7 +7,8 @@ from frappe.model.base_document import get_controller
 from frappe.tests import change_settings
 from frappe.utils import flt, get_datetime, get_user_by_email, nowdate
 
-from frappe_books.accounting.money import company_currency
+from frappe_books.accounting.invoice import gross_amount
+from frappe_books.accounting.money import as_decimal, company_currency
 from frappe_books.company import company_value, default_company
 from frappe_books.frappe_books.doctype.books_accounting_settings.books_accounting_settings import (
 	DEPENDENT_SWITCHES,
@@ -171,6 +172,26 @@ def make_invoice(doctype, party, account, item, item_account, **values):
 		invoice[controller.party_account_field] = account
 		row[controller.item_account_field] = item_account
 	return frappe.get_doc({**invoice, "items": [row], **values}).insert()
+
+
+def post_as_before_net_rows(invoice):
+	"""Rewrite a submitted invoice's ledger as invoices posted before rows posted net: its row before its
+	discount, which posts on its own on the party's side."""
+	[row] = invoice.items
+	account = row.get(invoice.item_account_field)
+	entry = frappe.get_doc("Books GL Entry", {"voucher_no": invoice.name, "account": account})
+	side, other = ("debit", "credit") if entry.debit else ("credit", "debit")
+	gross = abs(gross_amount(invoice, row))
+	entry.db_set(side, gross)
+	discount = frappe.copy_doc(entry)
+	discount.update(
+		{
+			"account": company_value("default_discount_account"),
+			side: 0,
+			other: gross - abs(as_decimal(row.amount)),
+		}
+	)
+	discount.insert(ignore_permissions=True)
 
 
 def ledger_entries(voucher_type, voucher_no):

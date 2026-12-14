@@ -15,6 +15,7 @@ from frappe_books.tests.accounting import (
 	make_item,
 	make_supplier,
 	make_tax,
+	post_as_before_net_rows,
 	set_company_value,
 )
 
@@ -60,6 +61,57 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 				)
 				outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
 				self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
+
+	def test_a_return_posts_its_discount_on_its_own_when_its_original_did(self):
+		# The original posted its row's 200 and its discount of 20 on its own, so its return reverses them.
+		for doctype, _is_return, party_side in PARTY_SIDES[2:]:
+			with self.subTest(doctype=doctype):
+				original = self.submit_invoice(doctype, is_return=False)
+				post_as_before_net_rows(original)
+				invoice = map_return(doctype, original.name).update(NO_FOLLOW_UPS).insert().submit()
+				item_side = "credit" if party_side == "debit" else "debit"
+				self.assertEqual(
+					posted_amounts(invoice),
+					{
+						(self.ledgers[doctype], party_side): Decimal("198"),
+						(self.discount, party_side): Decimal("20"),
+						(self.item_accounts[doctype], item_side): Decimal("200"),
+						(self.tax_account, item_side): Decimal("18"),
+					},
+				)
+
+	def test_returns_of_an_invoice_with_a_charge_on_the_discount_account_post_net(self):
+		# 2 x 100 less 10% is 180, with a rebate of 10 on the discount account 170.
+		item = make_item(self.income, self.expense).name
+		original = make_invoice(
+			"Books Sales Invoice",
+			make_customer(self.ledgers["Books Sales Invoice"]).name,
+			self.ledgers["Books Sales Invoice"],
+			item,
+			self.income,
+			taxes=[{"charge_type": "Actual", "account_head": self.discount, "tax_amount": -10}],
+			**NO_FOLLOW_UPS,
+		).submit()
+		receivable = self.ledgers[original.doctype]
+
+		# The first return takes back 1 and the whole rebate; the second the other 1, without its emptied rebate.
+		first = map_return(original.doctype, original.name).update(NO_FOLLOW_UPS)
+		first.items[0].qty = -1
+		first.insert().submit()
+		second = map_return(original.doctype, original.name).update({**NO_FOLLOW_UPS, "taxes": []})
+		second.insert().submit()
+
+		self.assertEqual(
+			(posted_amounts(first), posted_amounts(second)),
+			(
+				{
+					(receivable, "credit"): Decimal("80"),
+					(self.discount, "credit"): Decimal("10"),
+					(self.income, "debit"): Decimal("90"),
+				},
+				{(receivable, "credit"): Decimal("90"), (self.income, "debit"): Decimal("90")},
+			),
+		)
 
 	def test_a_discount_after_tax_posts_to_the_discount_account(self):
 		# 2 x 100 with 10% tax is 220, less 10% is 198.

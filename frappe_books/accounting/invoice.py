@@ -294,13 +294,28 @@ class PostingInvoiceController(InvoiceController):
 		posting = InvoicePosting(self)
 		posting.on_party_side(self.get(self.party_account_field), self.grand_total, self.party)
 		# Rows post net of their discounts, as in ERPNext; only a discount after tax posts on its own.
+		gross = self.posts_rows_gross()
 		for row in self.items:
-			posting.on_item_side(row.get(self.item_account_field), row.amount)
+			posting.on_item_side(row.get(self.item_account_field), self.posted_amount(row, gross))
 		for tax in self.taxes:
 			posting.on_item_side(tax.account_head, tax.tax_amount)
-		if self.discount_after_tax_amount:
-			posting.on_party_side(_discount_account(), self.discount_after_tax_amount)
+		discount = self.total_discount if gross else self.discount_after_tax_amount
+		if discount:
+			posting.on_party_side(_discount_account(), discount)
 		return posting
+
+	def posted_amount(self, row, gross):
+		"""What the row posts: its amount, or its amount before its discount where the discounts post apart."""
+		return gross_amount(self, row) if gross else as_decimal(row.amount)
+
+	def posts_rows_gross(self):
+		"""Whether the rows post before their discounts, which post on their own, as before rows posted net.
+		A posted invoice keeps how it posted and a return posts as its original did, so each pair clears."""
+		if self.discount_after_tax or not self.total_discount:
+			return False
+		filters = {"voucher_type": self.doctype, "voucher_no": self.name}
+		posted = self.name if frappe.db.exists("Books GL Entry", filters) else self.return_against
+		return bool(posted) and _posted_discounts_apart(self, posted)
 
 	def before_submit(self):
 		invoice_transfer.validate_invoice(self)
@@ -600,6 +615,17 @@ class InvoicePosting(LedgerPosting):
 		base_amount = as_decimal(amount) * self.exchange_rate
 		is_credit = credit if base_amount >= 0 else not credit
 		(self.credit if is_credit else self.debit)(account, abs(base_amount), party)
+
+
+def _posted_discounts_apart(invoice, name):
+	"""Whether the submitted invoice `name` posted to the discount account, where none of its charges posts:
+	a charge posts there under either rule, so the account then tells nothing."""
+	account = company_value("default_discount_account")
+	taxes = invoice.meta.get_field("taxes").options
+	if frappe.db.exists(taxes, {"parenttype": invoice.doctype, "parent": name, "account_head": account}):
+		return False
+	filters = {"voucher_type": invoice.doctype, "voucher_no": name, "account": account}
+	return bool(frappe.db.exists("Books GL Entry", filters))
 
 
 def _discount_account():

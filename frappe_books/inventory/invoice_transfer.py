@@ -681,7 +681,9 @@ def _stock_rows(invoice) -> list[dict]:
 	invoice rows. A transfer row's rate and discount are per its unit, in the company currency; its rate is
 	the invoice row's net amount per unit, so the transfer is worth what the invoice posts, as in ERPNext."""
 	pending = pending_quantities(invoice)
-	amounts = _company_amounts(invoice, pending)
+	# An invoice posted before rows posted net posted them before their discounts: the transfer takes that.
+	gross = invoice.posts_rows_gross()
+	amounts = _company_amounts(invoice, pending, gross)
 	sign = -1 if invoice.get("return_against") else 1
 	exchange_rate = as_decimal(invoice.conversion_rate or 1)
 	link_field, detail_field = SOURCE_LINK_FIELDS[TRANSFER_DOCTYPES[invoice.doctype]]
@@ -702,8 +704,8 @@ def _stock_rows(invoice) -> list[dict]:
 				"batch_no": row.batch_no,
 				"serial_no": row.serial_no,
 				"rate": amounts[row.name] * as_decimal(row.conversion_factor or 1) / pending[row.name],
-				"discount_amount": as_decimal(row.discount_amount) * exchange_rate,
-				"discount_percentage": row.discount_percentage,
+				"discount_amount": 0 if gross else as_decimal(row.discount_amount) * exchange_rate,
+				"discount_percentage": 0 if gross else row.discount_percentage,
 				"gst_hsn_code": row.gst_hsn_code,
 				link_field: invoice.name,
 				detail_field: row.name,
@@ -712,16 +714,16 @@ def _stock_rows(invoice) -> list[dict]:
 	return rows
 
 
-def _company_amounts(invoice, pending):
-	"""Each pending row's share of its amount in the company currency. The invoice posts its rows in one
-	rounded total, so each share rounds with the running total and the shares add up to that total."""
+def _company_amounts(invoice, pending, gross):
+	"""Each pending row's share of its posted amount in the company currency. The invoice posts its rows in
+	one rounded total, so each share rounds with the running total and the shares add up to that total."""
 	exchange_rate = as_decimal(invoice.conversion_rate or 1)
 	amounts, total, posted = {}, as_decimal(0), as_decimal(0)
 	for row in invoice.items:
 		if not pending.get(row.name):
 			continue
 		share = pending[row.name] / abs(as_decimal(row.stock_qty))
-		total += abs(as_decimal(row.amount)) * exchange_rate * share
+		total += abs(invoice.posted_amount(row, gross)) * exchange_rate * share
 		amounts[row.name] = rounded(total) - posted
 		posted += amounts[row.name]
 	return amounts

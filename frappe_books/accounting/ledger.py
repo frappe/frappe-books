@@ -35,11 +35,15 @@ class LedgerPosting:
 	def post(self):
 		debits = _rounded_entries(self.debits)
 		credits = _rounded_entries(self.credits)
-		_add_round_off(debits, credits)
+		_add_round_off(debits, credits, self._entry_count())
 		_validate(debits, credits)
 		for entries, fieldname in ((debits, "debit"), (credits, "credit")):
 			for key, amount in entries.items():
 				self._insert_entry(key, fieldname, amount)
+
+	def _entry_count(self):
+		"""The entries rounding moves, those that round to zero too."""
+		return sum(1 for amount in (*self.debits.values(), *self.credits.values()) if amount)
 
 	def _insert_entry(self, key, fieldname, amount):
 		values = {
@@ -72,12 +76,12 @@ def _rounded_entries(entries):
 	return rounded_entries
 
 
-def _add_round_off(debits, credits):
-	"""Absorb the cents lost when each entry is rounded on its own."""
+def _add_round_off(debits, credits, entry_count):
+	"""Absorb the cents lost when each of `entry_count` entries is rounded on its own."""
 	difference = _total(debits) - _total(credits)
 	if difference == 0:
 		return
-	if abs(difference) > _round_off_limit(len(debits) + len(credits)):
+	if abs(difference) > _round_off_limit(entry_count):
 		throw_unbalanced(_total(debits), _total(credits))
 	account = frappe.db.get_single_value("Books Accounting Settings", "round_off_account")
 	if not account:

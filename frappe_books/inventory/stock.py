@@ -200,14 +200,19 @@ def populate_stock_rows(rows, source_field=None, source_rows=None, rated_items=(
 			if df and not row.get(fieldname):
 				row.set(fieldname, row.cast(item.get(fieldname), df))
 		row.rate = field_rounded(row, "rate", row.rate)
-		row.amount = rounded(row.rate * as_decimal(row.quantity)) - item_discount(row)
+		row.amount = gross_amount(row) - item_discount(row)
 	return rounded(sum((as_decimal(row.amount) for row in rows), as_decimal(0)))
+
+
+def gross_amount(row):
+	"""A stock row's amount before its discount."""
+	return rounded(as_decimal(row.rate) * as_decimal(row.quantity))
 
 
 def item_discount(row):
 	"""A stock row's discount, signed like its quantity: its percentage of the row's amount before the
 	discount, else its fixed amount."""
-	gross = rounded(as_decimal(row.rate) * as_decimal(row.quantity))
+	gross = gross_amount(row)
 	percent = as_decimal(row.get("item_discount_percent"))
 	discount = abs(gross) * percent / 100 if percent else as_decimal(row.get("item_discount_amount"))
 	return rounded(-discount if gross < 0 else discount)
@@ -224,7 +229,7 @@ def net_rate(row):
 def validate_item_discounts(rows):
 	"""A discount takes at most the row's amount, as an invoice's does."""
 	for row in rows:
-		gross = abs(rounded(as_decimal(row.rate) * as_decimal(row.quantity)))
+		gross = abs(gross_amount(row))
 		if not 0 <= as_decimal(row.item_discount_percent) <= 100:
 			frappe.throw(_("Item discount percent must be between 0 and 100."))
 		if not 0 <= as_decimal(row.item_discount_amount) <= gross:

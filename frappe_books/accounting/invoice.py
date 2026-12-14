@@ -136,9 +136,9 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 	def validate(self):
 		validate_invoice(self)
 
-	def posted_amount(self, row):
-		"""The row's amount net of its discount, as it posts, unless its discount comes after tax."""
-		return as_decimal(row.amount if self.discount_after_tax else row.item_discounted_total)
+	def posted_amount(self, row, discount_apart):
+		"""What the row posts: its amount, net of its discount unless the discount posts on its own."""
+		return as_decimal(row.amount if discount_apart else row.item_discounted_total)
 
 	@property
 	def total_discount(self):
@@ -264,13 +264,27 @@ class PostingInvoiceController(InvoiceController):
 		posting = InvoicePosting(self)
 		posting.on_party_side(self.account, self.grand_total, self.party)
 		# Rows post net of their discounts, as in ERPNext; only a discount after tax posts on its own.
+		discount_apart = self.posts_discount_apart()
 		for row in self.items:
-			posting.on_item_side(row.account, self.posted_amount(row))
+			posting.on_item_side(row.account, self.posted_amount(row, discount_apart))
 		for tax in self.taxes:
 			posting.on_item_side(tax.account, tax.amount)
-		if self.discount_after_tax and self.total_discount:
+		if discount_apart and self.total_discount:
 			posting.on_party_side(_discount_account(), self.total_discount)
 		return posting
+
+	def posts_discount_apart(self):
+		"""Whether the discounts post on their own, not off the rows: after tax, and as every discount did before
+		rows posted net. A posted invoice keeps how it posted, a return posts as its original did, and an invoice
+		as the stock it bills was valued, so each pair of documents clears."""
+		if self.discount_after_tax:
+			return True
+		account = frappe.db.get_single_value("Books Accounting Settings", "discount_account")
+		if posted := _ledger_accounts(self.doctype, self.name):
+			return account in posted
+		if self.return_against:
+			return account in _ledger_accounts(self.doctype, self.return_against)
+		return invoice_transfer.valued_gross(self)
 
 	def before_submit(self):
 		invoice_transfer.validate_invoice(self)
@@ -546,6 +560,12 @@ class InvoicePosting(LedgerPosting):
 		base_amount = as_decimal(amount) * self.exchange_rate
 		is_credit = credit if base_amount >= 0 else not credit
 		(self.credit if is_credit else self.debit)(account, abs(base_amount), party)
+
+
+def _ledger_accounts(doctype, name):
+	"""The accounts a submitted invoice posted to."""
+	filters = {"voucher_type": doctype, "voucher_no": name}
+	return set(frappe.get_all("Books Ledger Entry", filters=filters, pluck="account"))
 
 
 def _discount_account():

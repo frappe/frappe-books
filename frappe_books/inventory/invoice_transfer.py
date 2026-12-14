@@ -15,7 +15,13 @@ from frappe_books.inventory.returns import (
 	unreturned_quantities,
 	validate_moved_quantities,
 )
-from frappe_books.inventory.stock import format_quantity, net_rate, parse_serial_numbers
+from frappe_books.inventory.stock import (
+	format_quantity,
+	gross_amount,
+	item_discount,
+	net_rate,
+	parse_serial_numbers,
+)
 
 # Fields an invoice and its transfer do not share when one is mapped from the other.
 UNSHARED_FIELDS = ["date", "number_series", "terms", "attachment", "is_returned", "return_against"]
@@ -582,15 +588,29 @@ def _company_amounts(invoice, pending):
 	"""Each pending row's share of its posted amount in the company currency. The invoice posts its rows in
 	one rounded total, so each share rounds with the running total and the shares add up to that total."""
 	exchange_rate = as_decimal(invoice.exchange_rate or 1)
+	discount_apart = invoice.posts_discount_apart()
 	amounts, total, posted = {}, as_decimal(0), as_decimal(0)
 	for row in invoice.items:
 		if not pending.get(row.name):
 			continue
 		share = pending[row.name] / abs(as_decimal(row.quantity))
-		total += abs(invoice.posted_amount(row)) * exchange_rate * share
+		total += abs(invoice.posted_amount(row, discount_apart)) * exchange_rate * share
 		amounts[row.name] = rounded(total) - posted
 		posted += amounts[row.name]
 	return amounts
+
+
+def valued_gross(invoice) -> bool:
+	"""Whether the transfer the invoice bills valued a discounted row before its discount, as transfers did
+	before rows were worth their net amount."""
+	if not invoice.get("back_reference"):
+		return False
+	rows = frappe.get_all(
+		_items_doctype(linked_doctype(invoice.doctype)),
+		filters={"parent": invoice.back_reference},
+		fields=["rate", "quantity", "amount", "item_discount_percent", "item_discount_amount"],
+	)
+	return any(item_discount(row) and as_decimal(row.amount) == gross_amount(row) for row in rows)
 
 
 def invoice_items(transfer) -> set:

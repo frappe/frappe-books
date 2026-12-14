@@ -405,8 +405,9 @@ def _base_total(invoice):
 
 
 def _total_spent(invoice):
-	"""The customer's company-currency spend under the program before this invoice, net of returns. A
-	locking read, under the customer's lock, also sees the sales committed after this request's first read."""
+	"""The customer's company-currency spend under the program before this invoice, net of returns and of
+	what redeemed points paid, as ERPNext counts it. A locking read, under the customer's lock, also sees the
+	sales committed after this request's first read."""
 	filters = {
 		"customer": invoice.customer,
 		"loyalty_program": invoice.loyalty_program,
@@ -415,9 +416,10 @@ def _total_spent(invoice):
 		"name": ["!=", invoice.name],
 	}
 	query = frappe.qb.get_query(
-		invoice.doctype, fields=["base_grand_total"], filters=filters, for_update=True
+		invoice.doctype, fields=["base_grand_total", "loyalty_amount"], filters=filters, for_update=True
 	)
-	return sum_decimal(row.base_grand_total for row in query.run(as_dict=True))
+	rows = query.run(as_dict=True)
+	return sum_decimal(as_decimal(row.base_grand_total) - as_decimal(row.loyalty_amount) for row in rows)
 
 
 def _tier_for_total(program, total):

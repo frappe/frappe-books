@@ -57,6 +57,47 @@ class IntegrationTestInvoicePosting(IntegrationTestCase):
 				outstanding = Decimal(str(invoice.db_get("outstanding_amount")))
 				self.assertEqual(outstanding, Decimal("-198" if is_return else "198"))
 
+	def test_a_negative_tax_posts_on_the_party_side(self):
+		withholding = make_account("Withholding", root_type="Asset", account_type="Tax").name
+		tax = make_tax(self.tax_account)
+		tax.append("details", {"account": withholding, "rate": -2})
+		self.item = make_item(self.income, self.expense, tax.save().name).name
+		# 180 net, 10% tax is 18 and -2% withholding is -3.6.
+		for doctype, is_return, party_side in (
+			("Books Sales Invoice", False, "debit"),
+			("Books Purchase Invoice", False, "credit"),
+			("Books Sales Invoice", True, "credit"),
+			("Books Purchase Invoice", True, "debit"),
+		):
+			with self.subTest(doctype=doctype, is_return=is_return):
+				invoice = self.submit_invoice(doctype, is_return)
+				item_account = self.expense if doctype == "Books Purchase Invoice" else self.income
+				item_side = "credit" if party_side == "debit" else "debit"
+				self.assertEqual(
+					posted_amounts(invoice),
+					{
+						(self.ledgers[doctype], party_side): Decimal("194.4"),
+						(self.discount, party_side): Decimal("20"),
+						(withholding, party_side): Decimal("3.6"),
+						(item_account, item_side): Decimal("200"),
+						(self.tax_account, item_side): Decimal("18"),
+					},
+				)
+
+	def test_a_negative_tax_cannot_make_the_grand_total_negative(self):
+		tax = make_tax(self.tax_account, rate=-150).name
+		item = make_item(self.income, self.expense, tax).name
+		party = make_party(self.ledgers["Books Sales Invoice"]).name
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot make the grand total negative"):
+			make_invoice(
+				"Books Sales Invoice",
+				party,
+				self.ledgers["Books Sales Invoice"],
+				item,
+				self.income,
+				**NO_FOLLOW_UPS,
+			)
+
 	def test_a_row_posts_only_to_the_kind_of_account_its_item_takes(self):
 		equity = make_account("Owner Capital", root_type="Equity").name
 		for doctype in ("Books Sales Invoice", "Books Purchase Invoice"):

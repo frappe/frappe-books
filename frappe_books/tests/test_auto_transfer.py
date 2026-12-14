@@ -256,15 +256,18 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 
 		self.assertRaises(frappe.LinkExistsError, invoice.cancel)
 
-	def test_shipment_takes_the_invoice_discount_rounded_to_the_company_currency(self):
+	def test_shipment_takes_the_invoice_rate_net_of_its_discount_in_the_company_currency(self):
 		invoice, _item = self._sales_invoice(currency=foreign_currency(), exchange_rate=1.2345)
 		round_off = make_account("Auto Round Off", root_type="Expense").name
 		frappe.db.set_single_value("Books Accounting Settings", "round_off_account", round_off)
 		invoice.items[0].update({"set_item_discount_amount": 1, "item_discount_amount": 10})
 		invoice.save().submit()
 
-		# The row's discount of 10 is 12.345 in the company currency.
-		self.assertEqual(make_shipment(invoice.name).items[0].item_discount_amount, Decimal("12.35"))
+		# 2 x 100 less 10 is 190, or 234.56 in the company currency.
+		row = make_shipment(invoice.name).items[0]
+		self.assertEqual(
+			(row.rate, row.amount, row.item_discount_amount), (Decimal("117.28"), Decimal("234.56"), None)
+		)
 
 	def test_auto_transfer_requires_a_default_location(self):
 		invoice, _item = self._sales_invoice(make_auto_stock_transfer=1)
@@ -284,7 +287,8 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		self.assertEqual((shipment.back_reference, shipment.return_against), (invoice.name, None))
 		self.assertEqual(
 			[(row.item, row.quantity, row.rate, row.location) for row in shipment.items],
-			[(item, 1, 200, "Stores")],
+			# 100 less 10% at 2 to the company currency.
+			[(item, 1, 180, "Stores")],
 		)
 		shipment.insert().submit()
 		self.assertRaisesRegex(frappe.ValidationError, "no stock left", make_shipment, invoice.name)
@@ -536,6 +540,30 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		)
 		return invoice, item.name
 
+	def test_a_discounted_purchase_and_its_receipt_clear_stock_received_but_not_billed(self):
+		# 2 x 100 less 10%: the receipt is worth what the invoice posts for its row, 180, or 200 when the
+		# discount comes after tax and posts on its own.
+		for discount_after_tax, value in ((0, 90), (1, 100)):
+			with self.subTest(discount_after_tax=discount_after_tax):
+				invoice, _item = self._purchase_invoice(
+					make_auto_stock_transfer=1, discount_after_tax=discount_after_tax
+				)
+				invoice.submit()
+				receipt = made_transfer(invoice)
+				received = invoice.items[0].account
+				entries = [
+					*ledger_entries(invoice.doctype, invoice.name),
+					*ledger_entries(receipt.doctype, receipt.name),
+				]
+				balance = sum(
+					Decimal(str(row.debit)) - Decimal(str(row.credit))
+					for row in entries
+					if row.account == received
+				)
+
+				self.assertEqual(balance, 0)
+				self.assertEqual(receipt.items[0].rate, value)
+
 	def test_foreign_currency_receipt_uses_base_currency_rate(self):
 		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")
 		stock = make_account("FX Stock", account_type="Stock")
@@ -648,6 +676,42 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		credit_note.insert().submit()
 
 		self.assertEqual(made_transfer(credit_note).grand_total, -365.42)
+
+	def test_return_of_a_bill_of_a_discounted_receipt_shows_the_receipt_net_rate(self):
+		payable = make_account("Map Payable", root_type="Liability", account_type="Payable")
+		received = make_account("Map Received", root_type="Liability")
+		set_inventory_accounts(
+			make_account("Map Stock", account_type="Stock").name,
+			received.name,
+			make_account("Map Expense", root_type="Expense").name,
+		)
+		item = make_item(make_account("Income", root_type="Income").name, received.name, track_item=1)
+		supplier = make_party(payable.name, role="Supplier").name
+		receipt = frappe.get_doc(
+			{
+				"doctype": "Books Purchase Receipt",
+				"party": supplier,
+				"date": now_datetime(),
+				"items": [
+					{
+						"item": item.name,
+						"location": "Stores",
+						"quantity": 2,
+						"rate": 100,
+						"item_discount_percent": 10,
+					}
+				],
+			}
+		).insert()
+		receipt.submit()
+		bill = make_receipt_invoice(receipt.name).insert().submit()
+
+		credit_note = make_purchase_return(bill.name)
+		credit_note.make_auto_stock_transfer = 1
+		credit_note.insert().submit()
+
+		# 2 at 100 less 10% is 180, which the return takes back.
+		self.assertEqual(made_transfer(credit_note).grand_total, -180)
 
 	def test_invoice_cancel_keeps_auto_receipt_once_its_stock_is_used(self):
 		payable = make_account("Used Payable", root_type="Liability", account_type="Payable")

@@ -103,6 +103,60 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 
 		self.assertEqual(stock_value_change(purchase_return), Decimal("-0.33"))
 
+	def test_a_discounted_receipt_is_returned_at_its_net_rate(self):
+		item = self._tracked_item()
+		now = now_datetime()
+		move_stock(item, "MaterialReceipt", 1, add_to_date(now, hours=-2), to_location="Stores", rate=50)
+		# 3 at 100 less 10 is 290, or 96.666666667 each.
+		receipt = make_receipt(
+			item, quantity=3, rate=100, item_discount_amount=10, date=add_to_date(now, hours=-1)
+		)
+
+		purchase_return = make_return(receipt.name)
+		purchase_return.items[0].quantity = -1
+		purchase_return.insert().submit()
+
+		self.assertEqual(purchase_return.items[0].rate, Decimal("96.666666667"))
+		self.assertEqual(
+			(purchase_return.grand_total, stock_value_change(purchase_return)),
+			(Decimal("-96.67"), Decimal("-96.67")),
+		)
+
+	def test_a_part_of_a_receipt_with_a_fixed_discount_is_returned_at_its_net_rate(self):
+		item = self._tracked_item()
+		# 2 at 100 less 150 is 50, or 25 each.
+		receipt = make_receipt(item, quantity=2, rate=100, item_discount_amount=150)
+
+		purchase_return = make_return(receipt.name)
+		purchase_return.items[0].quantity = -1
+		purchase_return.insert().submit()
+
+		self.assertEqual(
+			(purchase_return.grand_total, stock_value_change(purchase_return)),
+			(Decimal("-25"), Decimal("-25")),
+		)
+
+	def test_a_return_of_a_fully_discounted_row_keeps_its_zero_rate(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		income = make_account("Income", root_type="Income").name
+		item = make_item(income, make_account("Received", root_type="Liability").name, track_item=1, rate=125)
+		receipt = make_receipt(item.name, quantity=1, rate=100, item_discount_percent=100)
+
+		purchase_return = make_return(receipt.name).insert()
+
+		self.assertEqual((purchase_return.items[0].rate, purchase_return.grand_total), (0, 0))
+
+	def test_a_fully_discounted_receipt_brings_its_stock_in_at_zero(self):
+		item = self._tracked_item()
+
+		receipt = make_receipt(item, quantity=1, rate="0.015", item_discount_percent=100)
+
+		self.assertEqual((receipt.grand_total, stock_value_change(receipt)), (0, 0))
+
 	def test_purchase_return_of_free_stock_sends_it_back_at_zero(self):
 		item = self._tracked_item()
 		now = now_datetime()
@@ -205,6 +259,28 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 			(purchase_return.doctype, purchase_return.return_against, purchase_return.items[0].quantity),
 			("Books Purchase Receipt", receipt.name, -2),
 		)
+
+	def test_a_discounted_receipt_values_its_stock_net_of_the_discount(self):
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			make_account("Received", root_type="Liability").name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			make_account("Received", root_type="Liability").name,
+			track_item=1,
+		)
+		# 2 x 100 less 10%, or less 30.
+		for discount, value in (({"item_discount_percent": 10}, 180), ({"item_discount_amount": 30}, 170)):
+			with self.subTest(discount=discount):
+				receipt = make_receipt(item.name, quantity=2, rate=100, **discount)
+
+				self.assertEqual(
+					(receipt.items[0].amount, receipt.grand_total, stock_value_change(receipt)),
+					(value, value, value),
+				)
+				self.assertEqual(make_purchase_invoice(receipt.name).grand_total, value)
 
 	def test_receipt_is_billed_only_once(self):
 		set_inventory_accounts(

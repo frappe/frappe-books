@@ -674,6 +674,39 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		first.cancel()
 		second.reload().submit()
 
+	def test_an_invoice_maps_what_each_shipment_row_has_left_to_bill(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=5, rate=10)
+		row = {"item_code": item.name, "warehouse": "Stores"}
+		items = [{**row, "qty": 3, "rate": 25}, {**row, "qty": 2, "rate": 40}]
+		shipment = self._make_delivery_note(item, 3, 25, items=items)
+		shipment.submit()
+		first = make_sales_invoice(shipment.name)
+		for invoice_row in first.items:
+			invoice_row.update({"qty": 1, "stock_qty": 1})
+		first.insert().submit()
+
+		second = make_sales_invoice(shipment.name)
+
+		self.assertEqual([(row.qty, row.price_list_rate) for row in second.items], [(2, 25), (1, 40)])
+
+	def test_an_invoice_maps_no_more_than_its_item_has_left_to_bill(self):
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=5, rate=10)
+		row = {"item_code": item.name, "warehouse": "Stores"}
+		items = [{**row, "qty": 3, "rate": 25}, {**row, "qty": 2, "rate": 40}]
+		shipment = self._make_delivery_note(item, 3, 25, items=items)
+		shipment.submit()
+		first = make_sales_invoice(shipment.name)
+		first.items[0].update({"qty": 4, "stock_qty": 4})
+		first.set("items", first.items[:1])
+		first.insert().submit()
+
+		second = make_sales_invoice(shipment.name)
+
+		self.assertEqual([(row.qty, row.price_list_rate) for row in second.items], [(1, 40)])
+		second.insert().submit()
+
 	def test_an_invoice_of_a_delivery_note_without_a_rate_takes_its_price_list_rate(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
 		item, _cogs, _stock = self._tracked_item()

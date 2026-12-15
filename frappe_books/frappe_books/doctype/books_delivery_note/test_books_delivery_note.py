@@ -26,6 +26,7 @@ from frappe_books.tests.accounting import (
 	make_customer,
 	make_invoice,
 	make_item,
+	make_price_list,
 	make_warehouse,
 	posting_values,
 	set_company_value,
@@ -563,6 +564,17 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		invoice.insert().submit()
 		self.assertEqual(stock_quantity(item.name, "Stores"), 1)
 
+	def test_an_invoice_of_a_delivery_note_keeps_its_rate_when_its_date_changes(self):
+		item, _cogs, _stock = self._tracked_item(standard_rate=30)
+		seed_stock(item.name, quantity=2, rate=10)
+		shipment = self._make_delivery_note(item, quantity=2, rate=25)
+		shipment.submit()
+		invoice = make_sales_invoice(shipment.name)
+
+		invoice.preview(changed=["posting_date"])
+
+		self.assertEqual(invoice.items[0].price_list_rate, 25)
+
 	def test_a_return_takes_back_what_each_shipment_row_has_left(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=2, rate=10)
@@ -661,6 +673,19 @@ class IntegrationTestBooksDeliveryNote(IntegrationTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "exceed the quantity of 2", second.submit)
 		first.cancel()
 		second.reload().submit()
+
+	def test_an_invoice_of_a_delivery_note_without_a_rate_takes_its_price_list_rate(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_price_list", 1)
+		item, _cogs, _stock = self._tracked_item()
+		seed_stock(item.name, quantity=1, rate=10)
+		shipment = self._make_delivery_note(item, quantity=1, rate=0)
+		shipment.submit()
+		invoice = make_sales_invoice(shipment.name)
+		invoice.selling_price_list = make_price_list((item.name, None, 30)).name
+
+		invoice.insert()
+
+		self.assertEqual(invoice.items[0].price_list_rate, 30)
 
 	def test_invoice_maps_what_earlier_invoices_left_to_bill(self):
 		item, _cogs, _stock = self._tracked_item()

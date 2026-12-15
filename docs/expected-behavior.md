@@ -58,6 +58,7 @@ When the user edits a form, the client sends the edited fields to the server pre
 - A material transfer row cannot move stock into the warehouse it leaves.
 - An invoice made from a delivery note or receipt bills only what is left after returns.
 - An invoice in another currency bills a delivery note or receipt at its value in the invoice currency.
+- A purchase invoice row linked to a receipt row, or a receipt row linked to a purchase invoice row, keeps that row's rate, so stock received but not billed clears. A changed rate is refused on submit. ERPNext allows it unless "Maintain same rate" is on. The maintainer decided this. A bill in another currency is not checked, because it can bill a receipt at a later exchange rate. The exchange difference then stays in stock received but not billed. ERPNext posts it to exchange gain or loss.
 - A stock ledger entry keeps the rate per unit that its stock moved at, to 9 decimals, and rounds only its value to the currency. Stock that leaves keeps the FIFO rate it left at. A transfer brings stock in at that rate, and a sales return takes it back at it.
 - A purchase return takes stock at the incoming rate of its receipt. If no stock is left at that rate, it takes the oldest stock (first in, first out).
 - Only a return takes quantities back. Another document refuses a negative quantity. A return makes its quantities negative.

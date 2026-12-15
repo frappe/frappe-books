@@ -5,7 +5,13 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import cstr, flt
 
-from frappe_books.accounting.money import as_decimal, in_invoice_currency, rounded
+from frappe_books.accounting.money import (
+	as_decimal,
+	company_currency,
+	currency_unit,
+	in_invoice_currency,
+	rounded,
+)
 from frappe_books.commerce.pos import pos_profile
 from frappe_books.inventory.serial_numbers import (
 	format_serial_numbers,
@@ -173,6 +179,48 @@ def _validate_matches_source(document, source, link_fields):
 		if row.get(link_field) != source.name or not source_row:
 			frappe.throw(_("Row #{0}: {1} is not in {2}.").format(row.idx, row.item_code, source.name))
 		validate_source_unit(row, source_row, source.name)
+	_validate_same_rates(document, source, detail_field)
+
+
+def _validate_same_rates(document, source, detail_field):
+	"""A purchase row linked to another keeps what it copied, so what one leaves in stock received but not billed
+	the other clears: a bill of a receipt its rate, a receipt of an invoice its posted amount. Rounding to each
+	currency may part them by a unit of each. A return is valued by its original, and a bill in another currency
+	may bill a receipt at a later exchange rate."""
+	invoice = document if document.doctype in TRANSFER_DOCTYPES else source
+	if not invoice.is_purchase or document.get("return_against"):
+		return
+	billing = invoice is document
+	if billing and invoice.currency != company_currency():
+		return
+	gross = not billing and invoice.posts_rows_gross()
+	tolerance = currency_unit() + currency_unit(invoice.currency) * as_decimal(invoice.conversion_rate or 1)
+	source_rows = {row.name: row for row in source.items}
+	for row in document.items:
+		source_row = source_rows.get(row.get(detail_field))
+		if not source_row:
+			continue
+		invoice_row, transfer_row = (row, source_row) if billing else (source_row, row)
+		gap = abs(_invoice_stock_rate(invoice, invoice_row, billing, gross) - _stock_rate(transfer_row))
+		if gap * abs(as_decimal(row.stock_qty)) > tolerance:
+			frappe.throw(
+				_("Row #{0}: {1} must keep the rate of its row in {2}.").format(
+					row.idx, row.item_code, source.name
+				)
+			)
+
+
+def _invoice_stock_rate(invoice, row, billing, gross):
+	"""The invoice row's rate per stock unit in the company currency, as its linked row copied it."""
+	if billing:
+		return _stock_rate(row)
+	quantity = abs(as_decimal(row.stock_qty))
+	posted = abs(invoice.posted_amount(row, gross)) * as_decimal(invoice.conversion_rate or 1)
+	return posted / quantity if quantity else 0
+
+
+def _stock_rate(row):
+	return as_decimal(row.rate) / as_decimal(row.conversion_factor or 1)
 
 
 def update_invoice_balance(transfer):
@@ -483,6 +531,8 @@ def _bill_row(invoice, row, source, stock_qty):
 	# A transfer row's rate is net of its discount per unit, as an invoice row's is, in the company currency.
 	price = as_decimal(source.rate) + as_decimal(source.discount_amount)
 	row.price_list_rate = in_invoice_currency(invoice, price)
+	# A bill keeps its receipt's rate, which a standard rate must not replace.
+	row.is_manual_rate = int(invoice.is_purchase)
 	row.discount_percentage = source.discount_percentage
 	if not as_decimal(source.discount_percentage):
 		row.discount_amount = in_invoice_currency(invoice, source.discount_amount)

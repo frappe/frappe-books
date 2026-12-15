@@ -308,6 +308,22 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 				)
 				self.assertEqual(make_purchase_invoice(receipt.name).grand_total, value)
 
+	def test_a_bill_of_a_receipt_keeps_its_rate_when_its_date_changes(self):
+		received = make_account("Received", root_type="Liability").name
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			received,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(make_account("Income", root_type="Income").name, received, track_item=1, rate=12)
+		receipt = make_receipt(item.name, quantity=2, rate=10)
+		invoice = make_purchase_invoice(receipt.name)
+
+		invoice.preview(changed=["date"])
+
+		self.assertEqual(invoice.items[0].rate, 10)
+		invoice.insert().submit()
+
 	def test_receipt_is_billed_only_once(self):
 		set_inventory_accounts(
 			make_account("Stock", account_type="Stock").name,

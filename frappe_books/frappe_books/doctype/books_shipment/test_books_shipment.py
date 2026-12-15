@@ -475,6 +475,17 @@ class IntegrationTestBooksShipment(IntegrationTestCase):
 		invoice.insert().submit()
 		self.assertEqual(stock_quantity(item.name, "Stores"), 1)
 
+	def test_an_invoice_of_a_shipment_keeps_its_rate_when_its_date_changes(self):
+		item, _cogs, _stock = self._tracked_item(rate=30)
+		seed_stock(item.name, quantity=2, rate=10)
+		shipment = self._make_shipment(item, quantity=2, rate=25)
+		shipment.submit()
+		invoice = make_sales_invoice(shipment.name)
+
+		invoice.preview(changed=["date"])
+
+		self.assertEqual(invoice.items[0].rate, 25)
+
 	def test_invoice_in_another_currency_bills_a_shipment_at_its_value(self):
 		item, _cogs, _stock = self._tracked_item()
 		seed_stock(item.name, quantity=2, rate=10)

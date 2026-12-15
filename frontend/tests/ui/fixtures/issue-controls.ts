@@ -10,12 +10,19 @@ import Select from 'src/components/Controls/Select.vue';
 import DateControl from 'src/components/Controls/Date.vue';
 import Link from 'src/components/Controls/Link.vue';
 import PageHeader from 'src/components/PageHeader.vue';
+import MobileFormSection from 'src/pages/CommonForm/MobileFormSection.vue';
+import { setLanguageMapOnTranslationString } from 'fyo/utils/translation';
+import { newFrappeDoc } from 'src/frappe/documents';
 import { languageDirectionKey } from 'src/utils/injectionKeys';
 import { showSidebar } from 'src/utils/refs';
 import 'src/styles/index.css';
 import { loadFrappeFixture } from './frappe';
 
 async function mount() {
+  // Only the unnamed section's name is translated, as on a Russian site.
+  setLanguageMapOnTranslationString({
+    Default: { translation: 'По умолчанию' },
+  });
   // Every link search and list finds the Cash account.
   await loadFrappeFixture(() => ({
     message: [{ name: 'Cash' }],
@@ -23,6 +30,7 @@ async function mount() {
   }));
   fyo.singles.SystemSettings = { date_format: 'MMM d, y' } as any;
   showSidebar.value = false;
+  const item = reactive(newFrappeDoc('Item', { name: 'Wireless Keyboard' }));
   const state = reactive({
     text: '',
     checked: false,
@@ -108,6 +116,14 @@ async function mount() {
               },
               value: state.attachment,
               onChange: (value: string | null) => (state.attachment = value),
+            }),
+            h(MobileFormSection, {
+              title: fyo.t`Default`,
+              fields: [
+                { fieldtype: 'Data', fieldname: 'barcode', label: 'Barcode' },
+              ],
+              doc: item,
+              errors: {},
             }),
           ],
         }

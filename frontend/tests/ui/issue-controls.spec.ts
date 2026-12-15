@@ -147,3 +147,14 @@ test('an attachment takes any file the server accepts, as Frappe desk does', asy
     .poll(() => page.evaluate(() => (window as any).issueFixture.state.attachment))
     .toBe('/files/stock.xlsx');
 });
+
+test('a translated default section shows its fields without a header', async ({
+  page,
+}) => {
+  await expect(
+    page.getByRole('textbox', { name: 'Barcode', exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'По умолчанию' })).toHaveCount(
+    0
+  );
+});

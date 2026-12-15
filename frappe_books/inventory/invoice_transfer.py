@@ -26,7 +26,13 @@ from frappe_books.inventory.stock import (
 	validate_moved_quantities,
 )
 from frappe_books.inventory.units import validate_source_unit
-from frappe_books.returns import RETURN_LINK_FIELDS, kept_quantities, returned_rows, unreturned_quantities
+from frappe_books.returns import (
+	RETURN_LINK_FIELDS,
+	kept_quantities,
+	returned_rows,
+	unreturned_quantities,
+	untaken_quantities,
+)
 from frappe_books.status import store_status
 
 # Fields an invoice and its transfer do not share when one is mapped from the other.
@@ -554,7 +560,9 @@ def _bill_transfer(transfer, invoice):
 	transfer's rates and discounts per the row's unit."""
 	_validate_billable(transfer)
 	billed_rows = _billed_rows(transfer)
-	left = _unbilled_quantities(transfer, kept_quantities(transfer), billed_rows)
+	# Each row bills what it has left, within what its item and batch have left, which submits check.
+	left = _unbilled_row_quantities(transfer, billed_rows)
+	item_left = _unbilled_quantities(transfer, kept_quantities(transfer), billed_rows)
 	billed_serials = serial_numbers_in(billed_rows)
 	sources = {row.name: row for row in transfer.items}
 	detail_field = ROW_LINK_FIELDS[invoice.doctype][1]
@@ -562,11 +570,12 @@ def _bill_transfer(transfer, invoice):
 	invoice.populate_party_defaults()
 	rows = []
 	for row in invoice.items:
-		key = (row.item_code, row.batch_no or "")
-		quantity = min(abs(as_decimal(row.stock_qty)), left[key])
-		left[key] -= quantity
-		if quantity > 0:
-			_bill_row(invoice, row, sources[row.get(detail_field)], quantity)
+		source, key = row.get(detail_field), (row.item_code, row.batch_no or "")
+		quantity = max(min(abs(as_decimal(row.stock_qty)), left[source], item_left[key]), 0)
+		if quantity:
+			left[source] -= quantity
+			item_left[key] -= quantity
+			_bill_row(invoice, row, sources[source], quantity)
 			row.serial_no = _unbilled_serials(row.serial_no, billed_serials, quantity)
 			rows.append(row)
 	if not rows:
@@ -598,6 +607,13 @@ def _unbilled_serials(value, billed_serials, stock_qty):
 def _unbilled_quantities(transfer, kept, billed_rows):
 	"""Return what the transfer kept and the billed rows have not billed yet, per item and batch."""
 	return remaining_quantities(kept, _billing_rows(transfer, billed_rows))
+
+
+def _unbilled_row_quantities(transfer, billed_rows):
+	"""Map each transfer row to what it kept and the billed rows have not billed yet."""
+	kept = unreturned_quantities(transfer, returned_rows(transfer))
+	detail_field = ROW_LINK_FIELDS[TRANSFER_INVOICES[transfer.doctype]][1]
+	return untaken_quantities(transfer.items, kept, _billing_rows(transfer, billed_rows), detail_field)
 
 
 def _billing_rows(transfer, rows):

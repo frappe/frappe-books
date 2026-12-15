@@ -238,25 +238,29 @@ def validate_returned_serial_numbers(original, returned, rows, moved_rows=None):
 
 
 def unreturned_quantities(original, returned):
-	"""Map each original row to the stock quantity the `returned` rows have not taken back.
-
-	A returned row without a link, from before returns linked their rows, takes from its item's and
-	batch's rows in order.
-	"""
-	link_field = RETURN_LINK_FIELDS[original.doctype]
+	"""Map each original row to the stock quantity the `returned` rows have not taken back."""
 	left = {row.name: abs(as_decimal(row.stock_qty)) for row in original.items}
+	return untaken_quantities(original.items, left, returned, RETURN_LINK_FIELDS[original.doctype])
+
+
+def untaken_quantities(rows, left, taken, link_field):
+	"""Map each row to its quantity in `left` less what the `taken` rows linked to it by `link_field` took.
+
+	A taken row without a link, from before rows were linked, takes from its item's and batch's rows in order.
+	"""
+	left = dict(left)
 	unlinked = []
-	for row in returned:
+	for row in taken:
 		if row.get(link_field) in left:
 			left[row.get(link_field)] -= abs(as_decimal(row.stock_qty))
 		else:
 			unlinked.append(row)
 	unlinked_quantities = batch_quantities(unlinked)
-	for row in original.items:
+	for row in rows:
 		key = (row.item_code, row.batch_no or "")
-		taken = min(max(left[row.name], 0), unlinked_quantities[key])
-		left[row.name] -= taken
-		unlinked_quantities[key] -= taken
+		quantity = min(max(left[row.name], 0), unlinked_quantities[key])
+		left[row.name] -= quantity
+		unlinked_quantities[key] -= quantity
 	return left
 
 

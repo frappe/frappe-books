@@ -86,6 +86,7 @@ class DocumentGenerator:
 				"stock_adjustment_account": self.accounts.adjustment,
 				"default_discount_account": self.accounts.discount,
 				"round_off_account": self.accounts.round_off,
+				"exchange_gain_loss_account": self.accounts.exchange,
 				"write_off_account": self.accounts.write_off,
 				"default_warehouse": STORES,
 			}
@@ -129,6 +130,7 @@ class DocumentGenerator:
 			adjustment=account("Stock Adjustment", "Expense", "Stock Adjustment"),
 			discount=account("Discount", "Expense"),
 			round_off=account("Round Off", "Expense"),
+			exchange=account("Exchange Gain/Loss", "Expense"),
 			write_off=account("Write Off", "Expense"),
 			tax=account("GST", "Liability", "Tax"),
 			realised_tax=account("GST Realised", "Liability", "Tax"),

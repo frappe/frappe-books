@@ -531,8 +531,9 @@ def _bill_row(invoice, row, source, stock_qty):
 	# A transfer row's rate is net of its discount per unit, as an invoice row's is, in the company currency.
 	price = as_decimal(source.rate) + as_decimal(source.discount_amount)
 	row.price_list_rate = in_invoice_currency(invoice, price)
-	# A bill keeps its receipt's rate, which a standard rate must not replace.
-	row.is_manual_rate = int(invoice.is_purchase)
+	# An invoice keeps its transfer's rate, which a standard rate must not replace. A sale fills a delivery note
+	# without a rate with the standard rate; a bill keeps a receipt's zero rate, which valued its stock.
+	row.is_manual_rate = int(invoice.is_purchase or bool(price))
 	row.discount_percentage = source.discount_percentage
 	if not as_decimal(source.discount_percentage):
 		row.discount_amount = in_invoice_currency(invoice, source.discount_amount)

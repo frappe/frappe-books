@@ -828,15 +828,49 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		return invoice, item, location
 
 	def test_return_of_a_foreign_currency_bill_takes_the_receipt_back_at_its_rate(self):
-		# The bill posts 332.89 at its exchange rate; the receipt is worth 365.42.
+		_received, _exchange, _receipt, bill = self._foreign_bill_of_a_receipt()
+		debit_note = return_with_stock(bill)
+
+		self.assertEqual(made_transfer(debit_note).grand_total, -365.42)
+
+	def test_a_foreign_bill_of_a_receipt_posts_its_exchange_difference_apart(self):
+		received, exchange, receipt, bill = self._foreign_bill_of_a_receipt()
+
+		vouchers = [receipt, bill]
+		self.assertEqual(balance(vouchers, received), 0)
+		self.assertEqual(balance(vouchers, exchange), Decimal("-32.53"))
+
+	def test_a_return_of_a_foreign_bill_of_a_receipt_clears_its_exchange_difference(self):
+		received, exchange, _receipt, bill = self._foreign_bill_of_a_receipt()
+		debit_note = return_with_stock(bill)
+
+		vouchers = [debit_note, made_transfer(debit_note)]
+		self.assertEqual(balance(vouchers, received), 0)
+		self.assertEqual(balance(vouchers, exchange), Decimal("32.53"))
+
+	def test_a_return_of_a_foreign_bill_posted_before_exchange_differences_posted_apart_clears_it(self):
+		received, exchange, receipt, bill = self._foreign_bill_of_a_receipt()
+		# Bills posted all of the row to stock received but not billed then.
+		frappe.db.delete("Books GL Entry", {"voucher_no": bill.name, "account": exchange})
+		frappe.db.set_value("Books GL Entry", {"voucher_no": bill.name, "account": received}, "debit", 332.89)
+		debit_note = return_with_stock(bill)
+
+		vouchers = [receipt, bill, debit_note, made_transfer(debit_note)]
+		self.assertEqual(balance(vouchers, received), 0)
+		self.assertEqual(balance(vouchers, exchange), 0)
+
+	def _foreign_bill_of_a_receipt(self):
+		"""A receipt worth 365.42 billed at an exchange rate at which the bill posts 332.89."""
 		payable = make_account("FX Payable", root_type="Liability", account_type="Payable")
-		received = make_account("FX Received", root_type="Liability")
+		received = make_account("FX Received", root_type="Liability").name
+		exchange = make_account("FX Gain Loss", root_type="Expense").name
+		set_company_value("exchange_gain_loss_account", exchange)
 		set_inventory_accounts(
 			make_account("FX Stock", account_type="Stock").name,
-			received.name,
+			received,
 			make_account("FX Expense", root_type="Expense").name,
 		)
-		item = make_item(make_account("Income", root_type="Income").name, received.name, is_stock_item=1)
+		item = make_item(make_account("Income", root_type="Income").name, received, is_stock_item=1)
 		receipt = frappe.get_doc(
 			{
 				"doctype": "Books Purchase Receipt",
@@ -847,14 +881,10 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		).insert()
 		receipt.submit()
 		bill = make_receipt_invoice(receipt.name)
+		bill.items[0].price_list_rate = 3.95
 		bill.conversion_rate = 84.2763
 		bill.insert().submit()
-
-		debit_note = make_purchase_return(bill.name)
-		debit_note.make_auto_stock_transfer = 1
-		debit_note.insert().submit()
-
-		self.assertEqual(made_transfer(debit_note).grand_total, -365.42)
+		return received, exchange, receipt, bill
 
 	def _received_not_billed_after_auto_receipt(self, rows, conversion_rate, **item_values):
 		"""The Stock Received But Not Billed balance a foreign currency invoice and its receipt leave."""
@@ -899,6 +929,24 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 			for row in entries
 			if row.account == received.name
 		)
+
+
+def return_with_stock(invoice):
+	"""Submit a return of the whole invoice that takes its stock back too."""
+	debit_note = make_purchase_return(invoice.name)
+	debit_note.make_auto_stock_transfer = 1
+	debit_note.insert().submit()
+	return debit_note
+
+
+def balance(vouchers, account):
+	"""The debits less the credits the vouchers posted to the account."""
+	return sum(
+		Decimal(str(row.debit)) - Decimal(str(row.credit))
+		for voucher in vouchers
+		for row in ledger_entries(voucher.doctype, voucher.name)
+		if row.account == account
+	)
 
 
 def made_transfer(invoice):

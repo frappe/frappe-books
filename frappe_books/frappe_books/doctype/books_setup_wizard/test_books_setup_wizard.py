@@ -48,6 +48,7 @@ SETUP_ACCOUNT_RULES = {
 	"income": COMPANY_RULES["default_income_account"],
 	"write_off": POS_RULES["write_off_account"],
 	"round_off": COMPANY_RULES["round_off_account"],
+	"exchange_gain_loss": COMPANY_RULES["exchange_gain_loss_account"],
 	"cash": POS_RULES["cash_account"],
 	"receivable": POS_RULES["default_account"],
 	"stock_in_hand": COMPANY_RULES["default_inventory_account"],

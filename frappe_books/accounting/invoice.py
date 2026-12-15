@@ -295,8 +295,13 @@ class PostingInvoiceController(InvoiceController):
 		posting.on_party_side(self.get(self.party_account_field), self.grand_total, self.party)
 		# Rows post net of their discounts, as in ERPNext; only a discount after tax posts on its own.
 		gross = self.posts_rows_gross()
+		received = {} if gross else invoice_transfer.received_values(self)
 		for row in self.items:
-			posting.on_item_side(row.get(self.item_account_field), self.posted_amount(row, gross))
+			account, amount = row.get(self.item_account_field), self.posted_amount(row, gross)
+			if row.name in received:
+				posting.at_received_value(account, amount, received[row.name])
+			else:
+				posting.on_item_side(account, amount)
 		for tax in self.taxes:
 			posting.on_item_side(tax.account_head, tax.tax_amount)
 		discount = self.total_discount if gross else self.discount_after_tax_amount
@@ -610,11 +615,27 @@ class InvoicePosting(LedgerPosting):
 		"""Post an invoice-currency amount on the side of the items and taxes."""
 		self.add_entry(account, amount, party, credit=not self.is_party_credited)
 
+	def at_received_value(self, account, amount, value):
+		"""Post a row billing received stock at `value`, the company-currency value it was received at, and
+		what the exchange rate makes its amount differ by to exchange gain or loss, as ERPNext does."""
+		difference = as_decimal(amount) * self.exchange_rate - value
+		self.add_base_entry(account, value, None, credit=not self.is_party_credited)
+		self.add_base_entry(_exchange_account(), difference, None, credit=not self.is_party_credited)
+
 	def add_entry(self, account, amount, party, credit):
+		self.add_base_entry(account, as_decimal(amount) * self.exchange_rate, party, credit)
+
+	def add_base_entry(self, account, base_amount, party, credit):
 		"""A negative amount, like a return's or a rebate, posts on the other side."""
-		base_amount = as_decimal(amount) * self.exchange_rate
 		is_credit = credit if base_amount >= 0 else not credit
 		(self.credit if is_credit else self.debit)(account, abs(base_amount), party)
+
+
+def _exchange_account():
+	account = company_value("exchange_gain_loss_account")
+	if not account:
+		frappe.throw(_("Set an exchange gain/loss account in Books Company."))
+	return account
 
 
 def _posted_discounts_apart(invoice, name):

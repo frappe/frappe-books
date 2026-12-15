@@ -18,6 +18,7 @@
   "default_income_account",
   "write_off_account",
   "round_off_account",
+  "exchange_gain_loss_account",
   "default_discount_account",
   "stock_section_break",
   "default_warehouse",
@@ -116,6 +117,12 @@
    "options": "Books Account"
   },
   {
+   "fieldname": "exchange_gain_loss_account",
+   "fieldtype": "Link",
+   "label": "Exchange Gain/Loss Account",
+   "options": "Books Account"
+  },
+  {
    "fieldname": "default_discount_account",
    "fieldtype": "Link",
    "label": "Discount Account",
@@ -158,7 +165,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-12 12:00:00.000000",
+ "modified": "2026-12-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Frappe Books",
  "name": "Books Company",

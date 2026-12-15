@@ -34,6 +34,7 @@ DEFAULT_ACCOUNTS = {
 	"cash": DefaultAccount("Cash", "Asset", "Cash"),
 	"write_off": DefaultAccount("Write Off", "Expense"),
 	"round_off": DefaultAccount("Round Off", "Expense", "Round Off"),
+	"exchange_gain_loss": DefaultAccount("Exchange Gain/Loss", "Expense"),
 	"stock_in_hand": DefaultAccount("Stock In Hand", "Asset", "Stock"),
 	"stock_received_but_not_billed": DefaultAccount(
 		"Stock Received But Not Billed", "Liability", "Stock Received But Not Billed"
@@ -125,6 +126,7 @@ def _update_company_accounts(discount_account, accounts):
 			"default_income_account": accounts["income"],
 			"write_off_account": accounts["write_off"],
 			"round_off_account": accounts["round_off"],
+			"exchange_gain_loss_account": accounts["exchange_gain_loss"],
 			"default_discount_account": discount_account,
 			"default_warehouse": "Stores",
 			"default_inventory_account": accounts["stock_in_hand"],

@@ -15,6 +15,7 @@ ACCOUNT_TYPES = {
 	"default_income_account": {"root_types": ("Income",)},
 	"write_off_account": {"root_types": ("Expense",)},
 	"round_off_account": {"root_types": ("Expense",)},
+	"exchange_gain_loss_account": {"root_types": ("Expense",)},
 	"default_discount_account": {"root_types": ("Income",)},
 	"default_inventory_account": {"account_types": ("Stock",)},
 	"stock_received_but_not_billed": {"account_types": ("Stock Received But Not Billed",)},
@@ -44,6 +45,7 @@ class BooksCompany(Document):
 		default_receivable_account: DF.Link | None
 		default_warehouse: DF.Link | None
 		email: DF.Data
+		exchange_gain_loss_account: DF.Link | None
 		round_off_account: DF.Link | None
 		stock_adjustment_account: DF.Link | None
 		stock_received_but_not_billed: DF.Link | None

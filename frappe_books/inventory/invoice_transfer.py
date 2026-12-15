@@ -13,6 +13,7 @@ from frappe_books.accounting.money import (
 	rounded,
 )
 from frappe_books.commerce.pos import pos_profile
+from frappe_books.company import company_value
 from frappe_books.inventory.serial_numbers import (
 	format_serial_numbers,
 	parse_serial_numbers,
@@ -221,6 +222,55 @@ def _invoice_stock_rate(invoice, row, billing, gross):
 
 def _stock_rate(row):
 	return as_decimal(row.rate) / as_decimal(row.conversion_factor or 1)
+
+
+def received_values(invoice) -> dict:
+	"""The company-currency value each row of a purchase invoice in another currency was received at: what
+	the receipt row it bills put in stock received but not billed for its quantity. A return's rows take
+	their original's where it posted its exchange difference apart, so each pair clears."""
+	if not invoice.is_purchase or invoice.currency == company_currency():
+		return {}
+	receipt_rows = _received_rows(invoice)
+	if not receipt_rows:
+		return {}
+	rates = frappe.get_all(
+		"Books Purchase Receipt Item",
+		filters={"name": ["in", sorted(set(receipt_rows.values()))]},
+		fields=["name", "stock_uom_rate"],
+	)
+	rates = {rate.name: as_decimal(rate.stock_uom_rate) for rate in rates}
+	return {
+		row.name: rates[receipt_rows[row.name]] * as_decimal(row.stock_qty)
+		for row in invoice.items
+		if receipt_rows.get(row.name) in rates
+	}
+
+
+def _received_rows(invoice) -> dict:
+	"""Map each invoice row to the receipt row it bills, or a return's row to the one its original row billed."""
+	if not invoice.get("return_against"):
+		return {row.name: row.pr_detail for row in invoice.items if row.pr_detail}
+	if not _posted_exchange_apart(invoice.doctype, invoice.return_against):
+		return {}
+	originals = {row.name: row.purchase_invoice_item for row in invoice.items if row.purchase_invoice_item}
+	billed = frappe.get_all(
+		"Books Purchase Invoice Item",
+		filters={"name": ["in", sorted(set(originals.values()))], "pr_detail": ["is", "set"]},
+		fields=["name", "pr_detail"],
+	)
+	billed = {row.name: row.pr_detail for row in billed}
+	return {name: billed[original] for name, original in originals.items() if original in billed}
+
+
+def _posted_exchange_apart(doctype, name):
+	"""Whether the submitted invoice posted its exchange difference apart; one posted before invoices did kept it
+	in stock received but not billed."""
+	filters = {
+		"voucher_type": doctype,
+		"voucher_no": name,
+		"account": company_value("exchange_gain_loss_account"),
+	}
+	return frappe.db.exists("Books GL Entry", filters)
 
 
 def update_invoice_balance(transfer):

@@ -11,6 +11,7 @@ const ACCOUNT_FIELDS = [
   'default_income_account',
   'write_off_account',
   'round_off_account',
+  'exchange_gain_loss_account',
   'default_discount_account',
   'default_inventory_account',
   'stock_received_but_not_billed',
@@ -48,6 +49,7 @@ export class Company extends FrappeDoc {
   declare default_income_account?: string;
   declare write_off_account?: string;
   declare round_off_account?: string;
+  declare exchange_gain_loss_account?: string;
   declare default_discount_account?: string;
   declare default_warehouse?: string;
   declare default_inventory_account?: string;
@@ -61,6 +63,7 @@ export class Company extends FrappeDoc {
     default_income_account: () => ledgersOfRootType('Income'),
     write_off_account: () => ledgersOfRootType('Expense'),
     round_off_account: () => ledgersOfRootType('Expense'),
+    exchange_gain_loss_account: () => ledgersOfRootType('Expense'),
     default_discount_account: () => ledgersOfRootType('Income'),
     default_inventory_account: () => ledgersOfType(AccountTypeEnum.Stock),
     stock_received_but_not_billed: () =>

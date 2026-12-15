@@ -28,17 +28,15 @@ export function getQuickEditFieldnames(
   return fieldnames;
 }
 
-/** A row editor shows the row's usual columns, then its custom fields. */
+/** A row editor shows the row's usual columns and custom fields, in its form's order. */
 export function getRowEditFieldnames(schema: Schema): string[] {
-  const fieldnames = [...(schema.quickEditFields ?? schema.tableFields ?? [])];
-  for (const field of schema.fields) {
-    const isAsked = field.isCustom || needsInput(field);
-    if (isAsked && !fieldnames.includes(field.fieldname)) {
-      fieldnames.push(field.fieldname);
-    }
-  }
-
-  return fieldnames;
+  const shown = schema.quickEditFields ?? schema.tableFields ?? [];
+  return schema.fields
+    .filter(
+      (field) =>
+        shown.includes(field.fieldname) || field.isCustom || needsInput(field)
+    )
+    .map((field) => field.fieldname);
 }
 
 /** Required fields nothing else fills in. */

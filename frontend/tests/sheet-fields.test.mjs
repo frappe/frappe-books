@@ -67,3 +67,12 @@ test('row editors add the custom fields of a row', () => {
     'credit_in_account_currency',
   ]);
 });
+
+test("row editors list a row's fields in its form's order", () => {
+  const fieldnames = getRowEditFieldnames(getSchema('SalesInvoiceItem'));
+  const before = (a, b) => fieldnames.indexOf(a) < fieldnames.indexOf(b);
+  assert.equal(fieldnames[0], 'item_code');
+  assert.ok(before('qty', 'income_account'));
+  assert.ok(before('income_account', 'price_list_rate'));
+  assert.equal(fieldnames.at(-1), 'custom_books_warranty');
+});

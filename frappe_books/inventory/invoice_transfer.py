@@ -358,6 +358,9 @@ def _bill_row(invoice, row, quantity):
 	row.quantity = quantity
 	row.transfer_quantity = None  # populate_units derives it from the quantity
 	row.rate = in_invoice_currency(invoice, row.rate)
+	# An invoice keeps its transfer's rate, which a standard rate must not replace. A sale fills a shipment
+	# without a rate with the standard rate; a bill keeps a receipt's zero rate, which valued its stock.
+	row.is_manual_rate = int(invoice.is_purchase or bool(row.rate))
 	row.set_item_discount_amount = 0 if as_decimal(row.item_discount_percent) else 1
 	row.item_discount_amount = rounded(
 		in_invoice_currency(invoice, as_decimal(row.item_discount_amount) * share), invoice.currency

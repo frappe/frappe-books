@@ -135,12 +135,14 @@ const dateTypes: string[] = [FieldTypeEnum.Date, FieldTypeEnum.Datetime];
 
 // Line tables (items) show as rows; read-only summary tables (taxes) as totals.
 const tableField = computed(() => props.fields.find(isLineTable));
+// Schema section names arrive translated.
+const isDefault = computed(() => props.title === t`Default`);
 const kind = computed(() => {
   if (tableField.value) {
     return 'table';
   }
 
-  if (props.title === 'Default') {
+  if (isDefault.value) {
     return 'plain';
   }
 
@@ -189,7 +191,7 @@ const blocks = computed<FieldBlock[]>(() => {
 });
 
 const tableTitle = computed(() =>
-  props.title === 'Default' ? tableField.value?.label : props.title
+  isDefault.value ? tableField.value?.label : props.title
 );
 
 /** Consecutive date fields, and the schema's field pairs, sit two to a row. */

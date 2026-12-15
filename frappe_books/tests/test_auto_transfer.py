@@ -636,6 +636,50 @@ class IntegrationTestAutoTransfer(IntegrationTestCase):
 		)
 		self.assertEqual((receipt.grand_total, balance), (200, 0))
 
+	def test_a_receipt_made_from_a_purchase_invoice_keeps_its_rows_rate(self):
+		invoice, _item = self._purchase_invoice()
+		invoice.submit()
+		receipt = make_purchase_receipt(invoice.name)
+		# The invoice posts 2 x 100 less 10%, 90 a unit.
+		receipt.items[0].rate = 100
+		receipt.insert()
+
+		self.assertRaisesRegex(frappe.ValidationError, "must keep the rate", receipt.submit)
+
+	def test_a_receipt_of_a_purchase_in_a_unit_its_stock_quantity_rounds_in_is_made(self):
+		# 1 Lb is 0.4536 Kg, stored as 0.454: the receipt's rate per Lb spreads the invoice's 1000 over that.
+		invoice, _item = self._purchase_invoice(make_auto_stock_transfer=1)
+		pound = make_uom("Lb")
+		received = invoice.items[0].expense_account
+		item = make_item(
+			make_account("Income", root_type="Income").name,
+			received,
+			is_stock_item=1,
+			stock_uom=make_uom("Kg"),
+			uoms=[{"uom": pound, "conversion_factor": 0.4536}],
+		)
+		invoice.items[0].update(
+			{
+				"item_code": item.name,
+				"uom": pound,
+				"qty": 1,
+				"price_list_rate": 1000,
+				"discount_percentage": 0,
+				"discount_amount": 0,
+			}
+		)
+		invoice.save().submit()
+
+		receipt = made_transfer(invoice)
+		entries = [
+			*ledger_entries(invoice.doctype, invoice.name),
+			*ledger_entries(receipt.doctype, receipt.name),
+		]
+		balance = sum(
+			Decimal(str(row.debit)) - Decimal(str(row.credit)) for row in entries if row.account == received
+		)
+		self.assertEqual(balance, 0)
+
 	def test_a_discounted_purchase_and_its_receipt_clear_stock_received_but_not_billed(self):
 		# 2 x 100 less 10%: the invoice and its receipt both post 180.
 		invoice, _item = self._purchase_invoice(make_auto_stock_transfer=1)

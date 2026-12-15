@@ -304,6 +304,43 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 
 		self.assertRaisesRegex(frappe.ValidationError, "exceed the quantity of 2", again.submit)
 
+	def test_an_invoice_of_a_receipt_keeps_its_rows_rate(self):
+		received = make_account(
+			"Received", root_type="Liability", account_type="Stock Received But Not Billed"
+		)
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			received.name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(make_account("Income", root_type="Income").name, received.name, is_stock_item=1)
+		receipt = make_receipt(item.name, quantity=2, rate=10)
+		invoice = make_purchase_invoice(receipt.name)
+		invoice.items[0].discount_amount = 1
+		invoice.insert()
+
+		self.assertRaisesRegex(frappe.ValidationError, "must keep the rate", invoice.submit)
+
+	def test_a_bill_of_a_receipt_keeps_its_rate_when_its_date_changes(self):
+		received = make_account(
+			"Received", root_type="Liability", account_type="Stock Received But Not Billed"
+		)
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			received.name,
+			make_account("COGS", root_type="Expense").name,
+		)
+		item = make_item(
+			make_account("Income", root_type="Income").name, received.name, is_stock_item=1, standard_rate=12
+		)
+		receipt = make_receipt(item.name, quantity=2, rate=10)
+		invoice = make_purchase_invoice(receipt.name)
+
+		invoice.preview(changed=["posting_date"])
+
+		self.assertEqual(invoice.items[0].price_list_rate, 10)
+		invoice.insert().submit()
+
 	def test_receipt_is_billed_at_its_conversion_factor_after_the_item_changes_it(self):
 		received = make_account(
 			"Received", root_type="Liability", account_type="Stock Received But Not Billed"

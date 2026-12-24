@@ -125,6 +125,7 @@ class IntegrationTestBooksItem(IntegrationTestCase):
 		self.assertRaisesRegex(frappe.ValidationError, "multiple Item Defaults", item.save)
 
 	def test_taxes_list_the_newest_valid_from_first(self):
+		make_item_default_sources()
 		account = make_account("Tax", root_type="Liability", account_type="Tax").name
 		old, new, undated = (make_tax(account).name for _ in range(3))
 		item = make_item(None, None)

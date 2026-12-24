@@ -181,7 +181,7 @@ class IntegrationTestSettingsRules(IntegrationTestCase):
 		defaults.save()
 
 	def test_settings_refuse_values_books_cannot_use(self):
-		weighted = {"weight_enabled_barcode": 1, "check_digits": 21}
+		weighted = _weighted_barcode_values()
 		for doctype, values, error in (
 			("Books System Settings", {"date_format": "qq/zz"}, "not a date format"),
 			("Books System Settings", {"internal_precision": 50}, "cannot be more than"),
@@ -189,8 +189,8 @@ class IntegrationTestSettingsRules(IntegrationTestCase):
 			("Books Print Settings", {"phone": "abc!!"}, "not a valid Phone"),
 			("Books Print Settings", {"color": "notacolor"}, "must be a colour"),
 			("Books POS Settings", {**weighted, "check_digits": -5}, "cannot be negative"),
-			("Books POS Settings", {**weighted, "item_code_digits": 0, "item_weight_digits": 5}, "needs"),
-			("Books POS Settings", {**weighted, "item_code_digits": 5, "item_weight_digits": 100}, "at most"),
+			("Books POS Settings", {**weighted, "item_code_digits": 0}, "needs"),
+			("Books POS Settings", {**weighted, "item_weight_digits": 100}, "at most"),
 		):
 			with self.subTest(doctype=doctype, values=values):
 				settings = frappe.get_single(doctype)
@@ -199,10 +199,19 @@ class IntegrationTestSettingsRules(IntegrationTestCase):
 
 	def test_a_weighted_barcode_takes_a_prefix_code_and_weight(self):
 		settings = frappe.get_single("Books POS Settings")
-		settings.update(
-			{"weight_enabled_barcode": 1, "check_digits": 21, "item_code_digits": 5, "item_weight_digits": 5}
-		)
+		settings.update(_weighted_barcode_values())
 		settings.save()
+
+
+def _weighted_barcode_values():
+	"""POS settings a weighted barcode can be saved with."""
+	return {
+		"cash_account": make_account("POS Cash", account_type="Cash").name,
+		"weight_enabled_barcode": 1,
+		"check_digits": 21,
+		"item_code_digits": 5,
+		"item_weight_digits": 5,
+	}
 
 
 def _accounting_settings(**values):

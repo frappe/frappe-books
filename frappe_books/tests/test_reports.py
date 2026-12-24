@@ -646,6 +646,7 @@ class IntegrationTestGSTR(IntegrationTestCase):
 		)
 
 	def test_json_takes_the_place_of_supply_and_amounts_from_the_rows(self):
+		frappe.db.set_single_value("Books Accounting Settings", "gstin", "29AAAAA0000A1ZY")
 		self.party = self._party("Karnataka", gstin="27AAAAA0000A1Z2")
 		self._invoice((_tax(("IGST", 18)), 100, 1), (_tax(("IGST", 5)), 50, 1), date=GSTR_DATE)
 

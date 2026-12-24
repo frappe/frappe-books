@@ -384,11 +384,13 @@ class IntegrationTestBooksPurchaseReceipt(IntegrationTestCase):
 		self.assertEqual((row.conversion_factor, row.stock_qty), (12, -12))
 
 	def test_return_goes_back_to_the_supplier_of_its_receipt(self):
-		item = make_item(
-			make_account("Income", root_type="Income").name,
-			make_account("Received", root_type="Liability").name,
-			is_stock_item=1,
+		received = make_account("Received", root_type="Liability").name
+		set_inventory_accounts(
+			make_account("Stock", account_type="Stock").name,
+			received,
+			make_account("COGS", root_type="Expense", account_type="Cost of Goods Sold").name,
 		)
+		item = make_item(make_account("Income", root_type="Income").name, received, is_stock_item=1)
 		receipt = make_receipt(item.name, quantity=2, rate=10)
 		purchase_return = make_return(receipt.name)
 		purchase_return.supplier = make_supplier(

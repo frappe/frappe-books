@@ -34,10 +34,12 @@ jobs:
       github.ref_name == 'develop'
       || github.event_name == 'workflow_dispatch'
       || startsWith(github.event.head_commit.message, 'chore(release):')
+    permissions:
+      contents: read
+      id-token: write
     uses: frappe/marketplace/.github/workflows/publish-release.yml@main
     with:
       app: frappe_books
       branch: ${{ github.ref_name }}
       channel: ${{ github.ref_name == 'develop' && 'nightly' || 'stable' }}
-    secrets:
-      registry_token: ${{ secrets.MARKETPLACE_PR_TOKEN }}
+      client_id: ${{ vars.MARKETPLACE_BOT_CLIENT_ID }}

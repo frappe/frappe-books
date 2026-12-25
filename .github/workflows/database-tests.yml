@@ -2,6 +2,8 @@ name: Database compatibility
 
 on:
   push:
+    # Branches only: a release tag's commit is already tested on its branch.
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 

@@ -29,6 +29,9 @@ def follow_edits(invoice, edits):
 			row.is_manual_rate = 1
 		elif edited & {"item_code", "uom"}:
 			row.is_manual_rate = 0
+		if edited & {"discount_amount", "discount_percentage"} and is_rule_priced(row, "discount"):
+			# The typed discount replaced the rule's, so undoing the rule must not clear it.
+			row.pricing_rules = None
 
 
 def clear_standard_rates(invoice):

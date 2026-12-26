@@ -195,6 +195,11 @@ class InvoiceController(StatusMixin, SeriesNamingMixin, Document):
 			row.transfer_quantity = row.qty
 		if "set_item_discount_amount" not in edited:
 			_follow_discount_edit(row, edited)
+		if edited & {"item_discount_amount", "item_discount_percent"} and pricing.is_rule_priced(
+			row, "discount"
+		):
+			# The typed discount replaced the rule's, so undoing the rule must not clear it.
+			row.pricing_rule = None
 
 
 INVOICE_DOCTYPES = ("Books Sales Invoice", "Books Purchase Invoice")

@@ -339,6 +339,22 @@ test('a typed row rate stays the row\'s own in the previews after the next', asy
   assert.equal(sentFlag(), 0);
 });
 
+test('a row tells the server its pricing rule, so a rule that stops applying is undone', async () => {
+  setSettings();
+  const invoice = newInvoice('SalesInvoice');
+  invoice.push('items', { item: 'Pen' });
+  invoice.items[0].applyPreview({
+    item: 'Pen',
+    is_free_item: 0,
+    is_manual_rate: 0,
+    set_item_discount_amount: 0,
+    pricing_rule: 'Bulk',
+  });
+
+  const document = invoice.getMethodDocument({ clearServerFilled: true });
+  assert.equal(document.items[0].pricing_rule, 'Bulk');
+});
+
 test('a row in another unit shows and takes its rate per that unit', async () => {
   setSettings({ inventory: { enable_uom_conversions: true } });
   const invoice = newInvoice('PurchaseInvoice');

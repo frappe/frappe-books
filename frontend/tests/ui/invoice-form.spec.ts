@@ -35,6 +35,28 @@ test('a new sales invoice takes its account, rows and totals from the server', a
   await expect(page.getByText(/SINV-\d+ saved/)).toBeVisible();
 });
 
+test('a typed rate stays when another field of the invoice changes', async ({
+  page,
+}) => {
+  const { party, item } = await insertParties(page);
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await pickLink(page, 'Customer', party);
+  await page.getByText('Add row', { exact: true }).first().click();
+  await pickLink(page, 'Item', item);
+
+  const netTotal = page.getByLabel('Net Total');
+  const numbers = page.getByRole('row').nth(1).getByRole('textbox');
+  await numbers.nth(1).fill('7000');
+  await page.keyboard.press('Tab');
+  await expect(netTotal).toHaveValue('₹ 7,000.00');
+
+  // The server answers this edit after it took the rate as the row's own.
+  await numbers.first().fill('3');
+  await page.keyboard.press('Tab');
+  await expect(netTotal).toHaveValue('₹ 21,000.00');
+  await expect(numbers.nth(1)).toHaveValue('7,000.00');
+});
+
 test('a return takes back what its invoice sold', async ({ page }) => {
   await updateSingle(page, 'Books Accounting Settings', {
     enable_invoice_returns: 1,

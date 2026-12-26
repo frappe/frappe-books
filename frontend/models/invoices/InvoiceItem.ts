@@ -24,7 +24,11 @@ import type { Invoice } from './Invoice';
 import { setCurrencies } from './Invoice';
 
 /** What a row's price came from: the user or a pricing rule, which the server sets. */
-const PRICING_STATE = ['is_manual_rate', 'pricing_rule'];
+const PRICING_STATE = [
+  'is_manual_rate',
+  'set_item_discount_amount',
+  'pricing_rule',
+];
 
 /**
  * An invoice or quote row. The server fills its item details, units, price,

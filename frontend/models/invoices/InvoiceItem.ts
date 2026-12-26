@@ -129,6 +129,15 @@ export class InvoiceItem extends FrappeDoc {
     return super._getFrappeValue(field, options);
   }
 
+  /**
+   * A typed rate is the user's until the server prices the row again, so each
+   * preview sends the flag that says so.
+   */
+  override applyPreview(previewed: DocValueMap) {
+    super.applyPreview(previewed);
+    this._serverFilled.delete('is_manual_rate');
+  }
+
   // The rate per transfer unit is the rate the server requires, as the row shows it.
   required: RequiredMap = { transfer_rate: () => true };
 

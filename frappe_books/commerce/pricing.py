@@ -21,8 +21,6 @@ def follow_edits(invoice, edits):
 
 	A typed rate is the row's own; a new item or unit takes the standard rate again, as in ERPNext.
 	"""
-	if edits.fields & {invoice.party_field, invoice.date_field, *RATE_FIELDS}:
-		clear_standard_rates(invoice)
 	for row in invoice.items:
 		edited = edits.of(row)
 		if "price_list_rate" in edited:
@@ -32,6 +30,9 @@ def follow_edits(invoice, edits):
 		if edited & {"discount_amount", "discount_percentage"} and is_rule_priced(row, "discount"):
 			# The typed discount replaced the rule's, so undoing the rule must not clear it.
 			row.pricing_rules = None
+	# After the loop, so that a rate typed with the party or date is the row's own by now.
+	if edits.fields & {invoice.party_field, invoice.date_field, *RATE_FIELDS}:
+		clear_standard_rates(invoice)
 
 
 def clear_standard_rates(invoice):

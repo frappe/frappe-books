@@ -166,6 +166,15 @@ class IntegrationTestInvoicePreview(IntegrationTestCase):
 		for field in ("selling_price_list", "posting_date", "conversion_rate", "customer"):
 			self.assertEqual(_rates(_preview(values, changed=[field])), [80, 90], field)
 
+	def test_a_rate_typed_with_an_edit_that_rates_follow_stays(self):
+		values = self._draft(
+			[{"name": "row-1", "item_code": self.item.name, "qty": 1, "price_list_rate": 90}]
+		)
+
+		for field in ("posting_date", "conversion_rate", "customer"):
+			preview = _preview(values, changed=[field, "items.row-1.price_list_rate"])
+			self.assertEqual(_row(preview, "price_list_rate", "is_manual_rate"), (90, 1), field)
+
 	def test_a_new_party_fills_its_account_currency_and_rate_again(self):
 		other = make_account("Preview Other Receivable", account_type="Receivable")
 		values = {

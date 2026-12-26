@@ -317,6 +317,28 @@ test('row edits go to the server by row and field, which fills what follows them
   ]);
 });
 
+test('a typed row rate stays the row\'s own in the previews after the next', async () => {
+  setSettings();
+  const invoice = newInvoice('SalesInvoice');
+  invoice.push('items', { item: 'Pen' });
+  const row = invoice.items[0];
+  const answer = (values) =>
+    row.applyPreview({
+      is_free_item: 0,
+      set_item_discount_amount: 0,
+      ...values,
+    });
+  const sentFlag = () =>
+    invoice.getMethodDocument({ clearServerFilled: true }).items[0]
+      .is_manual_rate;
+
+  await row.set('transfer_rate', fyo.pesa(7000));
+  answer({ item: 'Pen', transfer_rate: fyo.pesa(7000), is_manual_rate: true });
+  assert.equal(sentFlag(), 1);
+  answer({ item: 'Pen', transfer_rate: fyo.pesa(50), is_manual_rate: false });
+  assert.equal(sentFlag(), 0);
+});
+
 test('a row in another unit shows and takes its rate per that unit', async () => {
   setSettings({ inventory: { enable_uom_conversions: true } });
   const invoice = newInvoice('PurchaseInvoice');

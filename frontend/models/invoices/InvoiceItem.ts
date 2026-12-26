@@ -133,6 +133,15 @@ export class InvoiceItem extends FrappeDoc {
     return super._getFrappeValue(field, options);
   }
 
+  /**
+   * A typed rate is the user's until the server prices the row again, so each
+   * preview sends the flag that says so.
+   */
+  override applyPreview(previewed: DocValueMap) {
+    super.applyPreview(previewed);
+    this.keepUserValue('is_manual_rate');
+  }
+
   // Fields of features turned off in the settings. The DocType's depends_on hides the rest.
   hidden: HiddenMap = {
     gst_hsn_code: () => isHsnCodeHidden(this.fyo),

@@ -355,6 +355,24 @@ test('a row tells the server its pricing rule, so a rule that stops applying is 
   assert.equal(document.items[0].pricing_rule, 'Bulk');
 });
 
+test('a typed discount amount stays in the previews after the next', async () => {
+  setSettings({ accounting: { enable_discounting: true } });
+  const invoice = newInvoice('SalesInvoice');
+  invoice.push('items', { item: 'Pen' });
+  const row = invoice.items[0];
+
+  await row.set('item_discount_amount', fyo.pesa(5));
+  row.applyPreview({
+    item: 'Pen',
+    is_free_item: 0,
+    is_manual_rate: 0,
+    set_item_discount_amount: true,
+    item_discount_amount: fyo.pesa(5),
+  });
+  const document = invoice.getMethodDocument({ clearServerFilled: true });
+  assert.equal(document.items[0].set_item_discount_amount, 1);
+});
+
 test('a row in another unit shows and takes its rate per that unit', async () => {
   setSettings({ inventory: { enable_uom_conversions: true } });
   const invoice = newInvoice('PurchaseInvoice');

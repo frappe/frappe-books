@@ -39,6 +39,30 @@ test('a new sales invoice takes its account, rows and totals from the server', a
   await expect(page.getByText(/SINV-\d+ saved/)).toBeVisible();
 });
 
+test('a typed rate stays when the customer and the quantity change', async ({
+  page,
+}) => {
+  const { customer, item } = await insertCustomerAndItem(page);
+  const { customer: other } = await insertCustomerAndItem(page);
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await pickLink(page, 'Customer', customer);
+  await page.getByText('Add row', { exact: true }).first().click();
+  await pickLink(page, 'Item', item);
+
+  const netTotal = page.locator('[data-fieldname="net_total"]');
+  const numbers = page.getByRole('row').nth(1).getByRole('textbox');
+  await numbers.nth(1).fill('7000');
+  await page.keyboard.press('Tab');
+  await expect(netTotal).toContainText('₹ 7,000.00');
+
+  // A new customer prices the rows again, except those with a typed rate.
+  await pickLink(page, 'Customer', other);
+  await numbers.first().fill('3');
+  await page.keyboard.press('Tab');
+  await expect(netTotal).toContainText('₹ 21,000.00');
+  await expect(numbers.nth(1)).toHaveValue('7,000.00');
+});
+
 test('a return takes back what its invoice sold', async ({ page }) => {
   await updateSingle(page, 'Books Accounting Settings', {
     enable_invoice_returns: 1,

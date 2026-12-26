@@ -23,6 +23,9 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { Invoice } from './Invoice';
 import { setCurrencies } from './Invoice';
 
+/** What a row's price came from: the user or a pricing rule, which the server sets. */
+const PRICING_STATE = ['is_manual_rate', 'pricing_rule'];
+
 /**
  * An invoice or quote row. The server fills its item details, units, price,
  * amounts and the sign of a return's quantity, again after each edit they
@@ -129,13 +132,12 @@ export class InvoiceItem extends FrappeDoc {
     return super._getFrappeValue(field, options);
   }
 
-  /**
-   * A typed rate is the user's until the server prices the row again, so each
-   * preview sends the flag that says so.
-   */
+  /** Previews send these back, as the server prices the row again by them. */
   override applyPreview(previewed: DocValueMap) {
     super.applyPreview(previewed);
-    this._serverFilled.delete('is_manual_rate');
+    for (const fieldname of PRICING_STATE) {
+      this._serverFilled.delete(fieldname);
+    }
   }
 
   // The rate per transfer unit is the rate the server requires, as the row shows it.

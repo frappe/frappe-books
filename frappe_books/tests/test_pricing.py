@@ -500,6 +500,28 @@ class IntegrationTestPricing(IntegrationTestCase):
 					(row.price_list_rate, row.discount_percentage, row.discount_amount), (50, 0, 0)
 				)
 
+	def test_a_discount_typed_as_its_rule_stops_applying_stays(self):
+		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
+		self.item = make_item(self.income.name, self.expense.name, standard_rate=50)
+		self._pricing_rule(min_qty=2)
+		for discount, edited, total in ((5, ["qty", "discount_amount"], 45), (10, ["qty"], 50)):
+			with self.subTest(edited=edited):
+				invoice = make_invoice(
+					"Books Sales Invoice",
+					self.party.name,
+					self.receivable.name,
+					self.item.name,
+					self.income.name,
+					items=[{"item_code": self.item.name, "income_account": self.income.name, "qty": 2}],
+				)
+				row = invoice.items[0]
+				self.assertTrue(row.pricing_rules)
+
+				row.update({"qty": 1, "discount_amount": discount})
+				invoice.preview(changed=[f"items.{row.name}.{field}" for field in edited])
+				self.assertFalse(invoice.items[0].pricing_rules)
+				self.assertEqual(invoice.grand_total, total)
+
 	def test_a_draft_priced_before_the_upgrade_undoes_its_rule(self):
 		frappe.db.set_single_value("Books Accounting Settings", "enable_pricing_rule", 1)
 		self.item = make_item(self.income.name, self.expense.name, standard_rate=50)

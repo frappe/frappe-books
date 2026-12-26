@@ -20,6 +20,9 @@ import { withoutCreate } from 'src/frappe/schema';
 import type { Invoice } from './Invoice';
 import { setCurrencies } from './Invoice';
 
+/** What a row's price came from: the user or a pricing rule, which the server sets. */
+const PRICING_STATE = ['is_manual_rate', 'pricing_rules'];
+
 const QUICK_EDIT_FIELDS = [
   'item_code',
   'income_account',
@@ -133,13 +136,12 @@ export class InvoiceItem extends FrappeDoc {
     return super._getFrappeValue(field, options);
   }
 
-  /**
-   * A typed rate is the user's until the server prices the row again, so each
-   * preview sends the flag that says so.
-   */
+  /** Previews send these back, as the server prices the row again by them. */
   override applyPreview(previewed: DocValueMap) {
     super.applyPreview(previewed);
-    this.keepUserValue('is_manual_rate');
+    for (const fieldname of PRICING_STATE) {
+      this.keepUserValue(fieldname);
+    }
   }
 
   // Fields of features turned off in the settings. The DocType's depends_on hides the rest.
